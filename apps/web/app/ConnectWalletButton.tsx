@@ -319,7 +319,14 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const modal =
     open && mounted
       ? createPortal(
-          <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              if (busy) return;
+              setOpen(false);
+              setStatus("");
+            }}
+          >
             <div
               className="card modal"
               role="dialog"
@@ -327,7 +334,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               aria-label="Connect a wallet"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) setOpen(false);
+                if (e.key === "Escape" && !busy) {
+                  setOpen(false);
+                  setStatus("");
+                }
               }}
             >
               <h3>Connect a wallet</h3>
@@ -393,12 +403,22 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 </button>
               </div>
               {injected.length === 0 && (
-                <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
+                <p className="muted">
+                  {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
+                    ? "No browser wallets detected. Pick a popular wallet or use WalletConnect QR."
+                    : "No browser wallets detected. Install an EVM wallet (or open this site in Phantom with an Ethereum account)."}
+                </p>
               )}
-              <button className="btn secondary" onClick={() => setOpen(false)}>
+              <button
+                className="btn secondary"
+                onClick={() => {
+                  setOpen(false);
+                  setStatus("");
+                }}
+              >
                 Close
               </button>
-              <p>{status}</p>
+              {status ? <p className="wallet-connect-status">{status}</p> : null}
             </div>
           </div>,
           document.body
