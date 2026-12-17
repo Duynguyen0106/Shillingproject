@@ -48,7 +48,7 @@ export default function ProofQueuePage() {
       kicker="Lead tools"
       description="Manual proof pastes land here until you approve them. Approved proofs earn points; rejected proofs are removed."
       gateDescription="Connect with your community lead wallet to access the verification queue."
-      backHref="/app/feed"
+      backHref="/app/chat"
       backLabel="← Back to feed"
     >
       {loading && <p className="muted">Loading…</p>}

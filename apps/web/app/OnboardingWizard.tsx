@@ -231,8 +231,6 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
           </p>
           <div className="onboarding-done-grid">
             <a className="btn" href="/app/chat">Open community room</a>
-            <a className="btn secondary" href="/app/feed">Full shill feed</a>
-            <a className="btn secondary" href="/app/daily-quest">Daily quest</a>
             <a className="btn secondary" href="/app/referral">Invite friends</a>
           </div>
           {onDone && <button className="btn secondary" style={{ marginTop: "1rem", width: "100%" }} onClick={onDone}>Dismiss</button>}

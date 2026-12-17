@@ -93,7 +93,7 @@ export default function MyOpsPage() {
       {(profile?.claims.length ?? 0) === 0 && (
         <div className="card">
           <p className="muted">No claims yet.</p>
-          <Link href="/app">Go to the mission board</Link>
+          <Link href="/app/chat">Open room → Shill track</Link>
         </div>
       )}
       {profile?.claims.map((claim) => {
@@ -143,8 +143,7 @@ export default function MyOpsPage() {
       <RedeemPoints />
       <BotIntegrationCard communityId={getStoredCommunityId()} />
       <nav className="ops-links" aria-label="Shortcuts">
-        <Link href="/app/feed">shill</Link>
-        <Link href="/app/daily-quest">daily quest</Link>
+        <Link href="/app/chat">room</Link>
         <Link href="/app/redeem">redeem</Link>
         <Link href="/app/referral">referrals</Link>
         <Link href="/app/proof-gallery">gallery</Link>
@@ -152,9 +151,9 @@ export default function MyOpsPage() {
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (
         <div className="card">
-          <p className="muted">No shills yet. Open the feed and shill a KOL post.</p>
-          <Link href="/app/feed" className="btn">
-            Open shill feed
+          <p className="muted">No shills yet. Raid from the room and track them there.</p>
+          <Link href="/app/chat" className="btn">
+            Open room
           </Link>
         </div>
       )}

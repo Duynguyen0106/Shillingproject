@@ -94,8 +94,8 @@ export default function WeeklyKolsPage() {
         <Link className="btn secondary btn-compact" href="/app/chat">
           Open room
         </Link>
-        <Link className="btn secondary btn-compact" href="/app/feed">
-          Community campaigns
+        <Link className="btn secondary btn-compact" href="/app/chat">
+          Shill track
         </Link>
       </div>
 
@@ -169,7 +169,7 @@ export default function WeeklyKolsPage() {
       </ol>
 
       <nav className="ops-links" aria-label="Related">
-        <Link href="/app/feed">campaigns</Link>
+        <Link href="/app/chat">room</Link>
         <Link href="/app/leaderboard">legends</Link>
         <Link href="/app/discover">find</Link>
       </nav>
