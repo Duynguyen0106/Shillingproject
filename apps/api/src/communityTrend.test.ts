@@ -1,0 +1,266 @@
+import { describe, expect, it, vi } from "vitest";
+import request from "supertest";
+import { createApp } from "./app";
+import {
+  isEligible,
+  normalizeLog,
+  parseTrendChain,
+  parseTrendWindow,
+  rankDexBoosts,
+  rankTrending,
+  scoreCommunity,
+  velocityRatio,
+  windowMs,
+  type CommunityTrendInput
+} from "./communityTrend";
+
+function baseInput(overrides: Partial<CommunityTrendInput> = {}): CommunityTrendInput {
+  return {
+    id: "c1",
+    name: "Pepe Community",
+    ticker: "PEPE",
+    description: "A raid community",
+    chainId: "ethereum",
+    contractAddress: "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+    imageUrl: null,
+    xCommunityUrl: null,
+    memberCount: 12,
+    joins: 3,
+    activity: 5,
+    mentions: 2,
+    priorJoins: 1,
+    priorActivity: 2,
+    priorMentions: 1,
+    ...overrides
+  };
+}
+
+describe("communityTrend parsers", () => {
+  it("defaults window to 6h and accepts 1h/24h", () => {
+    expect(parseTrendWindow(undefined)).toBe("6h");
+    expect(parseTrendWindow("1h")).toBe("1h");
+    expect(parseTrendWindow("24H")).toBe("24h");
+    expect(parseTrendWindow("nope")).toBe("6h");
+    expect(windowMs("1h")).toBe(3_600_000);
+    expect(windowMs("6h")).toBe(21_600_000);
+    expect(windowMs("24h")).toBe(86_400_000);
+  });
+
+  it("parses chain filters", () => {
+    expect(parseTrendChain(undefined)).toBe("all");
+    expect(parseTrendChain("ALL")).toBe("all");
+    expect(parseTrendChain("Solana")).toBe("solana");
+  });
+});
+
+describe("communityTrend eligibility", () => {
+  it("requires bound CA + chain, ticker, profile, and window signal", () => {
+    expect(isEligible(baseInput())).toBe(true);
+    expect(isEligible(baseInput({ contractAddress: null }))).toBe(false);
+    expect(isEligible(baseInput({ chainId: "" }))).toBe(false);
+    expect(isEligible(baseInput({ ticker: " " }))).toBe(false);
+    expect(
+      isEligible(baseInput({ description: null, imageUrl: null, xCommunityUrl: null }))
+    ).toBe(false);
+    expect(isEligible(baseInput({ joins: 0, activity: 0, mentions: 0 }))).toBe(false);
+  });
+
+  it("allows thin membership only with enough activity", () => {
+    expect(isEligible(baseInput({ memberCount: 1, activity: 2 }))).toBe(false);
+    expect(isEligible(baseInput({ memberCount: 1, activity: 3 }))).toBe(true);
+    expect(isEligible(baseInput({ memberCount: 2, activity: 1 }))).toBe(true);
+  });
+});
+
+describe("communityTrend scoring", () => {
+  it("normalizes with soft log and velocity", () => {
+    expect(normalizeLog(0, 10)).toBe(0);
+    expect(normalizeLog(9, 9)).toBe(1);
+    expect(velocityRatio(0, 0)).toBe(0);
+    expect(velocityRatio(5, 0)).toBe(1);
+    expect(velocityRatio(6, 2)).toBe(1); // capped at 3x → 1.0
+  });
+
+  it("ranks by trendScore with mention/join tie-breaks and omits ineligible", () => {
+    const hot = baseInput({
+      id: "hot",
+      ticker: "HOT",
+      joins: 10,
+      activity: 20,
+      mentions: 15,
+      priorJoins: 2,
+      priorActivity: 4,
+      priorMentions: 1
+    });
+    const rising = baseInput({
+      id: "rise",
+      ticker: "RISE",
+      joins: 4,
+      activity: 6,
+      mentions: 8,
+      priorJoins: 0,
+      priorActivity: 1,
+      priorMentions: 0
+    });
+    const spam = baseInput({
+      id: "spam",
+      ticker: "SPAM",
+      contractAddress: null,
+      joins: 99,
+      activity: 99,
+      mentions: 99
+    });
+
+    const rows = rankTrending([spam, rising, hot], 10);
+    expect(rows.map((r) => r.communityId)).toEqual(["hot", "rise"]);
+    expect(rows[0].rank).toBe(1);
+    expect(rows[0].trendScore).toBeGreaterThan(rows[1].trendScore);
+    expect(rows[0].href).toContain("/c/ethereum/");
+    expect(rows[0].joinsDelta).toBe(10);
+    expect(rows[0].mentionCount).toBe(15);
+  });
+
+  it("computes a 0–100 score from weighted components", () => {
+    const { trendScore, velocity } = scoreCommunity(baseInput({ joins: 10, activity: 10, mentions: 10 }), {
+      joins: 10,
+      activity: 10,
+      mentions: 10
+    });
+    expect(trendScore).toBeGreaterThan(50);
+    expect(trendScore).toBeLessThanOrEqual(100);
+    expect(velocity).toBeGreaterThan(0);
+  });
+});
+
+describe("GET /communities/trending", () => {
+  it("returns ranked eligible rows for a chain/window", async () => {
+    const communities = [
+      {
+        id: "c-hot",
+        name: "Hot Coin",
+        ticker: "HOT",
+        description: "Live",
+        chainId: "solana",
+        contractAddress: "So11111111111111111111111111111111111111112",
+        imageUrl: "https://example.com/hot.png",
+        xCommunityUrl: null,
+        focusAt: new Date(),
+        _count: { members: 8 }
+      },
+      {
+        id: "c-cold",
+        name: "Cold",
+        ticker: "COLD",
+        description: null,
+        chainId: "solana",
+        contractAddress: null,
+        imageUrl: null,
+        xCommunityUrl: null,
+        focusAt: null,
+        _count: { members: 1 }
+      }
+    ];
+
+    const prisma = {
+      community: {
+        findMany: vi.fn().mockResolvedValue(communities)
+      },
+      communityMember: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValueOnce([{ communityId: "c-hot", _count: { id: 4 } }])
+          .mockResolvedValueOnce([{ communityId: "c-hot", _count: { id: 1 } }])
+      },
+      feedShill: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValueOnce([{ communityId: "c-hot", _count: { id: 6 } }])
+          .mockResolvedValueOnce([{ communityId: "c-hot", _count: { id: 2 } }])
+      },
+      feedPost: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValueOnce([{ communityId: "c-hot", _count: { id: 3 } }])
+          .mockResolvedValueOnce([])
+      },
+      missionClaim: {
+        findMany: vi.fn().mockResolvedValue([])
+      },
+      submission: {
+        findMany: vi.fn().mockResolvedValue([])
+      }
+    };
+
+    const app = createApp(prisma as never);
+    const res = await request(app).get(
+      "/communities/trending?chain=solana&window=6h&limit=10&source=community"
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.window).toBe("6h");
+    expect(res.body.chain).toBe("solana");
+    expect(res.body.source).toBe("community");
+    expect(res.body.rows).toHaveLength(1);
+    expect(res.body.rows[0].communityId).toBe("c-hot");
+    expect(res.body.rows[0].joinsDelta).toBe(4);
+    expect(res.body.rows[0].activityCount).toBeGreaterThanOrEqual(7); // shills + focus
+    expect(res.body.rows[0].mentionCount).toBe(3);
+    expect(res.body.rows[0].trendScore).toBeGreaterThan(0);
+    expect(res.body.activeChains).toContain("solana");
+  });
+
+  it("ranks DexScreener boost bootstrap rows by boost amount", () => {
+    const rows = rankDexBoosts(
+      [
+        {
+          boost: {
+            url: "https://dexscreener.com/solana/a",
+            chainId: "solana",
+            tokenAddress: "TokenA1111111111111111111111111111111111111",
+            amount: 10,
+            totalAmount: 50,
+            icon: null,
+            header: null,
+            openGraph: null,
+            description: null
+          },
+          name: "Alpha",
+          ticker: "AAA",
+          imageUrl: null,
+          communityId: null,
+          memberCount: 0
+        },
+        {
+          boost: {
+            url: "https://dexscreener.com/solana/b",
+            chainId: "solana",
+            tokenAddress: "TokenB1111111111111111111111111111111111111",
+            amount: 100,
+            totalAmount: 500,
+            icon: null,
+            header: null,
+            openGraph: null,
+            description: null
+          },
+          name: "Beta",
+          ticker: "BBB",
+          imageUrl: null,
+          communityId: "c-bound",
+          memberCount: 3
+        }
+      ],
+      10
+    );
+    expect(rows[0].ticker).toBe("BBB");
+    expect(rows[0].source).toBe("dexscreener");
+    expect(rows[0].boostAmount).toBe(500);
+    expect(rows[0].communityId).toBe("c-bound");
+    expect(rows[1].communityId).toBeNull();
+  });
+
+  it("normalizes chain aliases like sol → solana", async () => {
+    const { parseTrendChain, normalizeTrendChainId } = await import("./communityTrend");
+    expect(normalizeTrendChainId("sol")).toBe("solana");
+    expect(parseTrendChain("ETH")).toBe("ethereum");
+  });
+});
