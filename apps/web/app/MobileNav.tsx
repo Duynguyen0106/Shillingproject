@@ -81,7 +81,14 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
 
       {open && <div className="drawer-overlay" onClick={() => setOpen(false)} />}
 
-      <div id="mobile-drawer" className={`mobile-drawer ${open ? "open" : ""}`}>
+      <div
+        id="mobile-drawer"
+        className={`mobile-drawer ${open ? "open" : ""}`}
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
+        aria-hidden={!open}
+        aria-label="Menu"
+      >
         <div className="drawer-header">
           <span className="brand-mark-text">menu</span>
           <button className="drawer-close" onClick={() => setOpen(false)} aria-label="Close menu">
