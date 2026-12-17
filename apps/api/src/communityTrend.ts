@@ -1,7 +1,7 @@
 import { FeedPostKind, type PrismaClient } from "@prisma/client";
 import {
   fetchDexTokenMetas,
-  fetchDexTopBoosts,
+  fetchDexTrendingCatalog,
   normalizeContract,
   type DexBoostToken
 } from "./dexscreener";
@@ -466,7 +466,7 @@ async function loadDexBootstrapRows(
   opts: { chain: TrendChainFilter; limit: number; fetcher?: typeof fetch }
 ): Promise<{ rows: TrendRow[]; activeChains: string[] }> {
   const fetcher = opts.fetcher ?? fetch;
-  const boosts = await fetchDexTopBoosts(fetcher);
+  const boosts = await fetchDexTrendingCatalog(fetcher);
   const filtered =
     opts.chain === "all"
       ? boosts

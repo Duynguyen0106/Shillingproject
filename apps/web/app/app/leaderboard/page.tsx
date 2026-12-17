@@ -85,6 +85,21 @@ const SORT_OPTIONS: { key: SortKey; label: string; desc: string }[] = [
 
 const TREND_WINDOWS: TrendWindow[] = ["1h", "6h", "24h"];
 
+/** Always expose major Dex chains so filters aren't Solana-only when boosts skew. */
+const TREND_CHAIN_TABS = [
+  "all",
+  "solana",
+  "ethereum",
+  "bsc",
+  "base",
+  "arbitrum",
+  "polygon",
+  "avalanche",
+  "optimism"
+] as const;
+
+const TREND_PAGE_LIMIT = 100;
+
 const EVENT_ICONS: Record<LeaderboardEvent["type"], string> = {
   shill: "SHL",
   proof: "PRF",
@@ -177,7 +192,7 @@ function CommunityBoardInner() {
   const [trendRows, setTrendRows] = useState<TrendRow[]>([]);
   const [trendWindow, setTrendWindow] = useState<TrendWindow>("6h");
   const [trendChain, setTrendChain] = useState("all");
-  const [trendChains, setTrendChains] = useState<string[]>(["all", "solana", "ethereum", "base", "bsc"]);
+  const [trendChains, setTrendChains] = useState<string[]>([...TREND_CHAIN_TABS]);
   const [trendSource, setTrendSource] = useState<TrendSource>("dexscreener");
   const [loadingTrend, setLoadingTrend] = useState(true);
   const [trendError, setTrendError] = useState<string | null>(null);
@@ -213,8 +228,9 @@ function CommunityBoardInner() {
     setLoadingTrend(true);
     setTrendError(null);
     try {
+      // Home is the Dex catalog — pin source=dexscreener so community ranks stay on Legends.
       const res = await fetch(
-        `${API_BASE}/communities/trending?window=${window}&chain=${encodeURIComponent(chain)}&limit=24`
+        `${API_BASE}/communities/trending?window=${window}&chain=${encodeURIComponent(chain)}&limit=${TREND_PAGE_LIMIT}&source=dexscreener`
       );
       if (!res.ok) throw new Error("Failed to load trending");
       const data = (await res.json()) as {
@@ -225,12 +241,9 @@ function CommunityBoardInner() {
       };
       setTrendRows(Array.isArray(data.rows) ? data.rows : []);
       setTrendSource(data.source === "community" ? "community" : "dexscreener");
-      const chains = data.activeChains?.length
-        ? ["all", ...data.activeChains.filter((c) => c !== "all")]
-        : data.chains?.length
-          ? data.chains
-          : ["all", "solana", "ethereum", "base", "bsc"];
-      setTrendChains(chains);
+      const live = (data.activeChains || []).filter((c) => c && c !== "all");
+      const extras = live.filter((c) => !(TREND_CHAIN_TABS as readonly string[]).includes(c));
+      setTrendChains([...TREND_CHAIN_TABS, ...extras.sort((a, b) => a.localeCompare(b))]);
     } catch {
       setTrendRows([]);
       setTrendError("Could not load trending coins.");
@@ -403,25 +416,97 @@ function CommunityBoardInner() {
     }
   }
 
+  function mintKey(row: TrendRow) {
+    return `${row.chainId}:${row.contractAddress}`.toLowerCase();
+  }
+
+  /** Hub = mint intel page. Room = community chat when already bound. */
+  function openTrendHub(row: TrendRow) {
+    router.push(row.href);
+  }
+
   function openTrendRoom(row: TrendRow) {
-    if (row.communityId) {
-      storeCommunity({
-        id: row.communityId,
-        ticker: row.ticker,
-        name: row.name,
-        chainId: row.chainId,
-        contractAddress: row.contractAddress
-      });
-      router.push("/app/chat");
+    if (!row.communityId) {
+      openTrendHub(row);
       return;
     }
-    router.push(row.href);
+    storeCommunity({
+      id: row.communityId,
+      ticker: row.ticker,
+      name: row.name,
+      chainId: row.chainId,
+      contractAddress: row.contractAddress
+    });
+    router.push("/app/chat");
+  }
+
+  /** Start = create/bind community for this mint, then open the room (needs wallet). */
+  async function startTrendCommunity(row: TrendRow) {
+    const wallet = getStoredWallet();
+    if (!wallet || !getStoredToken()) {
+      setJoinStatus("Connect a wallet to start this mint’s community — opening hub…");
+      openTrendHub(row);
+      return;
+    }
+    const key = mintKey(row);
+    setJoiningId(key);
+    setJoinStatus(`Starting $${row.ticker} community…`);
+    try {
+      const res = await fetch(`${API_BASE}/communities/from-token`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          chainId: row.chainId,
+          contractAddress: row.contractAddress,
+          wallet
+        })
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setJoinStatus(body?.error || "Could not start community. Open the hub and try again.");
+        return;
+      }
+      const body = (await res.json()) as {
+        created?: boolean;
+        community: {
+          id: string;
+          name: string;
+          ticker: string;
+          chainId: string;
+          contractAddress: string;
+          dexUrl?: string;
+        };
+      };
+      storeCommunity({
+        id: body.community.id,
+        name: body.community.name,
+        ticker: body.community.ticker,
+        chainId: body.community.chainId,
+        contractAddress: body.community.contractAddress,
+        dexUrl: body.community.dexUrl
+      });
+      setJoined(body.community.id);
+      setJoinStatus(
+        body.created
+          ? `Created $${body.community.ticker}. Opening room…`
+          : `Joined $${body.community.ticker}. Opening room…`
+      );
+      // Refresh row so Hub/Start flip to Room/Join after bind.
+      void loadTrend(trendWindow, trendChain);
+      window.setTimeout(() => {
+        window.location.href = "/app/chat";
+      }, 350);
+    } catch {
+      setJoinStatus("Could not start community. Is the API running?");
+    } finally {
+      setJoiningId(null);
+    }
   }
 
   async function joinTrend(row: TrendRow, e?: MouseEvent) {
     e?.stopPropagation();
     if (!row.communityId) {
-      router.push(row.href);
+      await startTrendCommunity(row);
       return;
     }
     await joinCommunity({
@@ -444,7 +529,7 @@ function CommunityBoardInner() {
           </h1>
           <p className="muted cl-sub">
             {tab === "trending"
-              ? "Hot coins first. Tap a mint to open its community room — coin info, X posts, and chat."
+              ? "Top Dex coins across chains. Hub = mint intel. Start = create the community room. Join when one already exists."
               : "Live raid ranks across communities. Join a mint, then hang in the room."}
           </p>
         </div>
@@ -551,7 +636,7 @@ function CommunityBoardInner() {
 
           <p className="muted" style={{ marginBottom: 12 }}>
             {isDex
-              ? "Bootstrapped from DexScreener top boosts — join when a community exists, or open the hub to start one."
+              ? "Merged from DexScreener top + latest boosts and token profiles across chains. Hub opens mint intel; Start binds a community and opens the room."
               : "Ranked by joins, activity, and mentions across communities."}
           </p>
 
@@ -670,21 +755,25 @@ function CommunityBoardInner() {
                       <button
                         type="button"
                         className="btn secondary cl-missions-btn"
-                        onClick={() => openTrendRoom(row)}
+                        onClick={() => (row.communityId ? openTrendRoom(row) : openTrendHub(row))}
                       >
                         {row.communityId ? "Room" : "Hub"}
                       </button>
                       <button
                         type="button"
                         className="btn cl-join-btn"
-                        disabled={Boolean(row.communityId && joiningId === row.communityId)}
+                        disabled={
+                          joiningId === (row.communityId || mintKey(row))
+                        }
                         onClick={(e) => void joinTrend(row, e)}
                       >
                         {row.communityId
                           ? joiningId === row.communityId
                             ? "Joining…"
                             : "Join"
-                          : "Start"}
+                          : joiningId === mintKey(row)
+                            ? "Starting…"
+                            : "Start"}
                       </button>
                     </div>
                   </div>
