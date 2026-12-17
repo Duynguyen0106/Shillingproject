@@ -3655,10 +3655,10 @@ export function createApp(prisma: PrismaClient) {
       endsAt: z.string().datetime().optional(),
       tasks: z.array(z.object({
         title: z.string().min(1).max(120),
-        description: z.string().max(1000).optional(),
         actionType: z.enum(["REPLY", "SHARE", "BOOST", "INVITE"]),
         platform: z.enum(["X", "TELEGRAM", "DISCORD"]).default("X"),
-        details: z.string().optional()
+        details: z.string().max(1000).optional(),
+        basePoints: z.number().int().min(1).max(500).optional()
       })).min(1).max(10)
     }).parse(req.body);
     const mission = await prisma.mission.create({
@@ -3672,11 +3672,10 @@ export function createApp(prisma: PrismaClient) {
         tasks: {
           create: body.tasks.map((t) => ({
             title: t.title,
-            description: t.description,
             actionType: t.actionType as any,
             platform: t.platform as any,
             details: t.details,
-            pointValue: t.actionType === "REPLY" ? 50 : t.actionType === "SHARE" ? 30 : 20
+            basePoints: t.basePoints ?? (t.actionType === "REPLY" ? 50 : t.actionType === "SHARE" ? 30 : 20)
           }))
         }
       },

@@ -1,6 +1,6 @@
 /**
  * Prisma seed — creates demo data for local dev & fresh deployments.
- * Run: npx ts-node prisma/seed.ts   OR   npx prisma db seed
+ * Run: npx tsx prisma/seed.ts   OR   npx prisma db seed
  */
 import { PrismaClient } from "@prisma/client";
 
@@ -31,12 +31,14 @@ async function main() {
     { handle: "cz_binance", displayName: "CZ" },
     { handle: "VitalikButerin", displayName: "Vitalik Buterin" },
   ];
+  const kolRecords: { id: string; handle: string }[] = [];
   for (const k of kols) {
-    await prisma.kolWatch.upsert({
+    const row = await prisma.kolWatch.upsert({
       where: { communityId_handle: { communityId: community.id, handle: k.handle.toLowerCase() } },
       create: { communityId: community.id, handle: k.handle.toLowerCase(), displayName: k.displayName },
       update: {},
     });
+    kolRecords.push({ id: row.id, handle: row.handle });
   }
   console.log(`  ✓ KOL watches: ${kols.length}`);
 
@@ -48,8 +50,8 @@ async function main() {
       priority: "HIGH" as const,
       urgency: 80,
       tasks: [
-        { title: "Reply with $DEMO mention", actionType: "REPLY" as const, platform: "X" as const, pointValue: 50 },
-        { title: "Quote-tweet with community context", actionType: "SHARE" as const, platform: "X" as const, pointValue: 30 },
+        { title: "Reply with $DEMO mention", actionType: "REPLY" as const, platform: "X" as const, basePoints: 50 },
+        { title: "Quote-tweet with community context", actionType: "SHARE" as const, platform: "X" as const, basePoints: 30 },
       ],
     },
     {
@@ -58,8 +60,8 @@ async function main() {
       priority: "MEDIUM" as const,
       urgency: 50,
       tasks: [
-        { title: "Post DexScreener link with commentary", actionType: "SHARE" as const, platform: "X" as const, pointValue: 30 },
-        { title: "Drop chart in Discord/Telegram", actionType: "SHARE" as const, platform: "TELEGRAM" as const, pointValue: 20 },
+        { title: "Post DexScreener link with commentary", actionType: "SHARE" as const, platform: "X" as const, basePoints: 30 },
+        { title: "Drop chart in Discord/Telegram", actionType: "SHARE" as const, platform: "TELEGRAM" as const, basePoints: 20 },
       ],
     },
     {
@@ -68,7 +70,7 @@ async function main() {
       priority: "LOW" as const,
       urgency: 20,
       tasks: [
-        { title: "Share referral link", actionType: "INVITE" as const, platform: "X" as const, pointValue: 20 },
+        { title: "Share referral link", actionType: "INVITE" as const, platform: "X" as const, basePoints: 20 },
       ],
     },
   ];
@@ -90,6 +92,90 @@ async function main() {
     }
   }
   console.log(`  ✓ Missions: ${missions.length}`);
+
+  // ── Demo feed posts (so /app/feed works without X API keys) ─────
+  const elon = kolRecords.find((k) => k.handle === "elonmusk");
+  const cz = kolRecords.find((k) => k.handle === "cz_binance");
+  const vitalik = kolRecords.find((k) => k.handle === "vitalikbuterin");
+  const demoPosts = [
+    {
+      url: "https://x.com/elonmusk/status/1000000000000000001",
+      kind: "KOL_POST" as const,
+      authorHandle: "elonmusk",
+      authorName: "Elon Musk",
+      authorFollowers: 180_000_000,
+      text: "Markets are heating up. Who's ready for the next wave? $DEMO",
+      likeCount: 4200,
+      replyCount: 890,
+      retweetCount: 1200,
+      quoteCount: 310,
+      viewCount: 2_500_000,
+      kolWatchId: elon?.id ?? null,
+      postedAt: new Date(Date.now() - 2 * 3600_000),
+    },
+    {
+      url: "https://x.com/cz_binance/status/1000000000000000002",
+      kind: "KOL_POST" as const,
+      authorHandle: "cz_binance",
+      authorName: "CZ",
+      authorFollowers: 9_000_000,
+      text: "Community > hype. Build in public, ship daily. Looking at $DEMO ops.",
+      likeCount: 1800,
+      replyCount: 420,
+      retweetCount: 650,
+      quoteCount: 95,
+      viewCount: 890_000,
+      kolWatchId: cz?.id ?? null,
+      postedAt: new Date(Date.now() - 5 * 3600_000),
+    },
+    {
+      url: "https://x.com/VitalikButerin/status/1000000000000000003",
+      kind: "MENTION" as const,
+      authorHandle: "VitalikButerin",
+      authorName: "Vitalik Buterin",
+      authorFollowers: 5_500_000,
+      text: "Interesting coordination experiment around 0x0000000000000000000000000000000000000000 — community ops matter.",
+      likeCount: 960,
+      replyCount: 210,
+      retweetCount: 340,
+      quoteCount: 70,
+      viewCount: 410_000,
+      kolWatchId: vitalik?.id ?? null,
+      postedAt: new Date(Date.now() - 26 * 3600_000),
+    },
+  ];
+
+  for (const post of demoPosts) {
+    await prisma.feedPost.upsert({
+      where: { communityId_url: { communityId: community.id, url: post.url } },
+      create: {
+        communityId: community.id,
+        url: post.url,
+        kind: post.kind,
+        authorHandle: post.authorHandle,
+        authorName: post.authorName,
+        authorFollowers: post.authorFollowers,
+        text: post.text,
+        likeCount: post.likeCount,
+        replyCount: post.replyCount,
+        retweetCount: post.retweetCount,
+        quoteCount: post.quoteCount,
+        viewCount: post.viewCount,
+        postedAt: post.postedAt,
+        kolWatchId: post.kolWatchId,
+      },
+      update: {
+        text: post.text,
+        likeCount: post.likeCount,
+        replyCount: post.replyCount,
+        retweetCount: post.retweetCount,
+        quoteCount: post.quoteCount,
+        viewCount: post.viewCount,
+        kolWatchId: post.kolWatchId,
+      },
+    });
+  }
+  console.log(`  ✓ Demo feed posts: ${demoPosts.length}`);
 
   // ── Achievements ────────────────────────────────────────────────
   const achievements = [
