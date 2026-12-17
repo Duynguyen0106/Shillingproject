@@ -255,7 +255,44 @@ describe("GET /communities/trending", () => {
     expect(rows[0].source).toBe("dexscreener");
     expect(rows[0].boostAmount).toBe(500);
     expect(rows[0].communityId).toBe("c-bound");
+    expect(rows[0].marketCapUsd).toBeNull();
     expect(rows[1].communityId).toBeNull();
+  });
+
+  it("carries Dex market stats onto boost trend rows", () => {
+    const rows = rankDexBoosts(
+      [
+        {
+          boost: {
+            url: "https://dexscreener.com/solana/a",
+            chainId: "solana",
+            tokenAddress: "TokenA1111111111111111111111111111111111111",
+            amount: 10,
+            totalAmount: 50,
+            icon: null,
+            header: null,
+            openGraph: null,
+            description: null
+          },
+          name: "Alpha",
+          ticker: "AAA",
+          imageUrl: null,
+          communityId: null,
+          memberCount: 0,
+          marketCapUsd: 1_100_000,
+          volume24hUsd: 50_000,
+          liquidityUsd: 816_000,
+          priceChange24h: 42.5,
+          pairCreatedAt: Date.now() - 23 * 60 * 60_000
+        }
+      ],
+      5
+    );
+    expect(rows[0].marketCapUsd).toBe(1_100_000);
+    expect(rows[0].volume24hUsd).toBe(50_000);
+    expect(rows[0].liquidityUsd).toBe(816_000);
+    expect(rows[0].priceChange24h).toBe(42.5);
+    expect(rows[0].pairCreatedAt).toBeGreaterThan(0);
   });
 
   it("normalizes chain aliases like sol → solana", async () => {

@@ -74,6 +74,12 @@ export type TrendRow = {
   source: TrendSource;
   /** DexScreener active boost total when source=dexscreener */
   boostAmount: number | null;
+  /** Dex pair market stats (null on community-sourced rows). */
+  marketCapUsd: number | null;
+  volume24hUsd: number | null;
+  liquidityUsd: number | null;
+  priceChange24h: number | null;
+  pairCreatedAt: number | null;
 };
 
 export function parseTrendWindow(raw: unknown): TrendWindow {
@@ -205,6 +211,11 @@ export function rankTrending(inputs: CommunityTrendInput[], limit = 50): TrendRo
       href: `/c/${encodeURIComponent(chainId)}/${encodeURIComponent(contractAddress)}`,
       source: "community" as const,
       boostAmount: null as number | null,
+      marketCapUsd: null as number | null,
+      volume24hUsd: null as number | null,
+      liquidityUsd: null as number | null,
+      priceChange24h: null as number | null,
+      pairCreatedAt: null as number | null,
       _joins: c.joins,
       _activity: c.activity,
       _mentions: c.mentions
@@ -428,6 +439,11 @@ export function rankDexBoosts(
     imageUrl: string | null;
     communityId: string | null;
     memberCount: number;
+    marketCapUsd?: number | null;
+    volume24hUsd?: number | null;
+    liquidityUsd?: number | null;
+    priceChange24h?: number | null;
+    pairCreatedAt?: number | null;
   }>,
   limit = 50
 ): TrendRow[] {
@@ -456,7 +472,12 @@ export function rankDexBoosts(
       velocity: 0,
       href: `/c/${encodeURIComponent(chainId)}/${encodeURIComponent(contractAddress)}`,
       source: "dexscreener" as const,
-      boostAmount: amount
+      boostAmount: amount,
+      marketCapUsd: item.marketCapUsd ?? null,
+      volume24hUsd: item.volume24hUsd ?? null,
+      liquidityUsd: item.liquidityUsd ?? null,
+      priceChange24h: item.priceChange24h ?? null,
+      pairCreatedAt: item.pairCreatedAt ?? null
     };
   });
 }
@@ -506,7 +527,12 @@ async function loadDexBootstrapRows(
       ticker,
       imageUrl: community?.imageUrl || meta?.imageUrl || null,
       communityId: community?.id ?? null,
-      memberCount: community?._count.members ?? 0
+      memberCount: community?._count.members ?? 0,
+      marketCapUsd: meta?.marketCapUsd ?? null,
+      volume24hUsd: typeof meta?.volume24hUsd === "number" ? meta.volume24hUsd : null,
+      liquidityUsd: typeof meta?.liquidityUsd === "number" ? meta.liquidityUsd : null,
+      priceChange24h: meta?.priceChange24h ?? null,
+      pairCreatedAt: meta?.pairCreatedAt ?? null
     };
   });
 

@@ -60,10 +60,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="mobile-only mobile-body-offset" aria-hidden />
 
           {/* Hub + Room own their chrome — hide the selected-room strip (it steals fold height on mobile). */}
-          {pathname?.startsWith("/c/") || pathname?.startsWith("/app/chat") ? null : <CommunityBanner />}
+          {pathname?.startsWith("/c/") ||
+          pathname?.startsWith("/app/chat") ||
+          pathname?.startsWith("/app/leaderboard") ? null : (
+            <CommunityBanner />
+          )}
           <ApiStatusBanner />
-          {/* Push opt-in is noisy on Room — keep chat fold clean. */}
-          {pathname?.startsWith("/app/chat") ? null : <PushOptIn />}
+          {/* Push opt-in is noisy on Room / Home screener — keep fold clean. */}
+          {pathname?.startsWith("/app/chat") || pathname?.startsWith("/app/leaderboard") ? null : (
+            <PushOptIn />
+          )}
         </>
       )}
 
