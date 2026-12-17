@@ -45,7 +45,7 @@ export default function JoinCta() {
       <h3>Connect any wallet and join</h3>
       <p className="muted">
         Paste the DexScreener contract first so you join the community bound to that mint, not a cloned CTO chat.
-        Then connect Phantom, Trust, MetaMask, or WalletConnect and sign SIWE.
+        Then connect Phantom (Solana), MetaMask / Trust (Ethereum), or WalletConnect.
       </p>
       <ConnectWalletButton />
       <br />

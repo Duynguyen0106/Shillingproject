@@ -103,10 +103,17 @@ export async function deleteSession(prisma: PrismaClient, token: string): Promis
   }
 }
 
+function sessionWalletMatch(stored: string, wallet: string): boolean {
+  if (/^0x[a-fA-F0-9]{40}$/.test(stored) && /^0x[a-fA-F0-9]{40}$/.test(wallet)) {
+    return stored.toLowerCase() === wallet.toLowerCase();
+  }
+  return stored === wallet;
+}
+
 /** Revoke every session for a wallet (disconnect / compromise response). */
 export async function deleteSessionsForWallet(prisma: PrismaClient, wallet: string): Promise<void> {
   for (const [token, row] of memorySessions) {
-    if (row.wallet.toLowerCase() === wallet.toLowerCase()) memorySessions.delete(token);
+    if (sessionWalletMatch(row.wallet, wallet)) memorySessions.delete(token);
   }
   try {
     await prisma.authSession.deleteMany({ where: { wallet } });

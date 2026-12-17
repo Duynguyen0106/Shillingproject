@@ -7,9 +7,12 @@ import { getStoredCommunityId } from "../lib/community";
 import { clearSession, getStoredWallet, getStoredWalletLabel, shortAddress, storeSession } from "../lib/session";
 import {
   FEATURED_WALLETS,
+  bytesToBase58,
   isLikelyMobile,
   matchFeatured,
-  phantomBrowseUrl
+  phantomBrowseUrl,
+  readPhantomSolana,
+  type SolanaProvider
 } from "../lib/wallets";
 
 type WalletProvider = {
@@ -69,18 +72,24 @@ function withPhantomFallback(discovered: DiscoveredWallet[]): DiscoveredWallet[]
   if (discovered.some((w) => matchFeatured(w.rdns, w.name)?.id === "phantom")) {
     return discovered;
   }
-  const provider = readPhantomEthereum();
-  if (!provider) return discovered;
-  return [
-    {
-      uuid: "phantom-injected",
-      name: "Phantom",
-      icon: "",
-      rdns: "app.phantom",
-      provider
-    },
-    ...discovered
-  ];
+  // Prefer listing Phantom when Solana OR Ethereum inject is present.
+  if (readPhantomSolana() || readPhantomEthereum()) {
+    return [
+      {
+        uuid: "phantom-injected",
+        name: "Phantom",
+        icon: "",
+        rdns: "app.phantom",
+        provider: readPhantomEthereum() ?? ({ request: async () => [] } as WalletProvider)
+      },
+      ...discovered
+    ];
+  }
+  return discovered;
+}
+
+function phantomSolanaDetected(): boolean {
+  return Boolean(readPhantomSolana());
 }
 
 function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
@@ -105,6 +114,17 @@ function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
       resolve(withPhantomFallback(Array.from(wallets.values()).sort((a, b) => a.name.localeCompare(b.name))));
     }, 450);
   });
+}
+
+async function finishLogin(token: string, user: { wallet: string; displayName?: string | null }, walletLabel?: string) {
+  await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/join`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ displayName: user.displayName })
+  });
+  storeSession(user.wallet, user.displayName || "Raider", token, walletLabel);
+  return user.wallet;
 }
 
 async function siweLogin(address: string, provider: WalletProvider, walletLabel?: string) {
@@ -145,14 +165,38 @@ async function siweLogin(address: string, provider: WalletProvider, walletLabel?
   });
   if (!verify.ok) throw new Error("Signature verification failed");
   const { token, user } = await verify.json();
-  await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/join`, {
+  return finishLogin(token, user, walletLabel);
+}
+
+async function siwsLogin(provider: SolanaProvider, walletLabel = "Phantom") {
+  const connected = await provider.connect();
+  const address = connected?.publicKey?.toString?.() || provider.publicKey?.toString?.();
+  if (!address) throw new Error("No Solana account selected in Phantom");
+
+  const start = await fetch(`${API_BASE}/auth/siws/start`, {
     method: "POST",
     credentials: "include",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ displayName: user.displayName })
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet: address })
   });
-  storeSession(user.wallet, user.displayName || "Raider", token, walletLabel);
-  return user.wallet as string;
+  if (!start.ok) throw new Error("Could not start Solana sign-in");
+  const { message } = (await start.json()) as { message: string };
+
+  const encoded = new TextEncoder().encode(message);
+  const signed = await provider.signMessage(encoded, "utf8");
+  const signatureBytes = signed instanceof Uint8Array ? signed : signed.signature;
+  if (!signatureBytes?.length) throw new Error("Phantom did not return a signature");
+  const signature = bytesToBase58(signatureBytes);
+
+  const verify = await fetch(`${API_BASE}/auth/siws/verify`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message, signature })
+  });
+  if (!verify.ok) throw new Error("Solana signature verification failed");
+  const { token, user } = await verify.json();
+  return finishLogin(token, user, walletLabel);
 }
 
 export default function ConnectWalletButton({ compact = false }: { compact?: boolean }) {
@@ -183,10 +227,27 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     void discoverInjectedWallets().then(setInjected);
   }, [open]);
 
+  async function connectPhantomSolana() {
+    const solana = readPhantomSolana();
+    if (!solana) throw new Error("Phantom Solana provider not found — open this site in Phantom’s browser.");
+    setStatus("Connecting Phantom (Solana)… approve the sign-in.");
+    const connected = await siwsLogin(solana, "Phantom");
+    setWallet(connected);
+    setLabel("Phantom");
+    setOpen(false);
+    setStatus("Solana wallet connected.");
+  }
+
   async function connectInjected(item: DiscoveredWallet) {
     setBusy(true);
-    setStatus(`Connecting ${item.name}...`);
+    const isPhantom = matchFeatured(item.rdns, item.name)?.id === "phantom" || item.name.toLowerCase().includes("phantom");
+    setStatus(isPhantom ? "Connecting Phantom…" : `Connecting ${item.name}...`);
     try {
+      // Phantom: prefer Solana SIWS so Solana-only accounts work.
+      if (isPhantom && readPhantomSolana()) {
+        await connectPhantomSolana();
+        return;
+      }
       const accounts = (await item.provider.request({ method: "eth_requestAccounts" })) as string[];
       const address = accounts[0];
       if (!address) throw new Error("No account selected");
@@ -255,25 +316,46 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     const featured = FEATURED_WALLETS.find((item) => item.id === walletId);
     if (!featured) return;
 
+    // Phantom: Solana SIWS first when provider is present.
+    if (featured.id === "phantom") {
+      const solana = readPhantomSolana();
+      if (solana) {
+        setBusy(true);
+        try {
+          await connectPhantomSolana();
+        } catch (err) {
+          setStatus(err instanceof Error ? err.message : "Phantom Solana connect failed.");
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+      // Fall through to ethereum inject / deeplink / install.
+    }
+
     // Always re-probe right before connect — Phantom may inject after modal open.
     const fresh = withPhantomFallback(await discoverInjectedWallets());
     setInjected(fresh);
     const detected = fresh.find((item) => matchFeatured(item.rdns, item.name)?.id === featured.id);
-    if (detected) {
+    if (detected && featured.id !== "phantom") {
+      await connectInjected(detected);
+      return;
+    }
+    if (detected && featured.id === "phantom" && readPhantomEthereum()) {
       await connectInjected(detected);
       return;
     }
 
-    // Phantom: WalletConnect is Solana-only — open in-app browser on mobile, else install.
+    // Phantom: open in-app browser on mobile, else install.
     if (featured.preferInjectedOrDeeplink) {
       if (isLikelyMobile()) {
         const target = phantomBrowseUrl(window.location.href, window.location.origin);
-        setStatus("Opening this page inside Phantom… then tap Connect again.");
+        setStatus("Opening this page inside Phantom… then tap Connect again to sign in with Solana.");
         window.location.href = target;
         return;
       }
       window.open(featured.installUrl, "_blank", "noopener,noreferrer");
-      setStatus("Install the Phantom extension (enable Ethereum), then return and connect. Mobile: open this site in Phantom’s browser.");
+      setStatus("Install the Phantom extension, then return and connect (Solana sign-in). Mobile: open this site in Phantom’s browser.");
       return;
     }
 
@@ -316,21 +398,34 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
             >
               <h3>Connect a wallet</h3>
               <p className="muted">
+                Phantom signs in with <strong>Solana</strong>. MetaMask / Trust / WalletConnect use Ethereum SIWE.
                 {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? "Phantom connects via extension or Phantom’s in-app browser. WalletConnect QR covers MetaMask, Trust, and other EVM mobile wallets."
-                  : "Phantom connects via extension or Phantom’s in-app browser. Mobile WalletConnect QR is unavailable on this build."}
+                  ? " Mobile QR covers EVM wallets."
+                  : " Mobile WalletConnect QR is unavailable on this build."}
               </p>
-              {injected.length > 0 && (
+              {(injected.length > 0 || phantomSolanaDetected()) && (
                 <>
                   <h4>Detected in this browser</h4>
                   <div className="wallet-grid">
+                    {phantomSolanaDetected() && !injected.some((item) => matchFeatured(item.rdns, item.name)?.id === "phantom") && (
+                      <button className="wallet-option" disabled={busy} onClick={() => void connectFeatured("phantom")}>
+                        <span>Phantom</span>
+                        <small>Solana</small>
+                      </button>
+                    )}
                     {injected.map((item) => (
                       <button key={item.uuid} className="wallet-option" disabled={busy} onClick={() => void connectInjected(item)}>
                         {item.icon && /^(data:image\/|https:\/\/)/.test(item.icon) && (
                           <img src={item.icon} alt="" width={28} height={28} />
                         )}
                         <span>{item.name}</span>
-                        <small>Installed</small>
+                        <small>
+                          {matchFeatured(item.rdns, item.name)?.id === "phantom"
+                            ? phantomSolanaDetected()
+                              ? "Solana"
+                              : "EVM"
+                            : "Installed"}
+                        </small>
                       </button>
                     ))}
                   </div>
@@ -339,7 +434,9 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               <h4>Popular wallets</h4>
               <div className="wallet-grid">
                 {FEATURED_WALLETS.map((item) => {
-                  const detected = injected.some((inj) => matchFeatured(inj.rdns, inj.name)?.id === item.id);
+                  const detected =
+                    injected.some((inj) => matchFeatured(inj.rdns, inj.name)?.id === item.id) ||
+                    (item.id === "phantom" && phantomSolanaDetected());
                   const actionLabel = detected
                     ? "Connect"
                     : item.preferInjectedOrDeeplink
@@ -351,7 +448,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                     <button key={item.id} className="wallet-option" disabled={busy} onClick={() => void connectFeatured(item.id)}>
                       <span className="wallet-meta">
                         <span>{item.name}</span>
-                        <small>{detected ? "Detected" : item.hint}</small>
+                        <small>{detected ? (item.id === "phantom" ? "Solana ready" : "Detected") : item.hint}</small>
                       </span>
                       <small>{actionLabel}</small>
                     </button>

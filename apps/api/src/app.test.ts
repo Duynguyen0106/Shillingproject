@@ -769,6 +769,35 @@ describe("SIWE wallet connect", () => {
   });
 });
 
+describe("SIWS Solana wallet connect", () => {
+  it("rejects an invalid Solana wallet on start", async () => {
+    const res = await request(createApp({} as never)).post("/auth/siws/start").send({ wallet: "0xdemo" });
+    expect(res.status).toBe(400);
+  });
+
+  it("verifies a signed SIWS message", async () => {
+    const bs58 = (await import("bs58")).default;
+    const nacl = await import("tweetnacl");
+    const key = nacl.sign.keyPair();
+    const address = bs58.encode(key.publicKey);
+    const findUser = vi.fn().mockResolvedValue(null);
+    const createUser = vi.fn().mockResolvedValue({ id: "u-sol", wallet: address });
+    const app = createApp({ user: { findUnique: findUser, create: createUser } } as never);
+
+    const start = await request(app).post("/auth/siws/start").send({ wallet: address });
+    expect(start.status).toBe(200);
+    expect(start.body.message).toContain("Solana account");
+    const signature = nacl.sign.detached(new TextEncoder().encode(start.body.message), key.secretKey);
+    const verify = await request(app).post("/auth/siws/verify").send({
+      message: start.body.message,
+      signature: bs58.encode(signature)
+    });
+    expect(verify.status).toBe(200);
+    expect(verify.body.user.wallet).toBe(address);
+    expect(verify.body.token).toBeTruthy();
+  });
+});
+
 describe("contributor profile", () => {
   it("returns points, rank, claims, and submissions", async () => {
     const app = createApp({

@@ -11,6 +11,14 @@ import { computeScore, scoreAttributedClick } from "@shillops/scoring-engine";
 import { getAddress, isAddress, verifyMessage } from "viem";
 import type { Address, Hex } from "viem";
 import { evaluateLeadSeat, sameWallet, type LeadMember, type LeadSeat } from "./lead";
+import {
+  buildSiwsMessage,
+  isSolanaAddress,
+  parseSiwsAddress,
+  parseSiwsNonce,
+  siwsMessageBoundToApp,
+  verifySolanaMessage
+} from "./solanaAuth";
 import { parseXCommunityUrl, proofMatchesXCommunity, xCommunityIdFromTask } from "./xcommunity";
 import {
   dealPlays,
@@ -1289,9 +1297,9 @@ async function publishLeaderboardSnapshot(
 }
 
 function isAdminWallet(wallet: string): boolean {
-  const allowed = process.env.ADMIN_WALLETS?.split(",").map((w) => w.trim().toLowerCase()).filter(Boolean) ?? [];
+  const allowed = process.env.ADMIN_WALLETS?.split(",").map((w) => w.trim()).filter(Boolean) ?? [];
   if (allowed.length === 0) return false; // fail closed — deny when not configured
-  return allowed.includes(wallet.toLowerCase());
+  return allowed.some((entry) => sameWallet(entry, wallet));
 }
 
 function requireAdmin(req: Request, res: Response): string | null {
@@ -1525,6 +1533,42 @@ export function createApp(prisma: PrismaClient) {
     res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
     // token returned for same-tab memory fallback; cookie is the durable session
     res.json({ token, user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified } });
+  }));
+
+  /** Sign-In With Solana — Phantom / Solana wallets (base58 pubkey + ed25519). */
+  app.post("/auth/siws/start", authLimiter, asyncRoute(async (req, res) => {
+    const { wallet } = siweStartSchema.parse(req.body);
+    if (!isSolanaAddress(wallet)) return res.status(400).json({ error: "Invalid Solana address" });
+    const nonce = nanoid(16);
+    await putSiweNonce(prisma, nonce, wallet);
+    const message = buildSiwsMessage({ address: wallet, nonce, uri: appUrl });
+    res.json({ nonce, message, address: wallet, chain: "solana" });
+  }));
+
+  app.post("/auth/siws/verify", authLimiter, asyncRoute(async (req, res) => {
+    const { message, signature, displayName } = siweVerifySchema.parse(req.body);
+    const nonce = parseSiwsNonce(message);
+    const address = parseSiwsAddress(message);
+    const issued = nonce ? await takeSiweNonce(prisma, nonce) : undefined;
+    if (!nonce || !address || !issued || issued.expiresAt < Date.now() || issued.address !== address) {
+      return res.status(401).json({ error: "Invalid or expired SIWS nonce" });
+    }
+    if (!siwsMessageBoundToApp(message, appUrl)) {
+      return res.status(401).json({ error: "SIWS message domain/URI mismatch" });
+    }
+    if (!verifySolanaMessage({ address, message, signature })) {
+      return res.status(401).json({ error: "Invalid Solana signature" });
+    }
+
+    let user = await prisma.user.findUnique({ where: { wallet: address } });
+    if (!user) user = await prisma.user.create({ data: { wallet: address, displayName } });
+    const token = nanoid(24);
+    await putSession(prisma, token, address);
+    res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
+    res.json({
+      token,
+      user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified }
+    });
   }));
 
   app.post("/auth/logout", writeLimiter, asyncRoute(async (req, res) => {
