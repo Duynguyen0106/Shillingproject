@@ -89,8 +89,18 @@ export function normalizeContract(address: string): string {
   return address.startsWith("0x") ? address.toLowerCase() : address;
 }
 
+/** Strip copy/paste noise: zero-width chars, "CA:", "contract:", surrounding quotes. */
+export function sanitizeTokenQuery(input: string): string {
+  return input
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .replace(/^(ca|contract|mint|token|address)\s*[:=#]\s*/i, "")
+    .trim();
+}
+
 export function parseTokenQuery(input: string): ParsedTokenQuery {
-  const raw = input.trim();
+  const raw = sanitizeTokenQuery(input);
   try {
     const url = new URL(raw);
     if (url.hostname.replace(/^www\./, "").includes("dexscreener.com")) {
@@ -109,8 +119,16 @@ export function parseTokenQuery(input: string): ParsedTokenQuery {
     return { kind: "address", address: raw };
   }
   const chainPrefixed = raw.match(/^([a-z0-9]+):(.+)$/i);
-  if (chainPrefixed && (EVM_ADDRESS.test(chainPrefixed[2]) || SOLANA_ADDRESS.test(chainPrefixed[2]))) {
-    return { kind: "url", chainId: chainPrefixed[1].toLowerCase(), address: chainPrefixed[2] };
+  if (chainPrefixed) {
+    const chain = chainPrefixed[1].toLowerCase();
+    const addr = sanitizeTokenQuery(chainPrefixed[2]);
+    // "CA:0x…" is a label, not a DexScreener chain id
+    if (chain === "ca" && (EVM_ADDRESS.test(addr) || SOLANA_ADDRESS.test(addr))) {
+      return { kind: "address", address: addr };
+    }
+    if (EVM_ADDRESS.test(addr) || SOLANA_ADDRESS.test(addr)) {
+      return { kind: "url", chainId: chain, address: addr };
+    }
   }
   return { kind: "search", q: raw };
 }

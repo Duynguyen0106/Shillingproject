@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseTokenQuery, pickCanonicalPair, normalizeContract, tokenTrustSignals, tokenProofFromOrders } from "./dexscreener";
+import {
+  parseTokenQuery,
+  sanitizeTokenQuery,
+  pickCanonicalPair,
+  normalizeContract,
+  tokenTrustSignals,
+  tokenProofFromOrders
+} from "./dexscreener";
 
 describe("DexScreener query parsing", () => {
   it("parses a DexScreener pair URL", () => {
@@ -16,6 +23,20 @@ describe("DexScreener query parsing", () => {
       address: "0x6982508145454ce325ddbe47a25d4ec3d2311933"
     });
     expect(parseTokenQuery("PEPE")).toEqual({ kind: "search", q: "PEPE" });
+  });
+
+  it("strips CA: / contract: paste labels and treats them as addresses", () => {
+    expect(sanitizeTokenQuery("CA: 0x6982508145454ce325ddbe47a25d4ec3d2311933")).toBe(
+      "0x6982508145454ce325ddbe47a25d4ec3d2311933"
+    );
+    expect(parseTokenQuery("CA:0x6982508145454ce325ddbe47a25d4ec3d2311933")).toEqual({
+      kind: "address",
+      address: "0x6982508145454ce325ddbe47a25d4ec3d2311933"
+    });
+    expect(parseTokenQuery("  0x6982508145454ce325ddbe47a25d4ec3d2311933  ")).toEqual({
+      kind: "address",
+      address: "0x6982508145454ce325ddbe47a25d4ec3d2311933"
+    });
   });
 
   it("picks the highest-liquidity pair as the canonical token", () => {
