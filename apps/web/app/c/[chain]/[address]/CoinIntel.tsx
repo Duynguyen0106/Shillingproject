@@ -71,9 +71,14 @@ const MENTIONS_VISIBLE = 8;
 
 function formatCompact(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  const trim1 = (value: number, suffix: string) => {
+    const fixed = value.toFixed(1);
+    return `${fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed}${suffix}`;
+  };
+  if (n >= 1_000_000_000) return trim1(n / 1_000_000_000, "B");
+  if (n >= 1_000_000) return trim1(n / 1_000_000, "M");
+  if (n >= 1_000) return trim1(n / 1_000, "K");
+  if (Number.isInteger(n) || Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
   return n.toFixed(n >= 10 ? 0 : 2);
 }
 
