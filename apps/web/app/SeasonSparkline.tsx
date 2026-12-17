@@ -52,12 +52,12 @@ export default function SeasonSparkline({
       >
         <defs>
           <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#6c47ff" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#6c47ff" stopOpacity="0" />
+            <stop offset="0%" stopColor="#c6ff3d" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#c6ff3d" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={areaPath} fill="url(#sparkFill)" />
-        <path d={linePath} fill="none" stroke="#6c47ff" strokeWidth="2" strokeLinejoin="round" />
+        <path d={linePath} fill="none" stroke="#c6ff3d" strokeWidth="2" strokeLinejoin="round" />
         {coords.length > 0 && (
           <circle
             cx={coords[coords.length - 1].split(",")[0]}

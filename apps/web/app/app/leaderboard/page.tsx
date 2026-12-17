@@ -49,18 +49,18 @@ type ActivityItem = {
 };
 
 const SORT_OPTIONS: { key: SortKey; label: string; desc: string }[] = [
-  { key: "shills",   label: "🔥 Hottest",     desc: "Shills in 24h" },
-  { key: "members",  label: "👥 Biggest",      desc: "Most members"  },
-  { key: "points",   label: "🏆 Most Earned",  desc: "Total points"  },
-  { key: "missions", label: "⚡ Most Active",  desc: "Missions 48h"  }
+  { key: "shills",   label: "Hottest",     desc: "Shills in 24h" },
+  { key: "members",  label: "Biggest",     desc: "Most members"  },
+  { key: "points",   label: "Most earned", desc: "Total points"  },
+  { key: "missions", label: "Most active", desc: "Missions 48h"  }
 ];
 
 const EVENT_ICONS: Record<LeaderboardEvent["type"], string> = {
-  shill: "🎯",
-  proof: "✅",
-  focus: "🔴",
-  join:  "👋",
-  tick:  "⏱"
+  shill: "SHL",
+  proof: "PRF",
+  focus: "FOC",
+  join:  "IN",
+  tick:  "TIK"
 };
 
 const EVENT_LABELS: Record<LeaderboardEvent["type"], (e: ActivityItem) => string> = {
@@ -87,7 +87,7 @@ function ActivityTicker({ items }: { items: ActivityItem[] }) {
   if (items.length === 0) return null;
   return (
     <div className="cl-activity-ticker">
-      <div className="cl-activity-label">⚡ Live activity</div>
+      <div className="cl-activity-label">Live activity</div>
       <div className="cl-activity-list">
         {items.slice(0, 12).map((item) => (
           <div key={item.id} className={`cl-activity-item cl-activity-${item.type}`}>
@@ -108,9 +108,9 @@ function LiveDot({ active }: { active: boolean }) {
 }
 
 function RankBadge({ rank }: { rank: number }) {
-  if (rank === 1) return <span className="cl-rank cl-rank-gold">🥇</span>;
-  if (rank === 2) return <span className="cl-rank cl-rank-silver">🥈</span>;
-  if (rank === 3) return <span className="cl-rank cl-rank-bronze">🥉</span>;
+  if (rank === 1) return <span className="cl-rank cl-rank-gold">#1</span>;
+  if (rank === 2) return <span className="cl-rank cl-rank-silver">#2</span>;
+  if (rank === 3) return <span className="cl-rank cl-rank-bronze">#3</span>;
   return <span className="cl-rank">#{rank}</span>;
 }
 
@@ -363,10 +363,10 @@ export default function CommunityLeaderboardPage() {
                     <div className="cl-description">{row.description}</div>
                   )}
                   <div className="cl-row-meta">
-                    <span>👥 {row.memberCount.toLocaleString()}</span>
-                    <span>⚡ {row.activeMissions24h} missions</span>
-                    <span className="cl-meta-shills">🎯 {row.shills24h} shills today</span>
-                    <span>🏆 {row.totalPoints.toLocaleString()} pts</span>
+                    <span>{row.memberCount.toLocaleString()} raiders</span>
+                    <span>{row.activeMissions24h} missions</span>
+                    <span className="cl-meta-shills">{row.shills24h} shills today</span>
+                    <span>{row.totalPoints.toLocaleString()} pts</span>
                     {row.dexUrl && (
                       <a href={row.dexUrl} target="_blank" rel="noopener noreferrer" className="cl-dex-link">
                         DexScreener ↗
@@ -407,7 +407,7 @@ export default function CommunityLeaderboardPage() {
 
       {/* Bottom CTA */}
       <div className="cl-cta-box">
-        <div className="cl-cta-icon">⚡</div>
+        <div className="cl-cta-icon">NEW</div>
         <div>
           <div className="cl-cta-title">Don't see your coin?</div>
           <div className="cl-cta-sub">Search by contract address or ticker to find or create a community for any token.</div>

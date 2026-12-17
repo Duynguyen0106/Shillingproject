@@ -30,7 +30,7 @@ export default function AnnouncementBanner({ communityId }: { communityId: strin
     <div className="announcement-stack">
       {visible.map((ann) => (
         <div key={ann.id} className={`announcement-banner${ann.pinned ? " pinned" : ""}`}>
-          <span className="kicker" style={{ marginBottom: 0 }}>📢</span>
+          <span className="kicker" style={{ marginBottom: 0 }}>pin</span>
           <span style={{ flex: 1 }}>{ann.text}</span>
           <button
             className="btn secondary small"

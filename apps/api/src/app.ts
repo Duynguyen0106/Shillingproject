@@ -1325,7 +1325,11 @@ export function createApp(prisma: PrismaClient) {
     if (!wallet) return res.status(401).json({ error: "Unauthorized" });
     const user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) return res.status(401).json({ error: "Unauthorized" });
-    res.json({ wallet, user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified } });
+    res.json({
+      wallet,
+      isAdmin: isAdminWallet(wallet),
+      user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified }
+    });
   }));
 
   // ── Price proxy: DexScreener ────────────────────────────────────
@@ -1709,10 +1713,13 @@ export function createApp(prisma: PrismaClient) {
     if (!community) return res.status(404).json({ error: "Community not found" });
     const wallet = resolveActorWallet(req);
     const viewer = wallet ? await prisma.user?.findUnique?.({ where: { wallet } }) : null;
+    const lead = await loadLeadSeat(prisma, community.id);
+    const membership = wallet ? await loadMembership(prisma, community.id, wallet) : null;
     res.json({
       ...community,
-      lead: await loadLeadSeat(prisma, community.id),
-      focus: await loadCommunityFocus(prisma, community, viewer?.id)
+      lead,
+      focus: await loadCommunityFocus(prisma, community, viewer?.id),
+      you: membership ?? { role: "member", isLead: false }
     });
   }));
 

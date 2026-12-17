@@ -81,10 +81,9 @@ export default function ContractSearch() {
 
   return (
     <div className="card">
-      <h3>Find a coin by contract</h3>
+      <h3>Contract lookup</h3>
       <p className="muted">
-        Paste the DexScreener link or token contract. We open the Shill Ops community bound to that mint —
-        not a Telegram name that can be cloned by a scam CTO.
+        Paste a DexScreener link or token contract. Opens the ShillOps community bound to that mint.
       </p>
       <label>
         Contract or DexScreener URL

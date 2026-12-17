@@ -22,11 +22,11 @@ export default function StreakCounter() {
 
   if (!streak || streak.currentStreak === 0) return null;
 
-  const emoji = streak.currentStreak >= 30 ? "💎" : streak.currentStreak >= 7 ? "🏆" : streak.currentStreak >= 3 ? "🔥" : "⚡";
+  const mark = streak.currentStreak >= 30 ? "SZN" : streak.currentStreak >= 7 ? "HOT" : streak.currentStreak >= 3 ? "ON" : "DAY";
 
   return (
     <div className="streak-counter">
-      <span className="streak-icon">{emoji}</span>
+      <span className="streak-icon">{mark}</span>
       <div>
         <strong>{streak.currentStreak}-day streak</strong>
         {streak.longestStreak > streak.currentStreak && (

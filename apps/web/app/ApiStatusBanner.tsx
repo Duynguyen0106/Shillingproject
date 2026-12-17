@@ -40,7 +40,7 @@ export default function ApiStatusBanner() {
   return (
     <div className={`api-status-banner ${waking ? "api-status-waking" : ""}`} role="alert">
       <div className="api-status-banner-inner">
-        <span className="api-status-icon" aria-hidden>{waking ? "⏳" : "⚠️"}</span>
+        <span className="api-status-icon" aria-hidden>{waking ? "…" : "!"}</span>
         <div className="api-status-copy">
           <strong>{waking ? "Waking API…" : "API offline"}</strong>
           <span className="muted">

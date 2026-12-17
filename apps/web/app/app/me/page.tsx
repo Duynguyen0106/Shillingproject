@@ -25,7 +25,7 @@ export default function MyOpsPage() {
           <div className="kicker">your legend</div>
           <h1>my ops</h1>
         </header>
-        <div className="card connect-gate">
+        <div className="card connect-gate connect-gate-inline">
           <p className="muted connect-gate-desc">Connect a wallet to see claims, submissions, and points.</p>
           <ConnectWalletButton />
         </div>
@@ -146,11 +146,9 @@ export default function MyOpsPage() {
         <Link href="/app/referral">referrals</Link>
         <Link href="/app/proof-gallery">gallery</Link>
         <Link href="/app/alliances">alliances</Link>
-        <Link href="/app/proof-queue">proof queue</Link>
         <Link href="/app/daily-quest">daily quest</Link>
         <Link href="/app/seasons">seasons</Link>
         <Link href="/app/redeem">redeem</Link>
-        <Link href="/app/admin/dashboard">admin</Link>
       </nav>
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (

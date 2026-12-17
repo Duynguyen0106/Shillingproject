@@ -48,7 +48,7 @@ export default function TokenPriceCard({ contractAddress, chainId, ticker, dexUr
       </div>
       <div className="price-row">
         <div className="price-main">
-          <span className="price-usd">${parseFloat(data.priceUsd).toFixed(8)}</span>
+          <span className="price-usd">${formatPrice(parseFloat(data.priceUsd))}</span>
           <span className={`price-change ${up ? "up" : "down"}`}>
             {up ? "▲" : "▼"} {Math.abs(data.priceChange24h).toFixed(2)}%
           </span>
@@ -78,4 +78,12 @@ function formatCompact(n: number): string {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
   return `$${n.toFixed(0)}`;
+}
+
+function formatPrice(n: number): string {
+  if (!n || isNaN(n)) return "—";
+  if (n >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (n >= 1) return n.toFixed(4);
+  if (n >= 0.0001) return n.toFixed(6);
+  return n.toExponential(2);
 }

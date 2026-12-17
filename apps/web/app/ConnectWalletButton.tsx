@@ -149,10 +149,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         optionalChains: [56, 137, 8453, 42161],
         showQrModal: true,
         metadata: {
-          name: "Shill Ops",
+          name: "ShillOps",
           description: "Memecoin community missions",
           url: window.location.origin,
-          icons: ["https://avatars.githubusercontent.com/u/37784886"]
+          icons: [`${window.location.origin}/icon.svg`]
         }
       });
       walletConnectProvider = provider;
@@ -225,9 +225,22 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       {status && !open && <span className="muted">{status}</span>}
       {open && (
         <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
-          <div className="card modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="card modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Connect a wallet"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !busy) setOpen(false);
+            }}
+          >
             <h3>Connect a wallet</h3>
-            <p className="muted">Installed extensions connect directly. WalletConnect QR covers 300+ mobile wallets including Trust and Phantom.</p>
+            <p className="muted">
+              {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
+                ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets when configured."
+                : "Installed extensions connect directly. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable mobile WalletConnect QR."}
+            </p>
             {injected.length > 0 && (
               <>
                 <h4>Detected in this browser</h4>
@@ -263,7 +276,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                   <span>WalletConnect</span>
                   <small>QR for any mobile wallet</small>
                 </span>
-                <small>300+ wallets</small>
+                  <small>{PROJECT_ID && !PROJECT_ID.startsWith("placeholder") ? "QR / mobile" : "Needs project ID"}</small>
               </button>
             </div>
             {injected.length === 0 && (

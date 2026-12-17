@@ -60,7 +60,7 @@ export default function PushOptIn() {
 
   return (
     <div className="push-opt-in" role="region" aria-label="Notification opt-in">
-      <span>🔔 Get instant raid alerts</span>
+      <span>Get instant raid alerts</span>
       <div className="push-opt-in-actions">
         <button className="btn push-opt-in-btn" onClick={subscribe} disabled={status === "loading"}>
           {status === "loading" ? "Enabling…" : "Enable"}
