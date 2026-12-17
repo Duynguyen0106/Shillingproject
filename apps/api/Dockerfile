@@ -34,6 +34,8 @@ COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/prisma ./apps/api/prisma
 COPY --from=build /app/apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/docker-entrypoint.sh ./apps/api/docker-entrypoint.sh
+# Weekly Top 100 seed JSON — required at runtime by ensureGlobalKolsSeeded
+COPY --from=build /app/apps/api/data ./apps/api/data
 
 WORKDIR /app/apps/api
 RUN chmod +x docker-entrypoint.sh

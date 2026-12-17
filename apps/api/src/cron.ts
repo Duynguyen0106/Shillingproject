@@ -120,13 +120,20 @@ async function expireAllianceRaids(prisma: PrismaClient) {
 // ── Weekly Top 100 KOL directory (content + attention) ───────────
 async function refreshWeeklyKolDirectoryJob(prisma: PrismaClient) {
   const { isoWeekKey, refreshWeeklyKolDirectory } = await import("./kolWeek");
+  const { ensureGlobalKolsSeeded } = await import("./globalKolFeed");
   const weekKey = isoWeekKey();
+  const activeCount = await prisma.globalKol.count({ where: { active: true } });
+  if (activeCount === 0) {
+    const seeded = await ensureGlobalKolsSeeded(prisma).catch(() => 0);
+    console.log(`[cron] weekly-kol-directory: seeded ${seeded} handles from top-crypto-kols.json`); // eslint-disable-line
+  }
   const sample = await prisma.globalKol.findFirst({
     where: { active: true, rank: { not: null } },
     select: { weekKey: true },
     orderBy: { rank: "asc" }
   });
-  if (sample?.weekKey === weekKey) return;
+  // Skip only when this ISO week is already ranked AND we have rows.
+  if (sample?.weekKey === weekKey && activeCount > 0) return;
   const result = await refreshWeeklyKolDirectory(prisma);
   console.log(`[cron] weekly-kol-directory: ranked ${result.ranked} for ${result.weekKey} (${result.provider})`); // eslint-disable-line
 }

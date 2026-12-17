@@ -112,12 +112,22 @@ export default function WeeklyKolsPage() {
       {error && <p className="muted">{error}</p>}
       {loading && !data && <p className="muted">Loading weekly Top 100…</p>}
 
-      {!loading && data && filtered.length === 0 && (
+      {!loading && data && data.count === 0 && (
+        <div className="card">
+          <EmptyState
+            icon="feed"
+            title="Top 100 not seeded yet"
+            description="The weekly directory is empty on this API. After deploy, the API seeds from top-crypto-kols.json on boot — hit Refresh in a minute."
+          />
+        </div>
+      )}
+
+      {!loading && data && data.count > 0 && filtered.length === 0 && (
         <div className="card">
           <EmptyState
             icon="feed"
             title="No KOLs match"
-            description="Try another search, or wait for the weekly refresh to seed the directory."
+            description="Try another search, or clear the filter."
           />
         </div>
       )}
