@@ -56,6 +56,16 @@ services:
         sync: false
       - key: X_RADAR_WEBHOOK_SECRET
         sync: false
+      - key: HELIUS_API_KEY
+        sync: false
+      - key: ETHERSCAN_API_KEY
+        sync: false
+      - key: ETHPLORER_API_KEY
+        sync: false
+      - key: ALCHEMY_API_KEY
+        sync: false
+      - key: BUBBLEMAPS_PARTNER_ID
+        sync: false
 
   - type: web
     name: shillops-web

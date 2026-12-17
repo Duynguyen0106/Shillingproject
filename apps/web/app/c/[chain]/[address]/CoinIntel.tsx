@@ -7,6 +7,7 @@ import { shortAddress } from "../../../../lib/session";
 
 type Holder = {
   address: string;
+  ownerAddress?: string | null;
   amount: number;
   uiAmount: number | null;
   pct: number | null;
@@ -56,6 +57,8 @@ type IntelResponse = {
   holders: {
     holders: Holder[];
     source: string;
+    pctBasis?: "supply" | "top_n";
+    explorerUrl?: string | null;
     message?: string;
   };
   kols: Kol[];
@@ -97,7 +100,7 @@ function HolderBubbles({ holders }: { holders: Holder[] }) {
     <div className="holder-bubbles" aria-label="Top holder share bubbles">
       {sized.map((h) => (
         <div
-          key={h.address}
+          key={`${h.rank}-${h.address}`}
           className="holder-bubble"
           style={{ width: h.size, height: h.size }}
           title={`${shortAddress(h.address)} · ${h.pct?.toFixed(1) ?? "—"}%`}
@@ -154,50 +157,54 @@ export default function CoinIntel({
   const mentions = intel?.mentions ?? [];
   const kolMentions = intel?.kolMentions ?? [];
   const holdingMembers = intel?.holdingMembers ?? [];
+  const explorerUrl = intel?.holders.explorerUrl;
+  const pctLabel = intel?.holders.pctBasis === "supply" ? "% of supply" : "% of top list";
 
   return (
     <section className="coin-intel" aria-label="Coin intelligence">
       <div className="card coin-intel-card">
         <div className="row coin-intel-head">
-          <h3>Holder map</h3>
-          {intel?.bubbleMapUrl && (
-            <a href={intel.bubbleMapUrl} target="_blank" rel="noreferrer">
-              Open Bubblemaps ↗
-            </a>
-          )}
+          <h3>Top holders</h3>
+          <div className="row coin-intel-links">
+            {explorerUrl && (
+              <a href={explorerUrl} target="_blank" rel="noreferrer">
+                Explorer ↗
+              </a>
+            )}
+            {intel?.bubbleMapUrl && (
+              <a href={intel.bubbleMapUrl} target="_blank" rel="noreferrer">
+                Bubblemaps ↗
+              </a>
+            )}
+          </div>
         </div>
         <p className="muted">
-          Distribution of top wallets for this mint. Interactive Bubble Map when the chain is supported.
+          Ranked wallets for this mint
+          {intel?.holders.source && intel.holders.source !== "none" ? ` · via ${intel.holders.source}` : ""}.
+          {holders.length > 0 ? ` Columns show ${pctLabel}.` : ""}
         </p>
-        {intel?.bubbleMapUrl ? (
-          <iframe
-            className="bubble-map-frame"
-            src={intel.bubbleMapUrl}
-            title="Bubblemaps holder map"
-            allow="clipboard-write"
-            loading="lazy"
-          />
-        ) : (
-          <p className="muted">Bubble Map embed is not available for this chain yet.</p>
-        )}
-        {holders.length > 0 && (
+        {holders.length > 0 ? (
           <>
-            <h4 className="coin-intel-sub">Top holders</h4>
             <HolderBubbles holders={holders} />
             <div className="holder-table">
               {holders.slice(0, 10).map((h) => (
-                <div key={h.address} className="holder-row">
+                <div key={`${h.rank}-${h.address}`} className="holder-row">
                   <span className="muted">#{h.rank}</span>
-                  <code>{shortAddress(h.address)}</code>
+                  <code title={h.address}>{shortAddress(h.address)}</code>
                   <strong>{h.uiAmount != null ? formatCompact(h.uiAmount) : formatCompact(h.amount)}</strong>
                   <span className="muted">{h.pct != null ? `${h.pct.toFixed(1)}%` : "—"}</span>
                 </div>
               ))}
             </div>
+            {intel?.holders.message && <p className="muted">{intel.holders.message}</p>}
           </>
-        )}
-        {intel?.holders.message && holders.length === 0 && (
-          <p className="muted">{intel.holders.message}</p>
+        ) : (
+          <>
+            {intel?.holders.message && <p className="muted">{intel.holders.message}</p>}
+            {!intel?.holders.message && !status && (
+              <p className="muted">No holder list for this chain yet — open the explorer link above.</p>
+            )}
+          </>
         )}
       </div>
 
