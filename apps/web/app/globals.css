@@ -3578,7 +3578,8 @@ label {
   margin: 6px 0;
 }
 .room-raid-targets,
-.room-posts-section {
+.room-posts-section,
+.room-shill-track {
   margin: 0;
   flex: 0 0 auto;
   border: 1px solid var(--border);
@@ -3587,20 +3588,109 @@ label {
   padding: 0;
 }
 .room-raid-targets > summary,
-.room-posts-section > summary {
+.room-posts-section > summary,
+.room-shill-track > summary {
   cursor: pointer;
   list-style: none;
   padding: 10px 12px;
   font-size: 0.9rem;
   font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 .room-raid-targets > summary::-webkit-details-marker,
-.room-posts-section > summary::-webkit-details-marker {
+.room-posts-section > summary::-webkit-details-marker,
+.room-shill-track > summary::-webkit-details-marker {
   display: none;
 }
 .room-raid-targets[open] > summary,
-.room-posts-section[open] > summary {
+.room-posts-section[open] > summary,
+.room-shill-track[open] > summary {
   border-bottom: 1px solid var(--border);
+}
+.room-shill-track-meta {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #71717a;
+}
+.room-shill-track-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px 12px;
+}
+.room-shill-track-empty {
+  margin: 0;
+  padding: 8px 12px 12px;
+  font-size: 0.85rem;
+}
+.room-track-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--bg, #0a0a0c) 55%, transparent);
+}
+.room-track-card.done {
+  opacity: 0.75;
+}
+.room-track-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.room-track-copy {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.room-track-done {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.room-track-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-track-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #71717a;
+}
+.room-track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.room-track-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.room-track-row-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.room-track-row-copy strong {
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-track-row-copy .muted {
+  font-size: 0.75rem;
 }
 .room-targets-list,
 .room-posts-list {

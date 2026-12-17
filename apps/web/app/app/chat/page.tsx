@@ -6,6 +6,7 @@ import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
 import RoomRaidStrip from "../../RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
+import RoomShillTrack from "../../RoomShillTrack";
 import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
 import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
@@ -510,7 +511,7 @@ export default function CommunityRoomPage() {
         />
       )}
 
-      {/* Chat first — primary surface; raids tuck below so mobile always reaches messages */}
+      {/* Chat first — primary surface; track + raids tuck below */}
       {data?.member && (
         <section className="chat-shell room-chat" aria-label="Community chat">
           <div className="chat-stream">
@@ -552,6 +553,14 @@ export default function CommunityRoomPage() {
             </button>
           </form>
         </section>
+      )}
+
+      {data?.member && (
+        <RoomShillTrack
+          communityId={communityId}
+          connected={connected}
+          onStatus={setStatus}
+        />
       )}
 
       {data?.member && (

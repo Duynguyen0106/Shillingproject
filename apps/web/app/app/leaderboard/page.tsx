@@ -896,8 +896,8 @@ function CommunityBoardInner() {
                           >
                             Open room
                           </Link>
-                          <Link href="/app/feed" className="btn secondary cl-missions-btn">
-                            Shill feed
+                          <Link href="/app/chat" className="btn secondary cl-missions-btn">
+                            Room
                           </Link>
                         </div>
                       ) : (
