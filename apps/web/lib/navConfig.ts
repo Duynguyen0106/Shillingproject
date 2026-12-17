@@ -6,26 +6,27 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations. Find = coin search → join; KOLs = weekly Top 100. */
+/** Primary destinations. Room = coin + chat + shill after join. */
 export const PRIMARY_NAV: NavLink[] = [
-  { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app", label: "Missions", mark: "▲" },
-  { href: "/app/me", label: "Me", mark: "●" },
   { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
+  { href: "/app/feed", label: "Shill", mark: "◆" },
+  { href: "/app/me", label: "Me", mark: "●" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Shill / KOLs / Find / Legends; Me via drawer. */
+/** Mobile bottom tabs — Find → Room → Shill → Legends. */
 export const BOTTOM_NAV: NavLink[] = [
-  { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
+  { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
 /** Desktop overflow + drawer secondary links. */
 export const MORE_NAV: NavLink[] = [
+  { href: "/app/kols", label: "KOLs", mark: "kols" },
+  { href: "/app", label: "Missions", mark: "missions" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
   { href: "/app/seasons", label: "Seasons", mark: "szn" },
   { href: "/app/notifications", label: "Alerts", mark: "ping" },
@@ -36,6 +37,8 @@ export const MORE_NAV: NavLink[] = [
 ];
 
 export const DRAWER_SHILL: NavLink[] = [
+  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app", label: "Missions", mark: "▲" },
@@ -53,6 +56,7 @@ export const DRAWER_YOU: NavLink[] = [
 
 export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
@@ -67,5 +71,5 @@ export const DRAWER_OPS: NavLink[] = [
   { href: "/app/proof-queue", label: "Proof Queue", mark: "queue" }
 ];
 
-/** In-app brand home — raid feed, not marketing landing. */
-export const APP_HOME_HREF = "/app/feed";
+/** After join, land in the community room (coin + chat + shill). */
+export const APP_HOME_HREF = "/app/chat";

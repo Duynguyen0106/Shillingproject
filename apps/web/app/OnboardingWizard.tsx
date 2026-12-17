@@ -225,13 +225,15 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
       {step === "done" && (
         <div className="card onboarding-card">
           <div className="kicker">You&apos;re in</div>
-          <h2>Ready to raid 🚀</h2>
-          <p className="muted">Open the raid feed to shill KOL posts and earn points. The more you raid, the more you earn.</p>
+          <h2>Ready to raid</h2>
+          <p className="muted">
+            Open your community room for coin info, member chat, and shill in one place.
+          </p>
           <div className="onboarding-done-grid">
-            <a className="btn" href="/app/feed">Open raid feed</a>
-            <a className="btn secondary" href="/app/daily-quest">Daily quest ⚡</a>
-            <a className="btn secondary" href="/app/seasons">Seasons 🏆</a>
-            <a className="btn secondary" href="/app/referral">Invite friends 🔗</a>
+            <a className="btn" href="/app/chat">Open community room</a>
+            <a className="btn secondary" href="/app/feed">Full shill feed</a>
+            <a className="btn secondary" href="/app/daily-quest">Daily quest</a>
+            <a className="btn secondary" href="/app/referral">Invite friends</a>
           </div>
           {onDone && <button className="btn secondary" style={{ marginTop: "1rem", width: "100%" }} onClick={onDone}>Dismiss</button>}
         </div>

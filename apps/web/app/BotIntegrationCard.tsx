@@ -9,7 +9,7 @@ interface BotLinksProps {
 
 export default function BotIntegrationCard({ ticker, tgLink, discordLink, communityId }: BotLinksProps) {
   const appUrl = typeof window !== "undefined" ? window.location.origin : "https://shillops.xyz";
-  const deepLink = `${appUrl}/app/feed`;
+  const deepLink = `${appUrl}/app/chat`;
 
   return (
     <div className="card bot-card">

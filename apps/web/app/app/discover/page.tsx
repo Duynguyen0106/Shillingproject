@@ -129,8 +129,8 @@ export default function DiscoverPage() {
         return;
       }
       storeCommunity({ id: row.communityId, ticker: row.ticker, name: row.name });
-      setJoinStatus(`Joined $${row.ticker}. Opening shill…`);
-      window.location.href = "/app/feed";
+      setJoinStatus(`Joined $${row.ticker}. Opening community room…`);
+      window.location.href = "/app/chat";
     } catch {
       setJoinStatus("Join failed. Is the API running?");
     } finally {
@@ -144,7 +144,7 @@ export default function DiscoverPage() {
         <div className="kicker">find a coin</div>
         <h1>search & join</h1>
         <p className="muted page-lead">
-          Search any coin by ticker, name, or contract. Join its community and start shilling.
+          Search any coin by ticker, name, or contract. Join and open the room with coin info, chat, and shill.
         </p>
       </header>
 
@@ -223,8 +223,9 @@ export default function DiscoverPage() {
       </section>
 
       <nav className="ops-links" aria-label="Related">
-        <Link href="/app/leaderboard">legends</Link>
+        <Link href="/app/chat">room</Link>
         <Link href="/app/feed">shill</Link>
+        <Link href="/app/leaderboard">legends</Link>
       </nav>
     </main>
   );

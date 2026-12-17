@@ -103,7 +103,7 @@ export default function NotificationsPage() {
       {!loading && notifs.length === 0 && (
         <div className="card">
           <p className="muted">No notifications yet. Complete missions, earn achievements, and participate in raids to see activity here.</p>
-          <Link href="/app/feed">Open raid feed</Link>
+          <Link href="/app/chat">Open community room</Link>
         </div>
       )}
 
