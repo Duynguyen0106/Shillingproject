@@ -7,6 +7,7 @@ import { getStoredCommunityId } from "../lib/community";
 import { FOCUS_EVENT, PROOF_EVENT, RAID_EVENT, SHILL_EVENT, runShill, type FocusRaid } from "../lib/shillAction";
 import { shortAddress } from "../lib/session";
 import { useConnectedWallet } from "../lib/useConnectedWallet";
+import ContractSearch from "./ContractSearch";
 import ProofPaste from "./ProofPaste";
 import RaidScoreboard from "./RaidScoreboard";
 
@@ -117,9 +118,12 @@ export default function CommunityBanner() {
 
   if (!community) {
     return (
-      <div className="community-banner">
-        <span className="muted">Bind ops to a token contract so scam CTOs cannot spoof the community name.</span>
-        <Link href="/">Search DexScreener</Link>
+      <div className="community-banner community-banner-unbind">
+        <div className="community-banner-copy">
+          <strong>Bind a contract</strong>
+          <span className="muted">Paste a CA or DexScreener URL so ops lock to the real mint — not a spoofed name.</span>
+        </div>
+        <ContractSearch variant="banner" />
       </div>
     );
   }
