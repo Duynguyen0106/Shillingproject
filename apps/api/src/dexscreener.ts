@@ -7,8 +7,12 @@ export type DexPair = {
   baseToken?: { address?: string; name?: string; symbol?: string };
   quoteToken?: { address?: string; name?: string; symbol?: string };
   priceUsd?: string;
+  fdv?: number;
+  marketCap?: number;
   liquidity?: { usd?: number };
   volume?: { h24?: number };
+  priceChange?: { h24?: number; h6?: number; h1?: number };
+  txns?: { h24?: { buys?: number; sells?: number } };
   info?: {
     imageUrl?: string;
     websites?: { url?: string }[];
@@ -24,6 +28,11 @@ export type CanonicalToken = {
   priceUsd: string | null;
   liquidityUsd: number;
   volume24hUsd: number;
+  fdvUsd: number | null;
+  marketCapUsd: number | null;
+  priceChange24h: number | null;
+  buys24h: number | null;
+  sells24h: number | null;
   pairCreatedAt: number | null;
   dexUrl: string;
   chartUrl: string | null;
@@ -126,6 +135,11 @@ function toCanonical(pair: DexPair, preferredAddress?: string, matchedBy: Canoni
     priceUsd: pair.priceUsd ?? null,
     liquidityUsd: pair.liquidity?.usd ?? 0,
     volume24hUsd: pair.volume?.h24 ?? 0,
+    fdvUsd: typeof pair.fdv === "number" ? pair.fdv : null,
+    marketCapUsd: typeof pair.marketCap === "number" ? pair.marketCap : null,
+    priceChange24h: typeof pair.priceChange?.h24 === "number" ? pair.priceChange.h24 : null,
+    buys24h: typeof pair.txns?.h24?.buys === "number" ? pair.txns.h24.buys : null,
+    sells24h: typeof pair.txns?.h24?.sells === "number" ? pair.txns.h24.sells : null,
     pairCreatedAt: pair.pairCreatedAt ?? null,
     dexUrl: pair.url || `https://dexscreener.com/${pair.chainId}/${pairAddress ?? token.address}`,
     chartUrl: pairAddress ? `https://dexscreener.com/${pair.chainId}/${pairAddress}?embed=1&theme=dark&trades=0&info=0` : null,
