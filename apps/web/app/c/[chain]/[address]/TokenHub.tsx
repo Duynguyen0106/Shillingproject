@@ -139,10 +139,26 @@ function formatPrice(raw: string | null | undefined): string {
   return `$${n.toExponential(2)}`;
 }
 
+function formatCompactCount(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}K`;
+  return n.toLocaleString();
+}
+
 function trustLabel(level: TrustReport["level"]): string {
   if (level === "high-risk") return "High risk";
   if (level === "caution") return "Caution";
   return "OK";
+}
+
+function socialLabel(type: string): string {
+  const t = type.trim().toLowerCase();
+  if (t === "twitter" || t === "x") return "X";
+  if (t === "telegram") return "Telegram";
+  if (t === "discord") return "Discord";
+  if (!t) return "Link";
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 export default function TokenHub({ chain, address }: { chain: string; address: string }) {
@@ -470,12 +486,19 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               <strong>{formatUsd(token.marketCapUsd ?? undefined)}</strong>
             </div>
             <div className="coin-hub-stat">
-              <span className="muted">Buys / Sells</span>
+              <span className="muted">Buys / Sells 24h</span>
               <strong>
-                {token.buys24h ?? "—"} / {token.sells24h ?? "—"}
+                {formatCompactCount(token.buys24h)} / {formatCompactCount(token.sells24h)}
               </strong>
             </div>
           </div>
+
+          {trust && trust.level !== "ok" && trust.reasons[0] ? (
+            <p className="coin-hub-trust-inline muted" role="status">
+              {trust.reasons[0]}
+              {trust.reasons.length > 1 ? " · See trust signals below." : ""}
+            </p>
+          ) : null}
 
           <div className="coin-hub-ca">
             <code className="ca-full" title={token.address}>
@@ -492,17 +515,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </a>
             {(token.websites ?? []).slice(0, 2).map((url) => (
               <a key={url} href={url} target="_blank" rel="noreferrer">
-                Website
+                Website ↗
               </a>
             ))}
             {(token.socials ?? []).slice(0, 3).map((social) => (
               <a key={social.url} href={social.url} target="_blank" rel="noreferrer">
-                {social.type}
+                {socialLabel(social.type)} ↗
               </a>
             ))}
           </div>
           <p className="muted coin-hub-warning">
-            {data?.warning || "Match the CA yourself. Names can be cloned — this contract cannot."}
+            Match this CA — Telegram/Discord names can be cloned.
           </p>
         </section>
       )}
@@ -589,8 +612,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         <section className="card coin-hub-community" aria-label="Start community">
           <h3>No community yet</h3>
           <p className="muted">
-            Start the only ShillBuff room for this contract — chat, X mentions, and coordinated raids.
-            First connected wallet binds the mint.
+            First wallet to start binds this CA to the only ShillBuff room — chat, X talk, raids.
           </p>
           <div className="row coin-hub-cta-row">
             {connected ? (
@@ -630,10 +652,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </section>
       )}
 
-      {token && <CoinIntel chain={token.chainId} address={token.address} ticker={token.symbol} />}
-
       {token?.chartUrl && (
-        <details className="card coin-hub-chart">
+        <details className="card coin-hub-chart" open>
           <summary>Chart</summary>
           <iframe
             className="dex-chart"
@@ -645,8 +665,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </details>
       )}
 
+      {token && (
+        <CoinIntel
+          chain={token.chainId}
+          address={token.address}
+          ticker={token.symbol}
+          hasCommunity={Boolean(community)}
+        />
+      )}
+
       {trust && trust.reasons.length > 0 && (
-        <details className="card coin-hub-trust">
+        <details className="card coin-hub-trust" open={trust.level !== "ok"}>
           <summary>Trust signals · {trustLabel(trust.level)}</summary>
           <p className="muted">DexScreener market signals — not a guarantee. Always match the CA.</p>
           <ul>
@@ -675,10 +704,14 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </details>
       )}
 
-      {community && token && (
+      {token && (
         <div className="card community-share-card">
-          <h3>Invite raiders</h3>
-          <p className="muted">Share this mint hub so wallets land on the same contract.</p>
+          <h3>{community ? "Invite raiders" : "Share this mint"}</h3>
+          <p className="muted">
+            {community
+              ? "Share this mint hub so wallets land on the same contract."
+              : "Send the hub link — Start binds the community after connect."}
+          </p>
           <div className="row coin-hub-cta-row">
             <ShareCommunityBtn
               ticker={token.symbol}

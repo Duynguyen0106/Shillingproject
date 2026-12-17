@@ -3113,6 +3113,15 @@ label {
 .coin-hub-warning {
   margin: 6px 0 0;
 }
+.coin-hub-trust-inline {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: color-mix(in srgb, var(--caution, #e6b84d) 85%, var(--muted, #888));
+}
+.coin-intel-quiet {
+  margin: 4px 0 12px;
+  font-size: 0.9rem;
+}
 .coin-hub-links {
   margin-top: 10px;
   gap: 12px;
@@ -3428,15 +3437,16 @@ label {
 }
 @media (max-width: 640px) {
   .holder-row {
-    grid-template-columns: 32px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-  }
-  .holder-row strong,
-  .holder-row span:last-child {
-    grid-column: 2;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 8px;
   }
   .holder-row strong {
-    justify-self: start;
+    justify-self: end;
+    font-size: 12px;
+  }
+  .holder-row span:last-child {
+    min-width: 3.2rem;
+    text-align: right;
   }
   .coin-intel-head {
     flex-wrap: wrap;
