@@ -143,18 +143,19 @@ export default function MyOpsPage() {
       <RedeemPoints />
       <BotIntegrationCard communityId={getStoredCommunityId()} />
       <nav className="ops-links" aria-label="Shortcuts">
+        <Link href="/app/feed">shill</Link>
+        <Link href="/app/daily-quest">daily quest</Link>
+        <Link href="/app/redeem">redeem</Link>
         <Link href="/app/referral">referrals</Link>
         <Link href="/app/proof-gallery">gallery</Link>
-        <Link href="/app/alliances">alliances</Link>
-        <Link href="/app/daily-quest">daily quest</Link>
-        <Link href="/app/seasons">seasons</Link>
-        <Link href="/app/redeem">redeem</Link>
       </nav>
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (
         <div className="card">
-          <p className="muted">No shills yet. Open the raid feed and shill a KOL post.</p>
-          <Link href="/app/feed">Open raid feed</Link>
+          <p className="muted">No shills yet. Open the feed and shill a KOL post.</p>
+          <Link href="/app/feed" className="btn">
+            Open shill feed
+          </Link>
         </div>
       )}
       {profile?.shills?.map((shill) => (

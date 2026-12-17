@@ -6,43 +6,14 @@ import { usePathname } from "next/navigation";
 import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
 import { isNavActive } from "../lib/navActive";
-
-const RAID_LINKS = [
-  { href: "/app/feed", label: "Raid Feed", mark: "feed" },
-  { href: "/app", label: "Missions", mark: "raid" },
-  { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
-  { href: "/app/alliances", label: "Alliances", mark: "ally" },
-];
-
-const ME_LINKS = [
-  { href: "/app/me", label: "My Ops", mark: "me" },
-  { href: "/app/redeem", label: "Redeem", mark: "coin" },
-  { href: "/app/referral", label: "Referrals", mark: "ref" },
-  { href: "/app/notifications", label: "Alerts", mark: "ping" },
-  { href: "/app/proof-gallery", label: "Gallery", mark: "proof" },
-];
-
-const COMPETE_LINKS = [
-  { href: "/app/discover", label: "Find", mark: "find" },
-  { href: "/app/leaderboard", label: "Legends", mark: "board" },
-  { href: "/app/seasons", label: "Seasons", mark: "szn" },
-];
-
-const LEAD_LINKS = [
-  { href: "/app/admin/dashboard", label: "Ops dashboard", mark: "ops" },
-  { href: "/app/admin/mission-builder", label: "Mission Builder", mark: "build" },
-  { href: "/app/admin/kol-manager", label: "KOL Manager", mark: "kol" },
-  { href: "/app/admin/announcements", label: "Announcements", mark: "ann" },
-  { href: "/app/admin/holder-tiers", label: "Holder Tiers", mark: "tier" },
-  { href: "/app/proof-queue", label: "Proof Queue", mark: "queue" },
-];
-
-const BOTTOM_NAV = [
-  { href: "/app/feed", label: "Feed", mark: "◆" },
-  { href: "/app", label: "Raids", mark: "▲" },
-  { href: "/app/me", label: "Me", mark: "●" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
-];
+import {
+  APP_HOME_HREF,
+  BOTTOM_NAV,
+  DRAWER_EXPLORE,
+  DRAWER_OPS,
+  DRAWER_SHILL,
+  DRAWER_YOU
+} from "../lib/navConfig";
 
 function DrawerGroup({
   title,
@@ -60,7 +31,7 @@ function DrawerGroup({
         <Link
           key={l.href}
           href={l.href}
-              className={`drawer-link ${isNavActive(l.href, pathname ?? "") ? "active" : ""}`}
+          className={`drawer-link ${isNavActive(l.href, pathname ?? "") ? "active" : ""}`}
         >
           <span className="drawer-icon">{l.mark}</span>
           {l.label}
@@ -74,18 +45,22 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
-  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";
     else document.body.style.overflow = "";
-    return () => { document.body.style.overflow = ""; };
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [open]);
 
   return (
     <>
       <nav className="mobile-topbar">
-        <BrandMark showBuff={false} />
+        <BrandMark href={APP_HOME_HREF} showBuff={false} />
         <div className="mobile-topbar-actions">
           <ConnectWalletButton compact />
           <button
@@ -96,7 +71,9 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
             aria-controls="mobile-drawer"
           >
             <span className={`hamburger-icon ${open ? "open" : ""}`}>
-              <span /><span /><span />
+              <span />
+              <span />
+              <span />
             </span>
           </button>
         </div>
@@ -107,17 +84,19 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
       <div id="mobile-drawer" className={`mobile-drawer ${open ? "open" : ""}`}>
         <div className="drawer-header">
           <span className="brand-mark-text">menu</span>
-          <button className="drawer-close" onClick={() => setOpen(false)} aria-label="Close menu">✕</button>
+          <button className="drawer-close" onClick={() => setOpen(false)} aria-label="Close menu">
+            ✕
+          </button>
         </div>
         <nav className="drawer-nav">
-          <DrawerGroup title="Raid" links={RAID_LINKS} pathname={pathname} />
-          <DrawerGroup title="You" links={ME_LINKS} pathname={pathname} />
-          <DrawerGroup title="Compete" links={COMPETE_LINKS} pathname={pathname} />
-          {showOps && <DrawerGroup title="Lead tools" links={LEAD_LINKS} pathname={pathname} />}
+          <DrawerGroup title="Shill" links={DRAWER_SHILL} pathname={pathname} />
+          <DrawerGroup title="You" links={DRAWER_YOU} pathname={pathname} />
+          <DrawerGroup title="Explore" links={DRAWER_EXPLORE} pathname={pathname} />
+          {showOps && <DrawerGroup title="Lead tools" links={DRAWER_OPS} pathname={pathname} />}
         </nav>
       </div>
 
-      <nav className="mobile-bottom-nav">
+      <nav className="mobile-bottom-nav" aria-label="Primary">
         {BOTTOM_NAV.map((l) => (
           <Link
             key={l.href}
@@ -128,7 +107,13 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
             <span className="bottom-nav-label">{l.label}</span>
           </Link>
         ))}
-        <button className="bottom-nav-item" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <button
+          type="button"
+          className={`bottom-nav-item ${open ? "active" : ""}`}
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls="mobile-drawer"
+        >
           <span className="bottom-nav-icon">≡</span>
           <span className="bottom-nav-label">More</span>
         </button>

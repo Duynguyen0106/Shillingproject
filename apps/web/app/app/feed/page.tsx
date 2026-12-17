@@ -389,7 +389,7 @@ export default function RaidFeedPage() {
     <main className="container">
       <header className="page-header">
         <div className="kicker">live callouts</div>
-        <h1>raid feed</h1>
+        <h1>shill feed</h1>
         <p className="muted page-lead">
           Posts stream in live. One focus tweet. Prove your reply — then climb.
         </p>
@@ -654,9 +654,10 @@ export default function RaidFeedPage() {
         ))}
       </details>
       <nav className="ops-links" aria-label="Related">
+        <Link href="/app">missions</Link>
+        <Link href="/app/leaderboard">legends</Link>
         <Link href="/app/alliances">alliances</Link>
         <Link href="/app/proof-gallery">gallery</Link>
-        <Link href="/app/referral">referrals</Link>
       </nav>
     </main>
   );
