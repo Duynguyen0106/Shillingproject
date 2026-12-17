@@ -5,12 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
-import CommunityBanner from "./CommunityBanner";
 import HeaderSearch from "./HeaderSearch";
 import LiveFeedToasts from "./LiveFeedToasts";
 import MobileNav from "./MobileNav";
 import NavMoreMenu from "./NavMoreMenu";
-import PushOptIn from "./PushOptIn";
 import ApiStatusBanner from "./ApiStatusBanner";
 import SessionBootstrap from "./SessionBootstrap";
 import { APP_HOME_HREF } from "../lib/navConfig";
@@ -59,17 +57,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="mobile-only mobile-body-offset" aria-hidden />
 
-          {/* Hub + Room own their chrome — hide the selected-room strip (it steals fold height on mobile). */}
-          {pathname?.startsWith("/c/") ||
-          pathname?.startsWith("/app/chat") ||
-          pathname?.startsWith("/app/leaderboard") ? null : (
-            <CommunityBanner />
-          )}
+          {/* No global "Operating on DEMO" strip — Room / Hub carry coin context. */}
           <ApiStatusBanner />
-          {/* Push opt-in is noisy on Room / Home screener — keep fold clean. */}
-          {pathname?.startsWith("/app/chat") || pathname?.startsWith("/app/leaderboard") ? null : (
-            <PushOptIn />
-          )}
         </>
       )}
 
