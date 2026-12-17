@@ -6,7 +6,8 @@ import {
   normalizeContract,
   tokenTrustSignals,
   tokenProofFromOrders,
-  fetchDexTopBoosts
+  fetchDexTopBoosts,
+  fetchDexTrendingCatalog
 } from "./dexscreener";
 
 describe("DexScreener query parsing", () => {
@@ -124,5 +125,71 @@ describe("DexScreener query parsing", () => {
     expect(boosts).toHaveLength(1);
     expect(boosts[0].totalAmount).toBe(100);
     expect(boosts[0].openGraph).toContain("cdn.example");
+  });
+
+  it("merges top/latest boosts and profiles across chains", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.includes("token-boosts/top")) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              chainId: "solana",
+              tokenAddress: "SolMint111111111111111111111111111111111111",
+              totalAmount: 200
+            }
+          ]
+        };
+      }
+      if (path.includes("token-boosts/latest")) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              chainId: "bsc",
+              tokenAddress: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              totalAmount: 80
+            }
+          ]
+        };
+      }
+      if (path.includes("token-profiles/latest")) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              chainId: "ethereum",
+              tokenAddress: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              icon: "https://cdn.example/eth.png"
+            },
+            {
+              // Same mint as top boost — keep higher boost, adopt icon
+              chainId: "solana",
+              tokenAddress: "SolMint111111111111111111111111111111111111",
+              icon: "https://cdn.example/sol.png"
+            }
+          ]
+        };
+      }
+      if (path.includes("token-profiles/recent-updates")) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              chainId: "base",
+              tokenAddress: "0xcccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        };
+      }
+      return { ok: false, json: async () => ([]) };
+    });
+
+    const catalog = await fetchDexTrendingCatalog(fetcher as never);
+    expect(catalog.map((c) => c.chainId).sort()).toEqual(["base", "bsc", "ethereum", "solana"]);
+    expect(catalog[0].chainId).toBe("solana");
+    expect(catalog[0].totalAmount).toBe(200);
+    expect(catalog[0].icon).toContain("cdn.example/sol");
   });
 });

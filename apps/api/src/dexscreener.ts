@@ -337,11 +337,11 @@ function asBoostToken(row: unknown): DexBoostToken | null {
   };
 }
 
-/** Tokens with the most active DexScreener boosts (public trending proxy). */
-export async function fetchDexTopBoosts(
+async function fetchDexBoostList(
+  url: string,
   fetcher: typeof fetch = fetch
 ): Promise<DexBoostToken[]> {
-  const res = await fetcher("https://api.dexscreener.com/token-boosts/top/v1", {
+  const res = await fetcher(url, {
     headers: { accept: "application/json", "user-agent": "ShillOps/1.0" }
   });
   if (!res.ok) return [];
@@ -358,6 +358,73 @@ export async function fetchDexTopBoosts(
     out.push(boost);
   }
   return out;
+}
+
+/** Tokens with the most active DexScreener boosts (public trending proxy). */
+export async function fetchDexTopBoosts(
+  fetcher: typeof fetch = fetch
+): Promise<DexBoostToken[]> {
+  return fetchDexBoostList("https://api.dexscreener.com/token-boosts/top/v1", fetcher);
+}
+
+/** Newest boosted tokens (fills chains under-represented in top boosts). */
+export async function fetchDexLatestBoosts(
+  fetcher: typeof fetch = fetch
+): Promise<DexBoostToken[]> {
+  return fetchDexBoostList("https://api.dexscreener.com/token-boosts/latest/v1", fetcher);
+}
+
+/**
+ * Merge Dex discovery feeds into one multi-chain catalog.
+ * Official DexScreener public APIs do not expose the full trending screener —
+ * top/latest boosts + latest/recent profiles are the broadest no-key sources.
+ * Rank preference: higher active boost first; unboosted profiles keep source order.
+ */
+export async function fetchDexTrendingCatalog(
+  fetcher: typeof fetch = fetch
+): Promise<DexBoostToken[]> {
+  const [top, latest, profiles, recent] = await Promise.all([
+    fetchDexTopBoosts(fetcher),
+    fetchDexLatestBoosts(fetcher),
+    fetchDexBoostList("https://api.dexscreener.com/token-profiles/latest/v1", fetcher),
+    fetchDexBoostList("https://api.dexscreener.com/token-profiles/recent-updates/v1", fetcher)
+  ]);
+
+  const byMint = new Map<string, DexBoostToken>();
+  const prefer = (next: DexBoostToken) => {
+    const key = `${next.chainId}:${normalizeContract(next.tokenAddress)}`;
+    const prev = byMint.get(key);
+    if (!prev) {
+      byMint.set(key, next);
+      return;
+    }
+    const prevScore = prev.totalAmount || prev.amount || 0;
+    const nextScore = next.totalAmount || next.amount || 0;
+    if (nextScore > prevScore) {
+      byMint.set(key, {
+        ...next,
+        icon: next.icon || prev.icon,
+        header: next.header || prev.header,
+        openGraph: next.openGraph || prev.openGraph,
+        description: next.description || prev.description
+      });
+      return;
+    }
+    byMint.set(key, {
+      ...prev,
+      icon: prev.icon || next.icon,
+      header: prev.header || next.header,
+      openGraph: prev.openGraph || next.openGraph,
+      description: prev.description || next.description
+    });
+  };
+
+  // Prefer boost-ranked feeds first so sort stays boost-aware.
+  for (const row of [...top, ...latest, ...profiles, ...recent]) prefer(row);
+
+  return [...byMint.values()].sort(
+    (a, b) => (b.totalAmount || b.amount || 0) - (a.totalAmount || a.amount || 0)
+  );
 }
 
 export type DexTokenMeta = {
