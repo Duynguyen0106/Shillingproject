@@ -11,15 +11,15 @@ export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app", label: "Missions", mark: "▲" },
   { href: "/app/me", label: "Me", mark: "●" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/discover", label: "Trend", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Shill first; Legends over Find for FOMO; More opens drawer. */
+/** Mobile bottom tabs — Shill / Missions / Trend / Legends; Me via drawer. */
 export const BOTTOM_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app", label: "Missions", mark: "▲" },
-  { href: "/app/me", label: "Me", mark: "●" },
+  { href: "/app/discover", label: "Trend", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
@@ -52,7 +52,7 @@ export const DRAWER_YOU: NavLink[] = [
 
 export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/#find-mint", label: "Find mint", mark: "◎" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/discover", label: "Trend", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
 ];

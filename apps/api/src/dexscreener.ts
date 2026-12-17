@@ -303,6 +303,110 @@ function packResult(pairs: DexPair[], preferredAddress?: string): DexLookupResul
   return { token, listings: chainListings(pairs, token.address) };
 }
 
+export type DexBoostToken = {
+  url: string;
+  chainId: string;
+  tokenAddress: string;
+  amount: number;
+  totalAmount: number;
+  icon: string | null;
+  header: string | null;
+  openGraph: string | null;
+  description: string | null;
+};
+
+function asBoostToken(row: unknown): DexBoostToken | null {
+  if (!row || typeof row !== "object") return null;
+  const item = row as Record<string, unknown>;
+  const chainId = typeof item.chainId === "string" ? item.chainId.trim().toLowerCase() : "";
+  const tokenAddress = typeof item.tokenAddress === "string" ? item.tokenAddress.trim() : "";
+  if (!chainId || !tokenAddress) return null;
+  const icon = typeof item.icon === "string" ? item.icon : null;
+  const header = typeof item.header === "string" ? item.header : null;
+  const openGraph = typeof item.openGraph === "string" ? item.openGraph : null;
+  return {
+    url: typeof item.url === "string" ? item.url : `https://dexscreener.com/${chainId}/${tokenAddress}`,
+    chainId,
+    tokenAddress,
+    amount: Number(item.amount) || 0,
+    totalAmount: Number(item.totalAmount) || Number(item.amount) || 0,
+    icon: icon && /^https?:\/\//i.test(icon) ? icon : null,
+    header: header && /^https?:\/\//i.test(header) ? header : null,
+    openGraph: openGraph && /^https?:\/\//i.test(openGraph) ? openGraph : null,
+    description: typeof item.description === "string" ? item.description : null
+  };
+}
+
+/** Tokens with the most active DexScreener boosts (public trending proxy). */
+export async function fetchDexTopBoosts(
+  fetcher: typeof fetch = fetch
+): Promise<DexBoostToken[]> {
+  const res = await fetcher("https://api.dexscreener.com/token-boosts/top/v1", {
+    headers: { accept: "application/json", "user-agent": "ShillOps/1.0" }
+  });
+  if (!res.ok) return [];
+  const body = await res.json();
+  if (!Array.isArray(body)) return [];
+  const out: DexBoostToken[] = [];
+  const seen = new Set<string>();
+  for (const row of body) {
+    const boost = asBoostToken(row);
+    if (!boost) continue;
+    const key = `${boost.chainId}:${normalizeContract(boost.tokenAddress)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(boost);
+  }
+  return out;
+}
+
+export type DexTokenMeta = {
+  chainId: string;
+  address: string;
+  name: string;
+  symbol: string;
+  imageUrl: string | null;
+};
+
+/** Resolve name/symbol for many token addresses (comma-batched). */
+export async function fetchDexTokenMetas(
+  addresses: string[],
+  fetcher: typeof fetch = fetch
+): Promise<Map<string, DexTokenMeta>> {
+  const map = new Map<string, DexTokenMeta>();
+  const unique = [...new Set(addresses.map((a) => a.trim()).filter(Boolean))];
+  const chunkSize = 30;
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    try {
+      const res = await fetcher(
+        `https://api.dexscreener.com/latest/dex/tokens/${chunk.map(encodeURIComponent).join(",")}`,
+        { headers: { accept: "application/json", "user-agent": "ShillOps/1.0" } }
+      );
+      if (!res.ok) continue;
+      const pairs = pairsFromBody(await res.json());
+      for (const pair of pairs) {
+        const token = toCanonical(pair, undefined, "address");
+        if (!token) continue;
+        const key = `${token.chainId}:${normalizeContract(token.address)}`;
+        const existing = map.get(key);
+        if (!existing || token.liquidityUsd > 0) {
+          map.set(key, {
+            chainId: token.chainId,
+            address: token.address,
+            name: token.name,
+            symbol: token.symbol,
+            imageUrl: token.imageUrl
+          });
+        }
+      }
+    } catch {
+      /* ignore chunk failures */
+    }
+  }
+  return map;
+}
+
 export async function lookupDexToken(
   query: string,
   fetcher: typeof fetch = fetch

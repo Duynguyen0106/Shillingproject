@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   parseTokenQuery,
   sanitizeTokenQuery,
   pickCanonicalPair,
   normalizeContract,
   tokenTrustSignals,
-  tokenProofFromOrders
+  tokenProofFromOrders,
+  fetchDexTopBoosts
 } from "./dexscreener";
 
 describe("DexScreener query parsing", () => {
@@ -98,5 +99,30 @@ describe("DexScreener query parsing", () => {
     const proof = tokenProofFromOrders([{ type: "tokenProfile", status: "pending" }]);
     expect(proof.paidProfile).toBe(false);
     expect(proof.orders).toHaveLength(0);
+  });
+
+  it("parses DexScreener top boosts and dedupes by mint", async () => {
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          url: "https://dexscreener.com/solana/a",
+          chainId: "solana",
+          tokenAddress: "TokenA1111111111111111111111111111111111111",
+          totalAmount: 100,
+          openGraph: "https://cdn.example/a.png"
+        },
+        {
+          url: "https://dexscreener.com/solana/a2",
+          chainId: "solana",
+          tokenAddress: "TokenA1111111111111111111111111111111111111",
+          totalAmount: 50
+        }
+      ]
+    });
+    const boosts = await fetchDexTopBoosts(fetcher as never);
+    expect(boosts).toHaveLength(1);
+    expect(boosts[0].totalAmount).toBe(100);
+    expect(boosts[0].openGraph).toContain("cdn.example");
   });
 });

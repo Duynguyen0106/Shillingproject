@@ -22,7 +22,7 @@ type LookupResponse = {
   error?: string;
 };
 
-type Variant = "hero" | "banner" | "panel";
+type Variant = "hero" | "banner" | "panel" | "compact";
 
 function shortCa(address: string): string {
   if (address.length < 12) return address;
@@ -153,15 +153,15 @@ export default function ContractSearch({
   }
 
   const shellClass =
-    variant === "banner"
-      ? "contract-search contract-search-banner"
+    variant === "banner" || variant === "compact"
+      ? `contract-search contract-search-banner${variant === "compact" ? " trend-mint-search" : ""}`
       : variant === "hero"
         ? "contract-search contract-search-hero"
         : "contract-search contract-search-panel";
 
   return (
     <div className={shellClass} id={variant === "hero" ? "find-mint" : undefined}>
-      {variant !== "banner" && (
+      {variant !== "banner" && variant !== "compact" && (
         <div className="contract-search-head">
           <p className="contract-search-kicker">Find your mint</p>
           {variant === "hero" && <h2 className="contract-search-title">Paste a contract</h2>}
@@ -172,9 +172,9 @@ export default function ContractSearch({
         </div>
       )}
 
-      {variant === "banner" && (
+      {(variant === "banner" || variant === "compact") && (
         <label className="contract-search-banner-label" htmlFor={inputId}>
-          Find mint
+          {variant === "compact" ? "Paste CA" : "Find mint"}
         </label>
       )}
 

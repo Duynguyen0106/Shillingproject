@@ -2371,6 +2371,202 @@ label {
 .discover-stats { display: flex; gap: 1rem; font-size: 0.8rem; flex-wrap: wrap; }
 .discover-health { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
 .discover-actions { display: flex; gap: 0.5rem; margin-top: 0.25rem; }
+
+/* Trending communities (Dex-style table on Find/Trend) */
+.trend-source-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  background: rgba(255,255,255,0.03);
+}
+.trend-source-banner strong {
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+.trend-source-dex {
+  border-color: rgba(250, 204, 21, 0.35);
+}
+.trend-source-community {
+  border-color: rgba(184, 255, 46, 0.3);
+}
+.trend-unbound-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #facc15;
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.trend-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.trend-header h1 { margin-bottom: 0.2rem; }
+.trend-sub { margin: 0; max-width: 36rem; }
+.trend-mint-search {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.trend-mint-search-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.trend-mint-search-label {
+  flex: 1;
+  margin: 0;
+  display: flex;
+}
+.trend-mint-search-label input {
+  width: 100%;
+  margin: 0;
+}
+.trend-mint-search-status {
+  font-size: 0.75rem;
+  margin: 0.35rem 0 0;
+}
+.trend-mint-match {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid #27272a;
+}
+.trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.trend-chain-tabs,
+.trend-window-tabs {
+  margin-bottom: 0;
+}
+.trend-chain-tabs .cl-tab,
+.trend-window-tabs .cl-tab {
+  padding: 8px 12px;
+  flex-direction: row;
+  align-items: center;
+}
+.trend-filter-input {
+  min-width: 160px;
+  max-width: 220px;
+  margin: 0;
+}
+.trend-join-status {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+.trend-table-head {
+  display: grid;
+  grid-template-columns: 56px 1.3fr repeat(5, minmax(64px, 0.65fr)) 140px;
+  gap: 10px;
+  padding: 0 18px 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #52525b;
+}
+.trend-table-head-dex {
+  grid-template-columns: 56px 1.6fr repeat(2, minmax(72px, 0.8fr)) 140px;
+}
+.trend-list .trend-row {
+  grid-template-columns: 56px 1.3fr repeat(5, minmax(64px, 0.65fr)) 140px;
+  gap: 10px;
+}
+.trend-list .trend-row-dex {
+  grid-template-columns: 56px 1.6fr repeat(2, minmax(72px, 0.8fr)) 140px;
+}
+.trend-row-clickable {
+  cursor: pointer;
+}
+.trend-row-clickable:focus-visible {
+  outline: 2px solid var(--accent, #b8ff2e);
+  outline-offset: 2px;
+}
+.trend-velocity {
+  font-size: 1rem !important;
+  letter-spacing: 0.04em;
+}
+.trend-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #27272a;
+}
+.trend-chain-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #a1a1aa;
+  border: 1px solid #3f3f46;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.trend-metric .cl-metric-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+}
+.trend-score-metric .cl-metric-val {
+  color: var(--accent, #b8ff2e);
+}
+.trend-mobile-metrics {
+  display: none;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: #71717a;
+  margin-top: 0.35rem;
+}
+.trend-row .cl-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .trend-header {
+    align-items: stretch;
+  }
+  .trend-mint-search {
+    max-width: none;
+  }
+  .trend-table-head {
+    display: none;
+  }
+  .trend-list .trend-row {
+    grid-template-columns: 48px 1fr;
+  }
+  .trend-list .trend-metric {
+    display: none;
+  }
+  .trend-mobile-metrics {
+    display: flex;
+  }
+  .trend-row .cl-row-actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+  .trend-row .cl-row-actions .btn {
+    flex: 1;
+    text-align: center;
+  }
+}
+
 .health-bar-wrap { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
 .health-bar-track { flex: 1; height: 6px; background: #1e1e2e; border-radius: 3px; overflow: hidden; }
 .health-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
