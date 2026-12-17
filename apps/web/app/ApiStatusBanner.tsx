@@ -46,7 +46,7 @@ export default function ApiStatusBanner() {
           <span className="muted">
             {waking
               ? `Free-tier backends sleep after idle. Waiting for ${API_BASE} (can take up to a minute).`
-              : `ShillOps backend at ${API_BASE} is not responding. Live feed, wallet sign-in, and points may not work until it is running.`}
+              : `ShillBuff backend at ${API_BASE} is not responding. Live feed, wallet sign-in, and points may not work until it is running.`}
           </span>
         </div>
         <div className="api-status-actions">

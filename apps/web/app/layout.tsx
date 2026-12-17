@@ -33,10 +33,10 @@ const mono = localFont({
 });
 
 export const metadata = {
-  title: "ShillOps Buff",
+  title: "ShillBuff",
   description: "Where raiders get buff. Live KOL raids, proved shills, points that can redeem when configured.",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, title: "ShillOps Buff", statusBarStyle: "black-translucent" }
+  appleWebApp: { capable: true, title: "ShillBuff", statusBarStyle: "black-translucent" }
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <meta name="theme-color" content="#07090a" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="ShillOps Buff" />
+        <meta name="apple-mobile-web-app-title" content="ShillBuff" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </head>
       <body>

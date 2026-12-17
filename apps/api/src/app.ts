@@ -212,7 +212,7 @@ export function buildSiweMessage(input: {
     `${siweDomain(uri)} wants you to sign in with your Ethereum account:`,
     checksum,
     "",
-    "Sign in to Shill Ops.",
+    "Sign in to ShillBuff.",
     "",
     `URI: ${uri}`,
     "Version: 1",

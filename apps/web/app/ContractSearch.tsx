@@ -83,7 +83,7 @@ export default function ContractSearch() {
     <div className="card">
       <h3>Contract lookup</h3>
       <p className="muted">
-        Paste a DexScreener link or token contract. Opens the ShillOps community bound to that mint.
+        Paste a DexScreener link or token contract. Opens the ShillBuff community bound to that mint.
       </p>
       <label>
         Contract or DexScreener URL

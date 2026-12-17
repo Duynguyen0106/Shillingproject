@@ -178,7 +178,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         optionalChains: [56, 137, 8453, 42161],
         showQrModal: true,
         metadata: {
-          name: "ShillOps Buff",
+          name: "ShillBuff",
           description: "Buff the raid. Memecoin community missions.",
           url: window.location.origin,
           icons: [`${window.location.origin}/logo-buff.png`]

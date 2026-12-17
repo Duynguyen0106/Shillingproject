@@ -62,7 +62,7 @@ export default function ReferralPage() {
     <ConnectToContinue
       title="Referrals"
       kicker="Earn together"
-      description="Invite friends to ShillOps. You earn 5% of all their points as bonus — forever."
+      description="Invite friends to ShillBuff. You earn 5% of all their points as bonus — forever."
       gateDescription="Connect wallet to view your referral code and track bonus points."
       backHref="/app/me"
     >

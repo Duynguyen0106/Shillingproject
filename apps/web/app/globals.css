@@ -113,14 +113,6 @@ a.btn,
   font-size: 1.05rem;
 }
 .brand-mark-accent { color: var(--accent); }
-.brand-mark-buff {
-  color: var(--amber);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 0.68rem;
-  margin-left: 0.15rem;
-}
 
 .page-header {
   margin: 0 0 1.25rem;

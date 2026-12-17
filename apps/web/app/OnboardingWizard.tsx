@@ -133,7 +133,7 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
         <div className="card onboarding-card">
           <div className="kicker">Step 1 of 5</div>
           <h2>Connect your wallet</h2>
-          <p className="muted">Your wallet is your identity in ShillOps. No email needed.</p>
+          <p className="muted">Your wallet is your identity in ShillBuff. No email needed.</p>
           {referralCode && (
             <p className="onboarding-ref-note">🔗 You were invited! Your referral will be applied automatically.</p>
           )}
@@ -186,7 +186,7 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
           <div className="kicker">Step 3 of 5</div>
           <h2>Verify your X account</h2>
           <p className="muted">
-            Link your X handle so ShillOps can auto-score your replies. Verified raiders get replies scored automatically — no manual proof needed.
+            Link your X handle so ShillBuff can auto-score your replies. Verified raiders get replies scored automatically — no manual proof needed.
           </p>
           <LinkXHandle
             xHandle={xHandle}

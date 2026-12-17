@@ -10,11 +10,10 @@ export default function BrandMark({
   className?: string;
 }) {
   return (
-    <Link href={href} className={className} aria-label="ShillOps Buff home">
+    <Link href={href} className={className} aria-label="ShillBuff home">
       <span className="brand-mark-glyph" aria-hidden />
       <span className="brand-mark-text">
-        shill<span className="brand-mark-accent">ops</span>
-        {showBuff && <span className="brand-mark-buff"> buff</span>}
+        shill<span className="brand-mark-accent">buff</span>
       </span>
     </Link>
   );

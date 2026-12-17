@@ -45,7 +45,7 @@ export default function LandingPage() {
 
         <div className="landing-hero-copy">
           <p className="landing-brand-hero">
-            shillops <span className="landing-buff-word">BUFF</span>
+            shill<span className="landing-buff-word">buff</span>
           </p>
           <h1 className="landing-h1">where raiders get buff.</h1>
           <p className="landing-subtitle">
@@ -133,7 +133,7 @@ export default function LandingPage() {
       <section className="landing-cta-section">
         <div className="landing-cta-inner">
           <p className="landing-brand-hero landing-brand-hero-sm">
-            shillops <span className="landing-buff-word">BUFF</span>
+            shill<span className="landing-buff-word">buff</span>
           </p>
           <h2 className="landing-cta-h2">make your name on the raid.</h2>
           <p className="landing-cta-sub">Connect a wallet, verify X, and get buff with every proved shill.</p>
@@ -157,7 +157,7 @@ export default function LandingPage() {
             <Link href="/app">missions</Link>
             <Link href="/app/me">my ops</Link>
           </div>
-          <div className="landing-footer-copy">© 2026 ShillOps. Buff the raid. DYOR. Not financial advice.</div>
+          <div className="landing-footer-copy">© 2026 ShillBuff. Buff the raid. DYOR. Not financial advice.</div>
         </div>
       </footer>
     </div>

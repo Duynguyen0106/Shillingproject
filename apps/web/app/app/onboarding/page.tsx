@@ -8,7 +8,7 @@ export default function OnboardingPage() {
   return (
     <main className="container">
       <div className="kicker">Welcome</div>
-      <h1>Get started with Shill Ops</h1>
+      <h1>Get started with ShillBuff</h1>
       <OnboardingWizard onDone={() => router.push("/app/feed")} />
     </main>
   );

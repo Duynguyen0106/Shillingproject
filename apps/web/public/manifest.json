@@ -1,6 +1,6 @@
 {
-  "name": "ShillOps Buff",
-  "short_name": "Buff",
+  "name": "ShillBuff",
+  "short_name": "ShillBuff",
   "description": "Where raiders get buff. Live KOL raids, proved shills, redeemable points.",
   "start_url": "/app/feed",
   "display": "standalone",
