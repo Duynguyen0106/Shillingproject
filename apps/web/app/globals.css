@@ -2344,6 +2344,14 @@ label {
 .coin-intel-head h3 {
   margin: 0;
 }
+.coin-intel-links {
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.coin-intel-links a {
+  font-size: 0.9rem;
+}
 .coin-intel-sub {
   margin: 1rem 0 0.5rem;
   font-size: 14px;

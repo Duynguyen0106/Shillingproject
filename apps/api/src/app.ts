@@ -1791,7 +1791,7 @@ export function createApp(prisma: PrismaClient) {
     });
   }));
 
-  /** Coin hub intel: holders + bubble map URL + watched KOLs + recent X mentions of ticker/CA. */
+  /** Coin hub intel: top holders + optional Bubblemaps link + watched KOLs + recent X mentions of ticker/CA. */
   app.get("/tokens/intel", asyncRoute(async (req, res) => {
     const chain = String(req.query.chain || "").trim().toLowerCase();
     const address = String(req.query.address || "").trim();
