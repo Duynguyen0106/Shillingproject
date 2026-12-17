@@ -257,6 +257,7 @@ model CommunityMember {
 
   @@unique([userId, communityId])
   @@index([communityId, role])
+  @@index([communityId, joinedAt])
 }
 
 model Signal {

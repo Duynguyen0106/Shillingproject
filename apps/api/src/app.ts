@@ -46,6 +46,13 @@ import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRai
 import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
+  getTrendingCommunities,
+  parseTrendChain,
+  parseTrendWindow,
+  TREND_CHAINS,
+  TREND_WINDOWS
+} from "./communityTrend";
+import {
   extractRadarCandidates,
   ingestRadarPost,
   verifyRadarHmac,
@@ -2015,6 +2022,35 @@ export function createApp(prisma: PrismaClient) {
       created: true,
       lead: await loadLeadSeat(prisma, community.id),
       you: { role: "lead", isLead: true }
+    });
+  }));
+
+  // ── Trending communities (Dex bootstrap → community framework) ──
+  app.get("/communities/trending", asyncRoute(async (req, res) => {
+    const window = parseTrendWindow(req.query.window);
+    const chain = parseTrendChain(req.query.chain);
+    const {
+      rows,
+      activeChains,
+      source,
+      communityEligibleCount,
+      switchMin
+    } = await getTrendingCommunities(prisma, {
+      window,
+      chain,
+      limit: req.query.limit,
+      source: req.query.source
+    });
+    res.json({
+      window,
+      chain,
+      source,
+      communityEligibleCount,
+      switchMin,
+      windows: TREND_WINDOWS,
+      chains: TREND_CHAINS,
+      activeChains,
+      rows
     });
   }));
 

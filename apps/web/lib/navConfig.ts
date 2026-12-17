@@ -6,7 +6,7 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations (always in chrome). Shill = community campaigns; KOLs = weekly Top 100. */
+/** Primary destinations. Shill = campaigns; KOLs = weekly Top 100; Trend = community heat. */
 export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
@@ -15,18 +15,18 @@ export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Shill first; KOLs for weekly directory; More opens drawer. */
+/** Mobile bottom tabs — Shill / KOLs / Trend / Legends; Me via drawer. */
 export const BOTTOM_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/me", label: "Me", mark: "●" },
+  { href: "/app/discover", label: "Trend", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
 /** Desktop overflow + drawer secondary links. */
 export const MORE_NAV: NavLink[] = [
   { href: "/#find-mint", label: "Find mint", mark: "mint" },
-  { href: "/app/discover", label: "Find", mark: "find" },
+  { href: "/app/discover", label: "Trend", mark: "trend" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
   { href: "/app/seasons", label: "Seasons", mark: "szn" },
   { href: "/app/notifications", label: "Alerts", mark: "ping" },
@@ -54,7 +54,7 @@ export const DRAWER_YOU: NavLink[] = [
 
 export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/#find-mint", label: "Find mint", mark: "◎" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/discover", label: "Trend", mark: "◇" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
