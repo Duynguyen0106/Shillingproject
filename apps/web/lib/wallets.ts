@@ -18,7 +18,8 @@ export const FEATURED_WALLETS: FeaturedWallet[] = [
   {
     id: "phantom",
     name: "Phantom",
-    hint: "Extension or Phantom in-app browser",
+    // Auth is EVM SIWE — Solana-only Phantom accounts cannot sign in.
+    hint: "Needs an Ethereum account in Phantom",
     rdnsHints: ["app.phantom"],
     nameHints: ["phantom"],
     installUrl: "https://phantom.app/download",
@@ -88,4 +89,47 @@ export function phantomBrowseUrl(pageUrl: string, refOrigin: string): string {
 export function isLikelyMobile(): boolean {
   if (typeof navigator === "undefined") return false;
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+function errorText(err: unknown): string {
+  if (!err) return "";
+  if (typeof err === "string") return err;
+  if (err instanceof Error) return err.message || "";
+  if (typeof err === "object") {
+    const obj = err as Record<string, unknown>;
+    const parts = [obj.message, obj.reason, obj.data, obj.error]
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "message" in part && typeof (part as { message: unknown }).message === "string") {
+          return (part as { message: string }).message;
+        }
+        return "";
+      })
+      .filter(Boolean);
+    return parts.join(" ");
+  }
+  return "";
+}
+
+/** Map wallet provider / Phantom errors into actionable SIWE copy. */
+export function friendlyWalletError(err: unknown, walletName?: string): string {
+  const raw = errorText(err);
+  const lower = raw.toLowerCase();
+  const isPhantom = (walletName ?? "").toLowerCase().includes("phantom");
+
+  if (
+    lower.includes("unsupported account") ||
+    (lower.includes("solana") &&
+      (lower.includes("ethereum") || lower.includes("doesn't support") || lower.includes("does not support"))) ||
+    (isPhantom && lower.includes("solana account"))
+  ) {
+    return "ShillBuff signs in with Ethereum (EVM). In Phantom, switch to an Ethereum account (or enable Ethereum / create an EVM account), then connect again. Solana-only accounts cannot sign SIWE.";
+  }
+  if (lower.includes("user rejected") || lower.includes("user denied") || lower.includes("rejected the request")) {
+    return "Signature cancelled — tap Connect again when ready.";
+  }
+  if (isPhantom && (lower.includes("ethereum") || lower.includes("evm")) && lower.includes("support")) {
+    return "Phantom needs an Ethereum account for ShillBuff. Switch accounts in Phantom, then retry.";
+  }
+  return raw || "Connect failed.";
 }

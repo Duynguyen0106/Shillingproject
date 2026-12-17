@@ -7,6 +7,7 @@ import { getStoredCommunityId } from "../lib/community";
 import { clearSession, getStoredWallet, getStoredWalletLabel, shortAddress, storeSession } from "../lib/session";
 import {
   FEATURED_WALLETS,
+  friendlyWalletError,
   isLikelyMobile,
   matchFeatured,
   phantomBrowseUrl
@@ -185,18 +186,29 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   async function connectInjected(item: DiscoveredWallet) {
     setBusy(true);
-    setStatus(`Connecting ${item.name}...`);
+    const isPhantom = matchFeatured(item.rdns, item.name)?.id === "phantom" || item.name.toLowerCase().includes("phantom");
+    setStatus(
+      isPhantom
+        ? "Connecting Phantom… pick an Ethereum account if Phantom asks."
+        : `Connecting ${item.name}...`
+    );
     try {
       const accounts = (await item.provider.request({ method: "eth_requestAccounts" })) as string[];
-      const address = accounts[0];
-      if (!address) throw new Error("No account selected");
+      const address = accounts?.[0];
+      if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+        throw new Error(
+          isPhantom
+            ? "No Ethereum account selected in Phantom. Switch to an EVM account, then connect again."
+            : "No account selected"
+        );
+      }
       const connected = await siweLogin(address, item.provider, item.name);
       setWallet(connected);
       setLabel(item.name);
       setOpen(false);
       setStatus("Wallet connected.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Connect failed.");
+      setStatus(friendlyWalletError(err, item.name));
     } finally {
       setBusy(false);
     }
@@ -245,7 +257,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       setOpen(false);
       setStatus("Wallet connected.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "WalletConnect failed.");
+      setStatus(friendlyWalletError(err, preferredName || "WalletConnect"));
     } finally {
       setBusy(false);
     }
@@ -268,12 +280,16 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     if (featured.preferInjectedOrDeeplink) {
       if (isLikelyMobile()) {
         const target = phantomBrowseUrl(window.location.href, window.location.origin);
-        setStatus("Opening this page inside Phantom… then tap Connect again.");
+        setStatus(
+          "Opening in Phantom… After it loads, switch to an Ethereum account if needed, then tap Connect again."
+        );
         window.location.href = target;
         return;
       }
       window.open(featured.installUrl, "_blank", "noopener,noreferrer");
-      setStatus("Install the Phantom extension (enable Ethereum), then return and connect. Mobile: open this site in Phantom’s browser.");
+      setStatus(
+        "Install Phantom and enable an Ethereum account, then return and connect. Mobile: open this site in Phantom’s browser (Solana-only accounts cannot sign in)."
+      );
       return;
     }
 
@@ -316,9 +332,12 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
             >
               <h3>Connect a wallet</h3>
               <p className="muted">
+                Sign-in is Ethereum SIWE (EVM). Phantom works only with an Ethereum account — Solana-only
+                accounts show “Unsupported account.” Prefer MetaMask / Trust / WalletConnect if you only
+                have Solana in Phantom.
                 {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? "Phantom connects via extension or Phantom’s in-app browser. WalletConnect QR covers MetaMask, Trust, and other EVM mobile wallets."
-                  : "Phantom connects via extension or Phantom’s in-app browser. Mobile WalletConnect QR is unavailable on this build."}
+                  ? " Mobile QR covers MetaMask, Trust, and other EVM wallets."
+                  : " Mobile WalletConnect QR is unavailable on this build."}
               </p>
               {injected.length > 0 && (
                 <>
@@ -330,10 +349,18 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                           <img src={item.icon} alt="" width={28} height={28} />
                         )}
                         <span>{item.name}</span>
-                        <small>Installed</small>
+                        <small>
+                          {matchFeatured(item.rdns, item.name)?.id === "phantom" ? "EVM account required" : "Installed"}
+                        </small>
                       </button>
                     ))}
                   </div>
+                  {injected.some((item) => matchFeatured(item.rdns, item.name)?.id === "phantom") && (
+                    <p className="muted wallet-evm-note">
+                      Phantom detected — select an Ethereum account in Phantom before connecting. A Solana-only
+                      account will show Phantom’s “Unsupported account” dialog.
+                    </p>
+                  )}
                 </>
               )}
               <h4>Popular wallets</h4>
