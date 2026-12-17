@@ -38,7 +38,9 @@ export default function RedeemOnChainPage() {
       setMsg(null);
     } else {
       const e = await res.json().catch(() => ({}));
-      setMsg(e.error || "Failed to generate claim.");
+      setMsg(e.error || (res.status === 503
+        ? "On-chain redemption is not configured on this deployment."
+        : "Failed to generate claim."));
     }
     setLoading(false);
   };

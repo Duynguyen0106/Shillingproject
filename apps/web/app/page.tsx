@@ -100,33 +100,33 @@ export default function LandingPage() {
             {[
               {
                 num: "01",
-                title: "Signal detected",
-                body: "On-chain whale buys, KOL post spikes, and community mentions are ingested automatically. Each signal spawns a timed mission."
+                title: "Join a community",
+                body: "Connect your wallet with SIWE, pick a community (or create one from a token), and land on the mission board."
               },
               {
                 num: "02",
                 title: "Mission spawned",
-                body: "A playbook of tasks is generated: reply the narrative, quote-tweet the KOL post, shill the CA in your community. Claim your slot."
+                body: "Leads and signals create timed missions: reply the narrative, quote-tweet a KOL post, shill the CA. Claim your slot."
               },
               {
                 num: "03",
                 title: "Focus raid called",
-                body: "Any member (or the CTO lead) can call a focus raid — concentrating all replies under a single high-value tweet for coordinated social proof."
+                body: "The CTO lead can call a focus raid — concentrating replies under a single high-value tweet for coordinated social proof."
               },
               {
                 num: "04",
-                title: "Proof auto-scored",
-                body: "Link your X account once. ShillOps polls the X API for your replies and auto-scores your proof. No URL pasting required."
+                title: "Submit proof",
+                body: "Paste your X reply URL or link your X account for auto-detection when an X API key is configured. Leads can approve pending proofs."
               },
               {
                 num: "05",
                 title: "Points & leaderboard",
-                body: "Every proved shill earns points. Track your rank, streak, and badges on the live scoreboard. Top raiders get recognized."
+                body: "Verified shills earn points. Track your rank, streak, and badges on the live scoreboard."
               },
               {
                 num: "06",
                 title: "Redeem your coin",
-                body: "Points are redeemable for the community coin. The more you shill, the more you earn. Loyalty compounds."
+                body: "When on-chain redemption is configured, points convert to the community coin. Until then, points stay on the leaderboard."
               }
             ].map((step) => (
               <div key={step.num} className="landing-step">
@@ -149,14 +149,14 @@ export default function LandingPage() {
           <div className="landing-features">
             {[
               { icon: "🎯", title: "Focus Raid Scoreboard", body: "Live counter of raiders, proofs, and time remaining for every active focus raid." },
-              { icon: "🔗", title: "X Account Verification", body: "Link your X handle once. Your replies are auto-detected and scored without copy-pasting URLs." },
+              { icon: "🔗", title: "X Account Linking", body: "Link your X handle. With an X API key configured, replies can be auto-detected; otherwise paste proof URLs." },
               { icon: "📡", title: "Live SSE Feed", body: "Server-sent events push new KOL posts, shill activity, and focus changes to your browser instantly." },
               { icon: "🏆", title: "Streak & Achievements", body: "Daily streak tracking, milestone badges, and a community leaderboard to keep raiders engaged." },
               { icon: "📢", title: "Community Announcements", body: "CTO leads can post pinned announcements visible to all community members on the mission board." },
               { icon: "🛡️", title: "SIWE Auth + EIP-6963", body: "Sign-In With Ethereum via any wallet (MetaMask, Phantom, Coinbase Wallet) using the EIP-6963 multi-wallet standard." },
-              { icon: "💰", title: "Token Redemption", body: "Redeem accumulated points for the community coin. Your shill work converts directly to on-chain value." },
+              { icon: "💰", title: "Token Redemption", body: "Optional on-chain redeem when CLAIM_SIGNER_KEY and the redeemer contract are configured." },
               { icon: "📊", title: "Attribution Tracking", body: "Every shill link is tracked. See exactly how many clicks your personal CTA generated for the community." },
-              { icon: "⚡", title: "Signal Auto-Missions", body: "Whale buys, mention spikes, and KOL posts are detected and converted to structured missions automatically." }
+              { icon: "⚡", title: "Missions & Signals", body: "Create missions from the builder, or ingest signals via the admin API when a shared secret is set." }
             ].map((f) => (
               <div key={f.title} className="landing-feature">
                 <div className="landing-feature-icon">{f.icon}</div>

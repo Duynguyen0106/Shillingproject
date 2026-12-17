@@ -65,7 +65,10 @@ Redeploy API. Without these, the feed still works with seeded/demo data.
 
 On **shillops-api** → **Environment**:
 
-- Set `RUN_SEED=false` so restarts don’t re-run the demo seed
+- Keep `RUN_SEED=false` (default in `render.yaml`) so restarts don’t re-run the demo seed
+- Optionally set `ADMIN_WALLETS` (comma-separated) for admin routes
+- Optionally set `CLAIM_SIGNER_KEY` before enabling on-chain redeem (API refuses to burn points without it)
+- Optionally set `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN` for live X feed + handle verify
 
 ## Free tier notes
 

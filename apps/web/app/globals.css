@@ -1747,6 +1747,10 @@ label {
   border-bottom: 1px solid #92400e;
   padding: 0.65rem 1rem;
 }
+.api-status-banner.api-status-waking {
+  background: #1c1917;
+  border-bottom-color: #57534e;
+}
 .api-status-banner-inner {
   max-width: 960px;
   margin: 0 auto;

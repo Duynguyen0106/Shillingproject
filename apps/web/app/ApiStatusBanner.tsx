@@ -18,22 +18,35 @@ export default function ApiStatusBanner() {
     }
   }, []);
 
+  // Clear dismiss when API comes back so next outage still shows
+  useEffect(() => {
+    if (status === "online") {
+      sessionStorage.removeItem(DISMISS_KEY);
+      setDismissed(false);
+    }
+  }, [status]);
+
   if (pathname === "/" || pathname?.startsWith("/embed/")) return null;
-  if (status !== "offline" || dismissed) return null;
+  if (dismissed) return null;
+  if (status === "online" || status === "checking") return null;
 
   const dismiss = () => {
     sessionStorage.setItem(DISMISS_KEY, "1");
     setDismissed(true);
   };
 
+  const waking = status === "waking";
+
   return (
-    <div className="api-status-banner" role="alert">
+    <div className={`api-status-banner ${waking ? "api-status-waking" : ""}`} role="alert">
       <div className="api-status-banner-inner">
-        <span className="api-status-icon" aria-hidden>⚠️</span>
+        <span className="api-status-icon" aria-hidden>{waking ? "⏳" : "⚠️"}</span>
         <div className="api-status-copy">
-          <strong>API offline</strong>
+          <strong>{waking ? "Waking API…" : "API offline"}</strong>
           <span className="muted">
-            ShillOps backend at <code>{API_BASE}</code> is not responding. Live feed, wallet sign-in, and points may not work until it is running.
+            {waking
+              ? `Free-tier backends sleep after idle. Waiting for ${API_BASE} (can take up to a minute).`
+              : `ShillOps backend at ${API_BASE} is not responding. Live feed, wallet sign-in, and points may not work until it is running.`}
           </span>
         </div>
         <div className="api-status-actions">

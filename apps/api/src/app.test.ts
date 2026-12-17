@@ -469,7 +469,7 @@ describe("attribution tracking", () => {
 });
 
 describe("submissions", () => {
-  it("awards points and writes a score row", async () => {
+  it("queues manual proof for lead review without awarding points yet", async () => {
     const findUser = vi.fn().mockResolvedValue(null);
     const createUser = vi.fn().mockResolvedValue({ id: "user-1", wallet: "0xdemo" });
     const findTask = vi.fn().mockResolvedValue({
@@ -478,13 +478,9 @@ describe("submissions", () => {
       title: "Reply with narrative",
       actionType: ActionType.REPLY,
       createdAt: new Date(),
-      mission: { communityId: "demo-community", priority: Priority.HIGH }
+      mission: { communityId: "demo-community", priority: Priority.HIGH, status: "ACTIVE" }
     });
-    const createSubmission = vi.fn().mockResolvedValue({ id: "sub-1", pointsAwarded: 18 });
-    const createScore = vi.fn().mockResolvedValue({});
-    const createEngagement = vi.fn().mockResolvedValue({});
-    const groupBy = vi.fn().mockResolvedValue([{ userId: "user-1", _sum: { points: 18 } }]);
-    const createSnapshot = vi.fn().mockResolvedValue({});
+    const createSubmission = vi.fn().mockResolvedValue({ id: "sub-1", pointsAwarded: 0, isVerified: false });
     const findClaim = vi.fn().mockResolvedValue({ id: "claim-1", missionId: "mission-1", userId: "user-1" });
 
     const app = createApp({
@@ -492,9 +488,7 @@ describe("submissions", () => {
       missionTask: { findUnique: findTask },
       missionClaim: { findUnique: findClaim },
       submission: { create: createSubmission },
-      score: { create: createScore, groupBy },
-      engagementEvent: { create: createEngagement },
-      leaderboardSnapshot: { create: createSnapshot }
+      score: { create: vi.fn() }
     } as never);
 
     const res = await request(app).post("/tasks/task-1/submissions").set("authorization", AUTH_HEADER).send({
@@ -505,11 +499,10 @@ describe("submissions", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(res.body.pendingReview).toBe(true);
     expect(createSubmission).toHaveBeenCalledTimes(1);
-    expect(createScore).toHaveBeenCalledTimes(1);
-    expect(createScore.mock.calls[0][0].data.communityId).toBe("demo-community");
-    expect(createEngagement).toHaveBeenCalledTimes(1);
-    expect(createSnapshot).toHaveBeenCalledTimes(1);
+    expect(createSubmission.mock.calls[0][0].data.isVerified).toBe(false);
+    expect(createSubmission.mock.calls[0][0].data.pointsAwarded).toBe(0);
   });
 
   it("rejects proof until the mission is claimed", async () => {

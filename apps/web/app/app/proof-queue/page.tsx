@@ -46,7 +46,7 @@ export default function ProofQueuePage() {
     <ConnectToContinue
       title="Proof Verification Queue"
       kicker="Lead tools"
-      description="Review submitted proofs from your community members."
+      description="Manual proof pastes land here until you approve them. Approved proofs earn points; rejected proofs are removed."
       gateDescription="Connect with your community lead wallet to access the verification queue."
       backHref="/app/feed"
       backLabel="← Back to feed"
