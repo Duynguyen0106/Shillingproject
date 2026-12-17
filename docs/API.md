@@ -24,6 +24,12 @@
 - POST `/communities/:id/feed/refresh` — joined member pulls live posts (requires `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN`). Mentions of the ticker or CA notify Telegram/Discord and open a raid.
 - POST `/communities/:id/feed/posts` `{ url, text, authorHandle?, kind? }` — push a post into the feed (worker/admin)
 
+## X radar webhooks (free monitors → live raid feed)
+Point TwittrAPI or Weir at these HTTPS URLs. Each delivery is HMAC-verified, matched to `KolWatch` handles (or `?communityId=`), then ingested via the same path as feed refresh (SSE `post` events). Replies/retweets are skipped unless `?includeReplies=true` / `?includeRetweets=true`.
+- POST `/webhooks/twittrapi` — TwittrAPI account monitor. Requires `TWITTRAPI_WEBHOOK_SECRET` (`whsec_…`). Header `X-TwittrAPI-Signature: t=<unix>,v1=<hex>` over `<t>.<raw body>`. Test events (`event: test`) return 204.
+- POST `/webhooks/weir` — Weir monitor webhooks. Requires `WEIR_WEBHOOK_SECRET`. Headers `weir-signature`, `weir-timestamp`, `weir-event-id` (HMAC over `{timestamp}.{eventId}.{rawBody}`). Accepts `monitor.result.created` batches; Reddit items are ignored; X posts are ingested. `webhook.test` returns 204.
+- POST `/webhooks/x-radar` — generic signed relay for custom workers. Requires `X_RADAR_WEBHOOK_SECRET`. Accepts Twittr-style signature, Weir headers, or hex/`sha256=` HMAC of the raw body (`X-Radar-Signature`). Body: TwittrAPI shape, Weir batch, or `{ url, text, authorHandle }`.
+
 ## Signals / Missions
 - POST `/signals/ingest` `{ communityId? , chainId?, contractAddress?, q?, type, severity, sourceRef?, metadata? }` — if a mint is provided, the signal is routed to the community uniquely bound to that contract; ticker search is rejected; 404 if the mint is unbound. The mission is dealt from the playbook: standing plays always, plus a quote overlay for KOL/mention/whale/volume signals (max 5 tasks). Pass the post to raid as `metadata.targetUrl` (or a URL `sourceRef`); the app does not scrape X to find it.
 - GET `/communities/:id/signals`

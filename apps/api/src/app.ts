@@ -37,6 +37,13 @@ import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRai
 import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
+  extractRadarCandidates,
+  ingestRadarPost,
+  verifyRadarHmac,
+  verifyTwittrApiSignature,
+  verifyWeirSignature
+} from "./xradar";
+import {
   deleteSession,
   deleteSessionsForWallet,
   getSessionWallet,
@@ -45,6 +52,8 @@ import {
   putSiweNonce,
   takeSiweNonce
 } from "./authStore";
+
+type RawBodyRequest = Request & { rawBody?: Buffer };
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
 const SESSION_COOKIE = "shillops_session";
@@ -1317,7 +1326,18 @@ export function createApp(prisma: PrismaClient) {
   }));
 
   app.use(cookieParser());
-  app.use(express.json({ limit: "64kb" }));
+  // Stash raw bytes for webhook HMAC (TwittrAPI / Weir) before JSON parse
+  app.use(
+    express.json({
+      limit: "512kb",
+      verify: (req, _res, buf) => {
+        const path = req.originalUrl || req.url || "";
+        if (path.startsWith("/webhooks/")) {
+          (req as RawBodyRequest).rawBody = Buffer.from(buf);
+        }
+      }
+    })
+  );
 
   // Resolve session from HttpOnly cookie or Bearer (DB + memory overlay)
   app.use((req, _res, next) => {
@@ -1339,8 +1359,118 @@ export function createApp(prisma: PrismaClient) {
   const writeLimiter = rateLimit({ windowMs: 60_000, max: 60, standardHeaders: true, legacyHeaders: false });
   // Admin limiter
   const adminLimiter = rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
+  // Webhook limiter — providers retry; keep room for bursts
+  const webhookLimiter = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
 
   app.get("/health", (_req, res) => res.json({ ok: true, waking: false }));
+
+  async function handleRadarIngest(
+    req: Request,
+    res: Response,
+    candidates: ReturnType<typeof extractRadarCandidates>["candidates"],
+    meta: { event: string; deliveryId?: string; isTest: boolean }
+  ) {
+    if (meta.isTest) {
+      return res.status(204).end();
+    }
+    if (candidates.length === 0) {
+      return res.status(400).json({ error: "No ingestible X post in payload" });
+    }
+    const communityId = typeof req.query.communityId === "string" ? req.query.communityId : undefined;
+    const includeReplies = req.query.includeReplies === "1" || req.query.includeReplies === "true";
+    const includeRetweets = req.query.includeRetweets === "1" || req.query.includeRetweets === "true";
+    const results = [];
+    for (const candidate of candidates) {
+      const result = await ingestRadarPost(prisma, candidate.post, {
+        communityId,
+        isReply: candidate.isReply,
+        isRetweet: candidate.isRetweet,
+        monitoredUserId: candidate.monitoredUserId,
+        skipReplies: !includeReplies,
+        skipRetweets: !includeRetweets
+      });
+      results.push(result);
+    }
+    return res.status(200).json({
+      ok: true,
+      event: meta.event,
+      deliveryId: meta.deliveryId,
+      ingested: results
+    });
+  }
+
+  // TwittrAPI account monitor → raid feed (HMAC: X-TwittrAPI-Signature)
+  app.post("/webhooks/twittrapi", webhookLimiter, asyncRoute(async (req, res) => {
+    const secret = process.env.TWITTRAPI_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: "TWITTRAPI_WEBHOOK_SECRET not configured" });
+    const raw = (req as RawBodyRequest).rawBody;
+    if (!raw) return res.status(400).json({ error: "Missing raw body for signature check" });
+    if (!verifyTwittrApiSignature(req.get("X-TwittrAPI-Signature") ?? undefined, raw, secret)) {
+      return res.status(401).json({ error: "Invalid TwittrAPI signature" });
+    }
+    const parsed = extractRadarCandidates(req.body);
+    const deliveryId = req.get("X-TwittrAPI-Delivery") || parsed.deliveryId;
+    return handleRadarIngest(req, res, parsed.candidates, {
+      event: req.get("X-TwittrAPI-Event") || parsed.event,
+      deliveryId,
+      isTest: parsed.isTest || req.get("X-TwittrAPI-Event") === "test"
+    });
+  }));
+
+  // Weir monitor → raid feed (HMAC: weir-signature over timestamp.eventId.body)
+  app.post("/webhooks/weir", webhookLimiter, asyncRoute(async (req, res) => {
+    const secret = process.env.WEIR_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: "WEIR_WEBHOOK_SECRET not configured" });
+    const raw = (req as RawBodyRequest).rawBody;
+    if (!raw) return res.status(400).json({ error: "Missing raw body for signature check" });
+    if (
+      !verifyWeirSignature(
+        req.get("weir-signature") ?? undefined,
+        req.get("weir-timestamp") ?? undefined,
+        req.get("weir-event-id") ?? undefined,
+        raw,
+        secret
+      )
+    ) {
+      return res.status(401).json({ error: "Invalid Weir signature" });
+    }
+    const parsed = extractRadarCandidates(req.body);
+    const deliveryId = req.get("weir-event-id") || parsed.deliveryId;
+    return handleRadarIngest(req, res, parsed.candidates, {
+      event: parsed.event,
+      deliveryId,
+      isTest: parsed.isTest
+    });
+  }));
+
+  // Generic signed radar (custom workers / relays). HMAC of raw body via X-Radar-Signature,
+  // or Twittr-style t=,v1=. Secret: X_RADAR_WEBHOOK_SECRET.
+  app.post("/webhooks/x-radar", webhookLimiter, asyncRoute(async (req, res) => {
+    const secret = process.env.X_RADAR_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: "X_RADAR_WEBHOOK_SECRET not configured" });
+    const raw = (req as RawBodyRequest).rawBody;
+    if (!raw) return res.status(400).json({ error: "Missing raw body for signature check" });
+    const header =
+      req.get("X-Radar-Signature") ||
+      req.get("X-TwittrAPI-Signature") ||
+      req.get("weir-signature") ||
+      undefined;
+    // Prefer Weir verification when its headers are present
+    const weirTs = req.get("weir-timestamp");
+    const weirId = req.get("weir-event-id");
+    const weirSig = req.get("weir-signature");
+    const ok =
+      weirTs && weirId && weirSig
+        ? verifyWeirSignature(weirSig, weirTs, weirId, raw, secret)
+        : verifyRadarHmac(header, raw, secret);
+    if (!ok) return res.status(401).json({ error: "Invalid radar signature" });
+    const parsed = extractRadarCandidates(req.body);
+    return handleRadarIngest(req, res, parsed.candidates, {
+      event: parsed.event,
+      deliveryId: weirId || parsed.deliveryId,
+      isTest: parsed.isTest
+    });
+  }));
 
   app.post("/auth/siwe/start", authLimiter, asyncRoute(async (req, res) => {
     const { wallet, chainId } = siweStartSchema.parse(req.body);

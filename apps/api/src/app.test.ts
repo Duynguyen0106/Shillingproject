@@ -25,6 +25,115 @@ beforeAll(() => {
   injectTestSession("test-0xdemo-token", "0xdemo");
 });
 
+describe("X radar webhooks", () => {
+  const previousTwittr = process.env.TWITTRAPI_WEBHOOK_SECRET;
+  const previousWeir = process.env.WEIR_WEBHOOK_SECRET;
+  const previousRadar = process.env.X_RADAR_WEBHOOK_SECRET;
+
+  afterEach(() => {
+    if (previousTwittr === undefined) delete process.env.TWITTRAPI_WEBHOOK_SECRET;
+    else process.env.TWITTRAPI_WEBHOOK_SECRET = previousTwittr;
+    if (previousWeir === undefined) delete process.env.WEIR_WEBHOOK_SECRET;
+    else process.env.WEIR_WEBHOOK_SECRET = previousWeir;
+    if (previousRadar === undefined) delete process.env.X_RADAR_WEBHOOK_SECRET;
+    else process.env.X_RADAR_WEBHOOK_SECRET = previousRadar;
+  });
+
+  it("returns 503 when TwittrAPI webhook secret is unset", async () => {
+    delete process.env.TWITTRAPI_WEBHOOK_SECRET;
+    const app = createApp({} as never);
+    const res = await request(app).post("/webhooks/twittrapi").send({ event: "tweet" });
+    expect(res.status).toBe(503);
+  });
+
+  it("rejects TwittrAPI deliveries with a bad signature", async () => {
+    process.env.TWITTRAPI_WEBHOOK_SECRET = "whsec_test";
+    const app = createApp({} as never);
+    const res = await request(app)
+      .post("/webhooks/twittrapi")
+      .set("X-TwittrAPI-Signature", "t=1,v1=deadbeef")
+      .send({
+        event: "tweet",
+        tweet: {
+          id: "1",
+          url: "https://x.com/kol/status/1",
+          text: "gm",
+          author: { username: "kol" }
+        }
+      });
+    expect(res.status).toBe(401);
+  });
+
+  it("accepts a signed TwittrAPI tweet and fans out to KolWatch communities", async () => {
+    const { createHmac } = await import("crypto");
+    process.env.TWITTRAPI_WEBHOOK_SECRET = "whsec_test";
+    const body = {
+      event: "tweet",
+      id: "delivery-1",
+      monitoredUserId: "99",
+      tweet: {
+        id: "42",
+        url: "https://x.com/kol/status/42",
+        text: "$PEPE going",
+        createdAt: "2026-02-06T21:09:45Z",
+        author: { id: "99", username: "kol", name: "KOL", followers: 10000 },
+        counts: { likes: 1, replies: 0, retweets: 0, quotes: 0, views: 10 },
+        replyTo: null,
+        retweetOf: null
+      }
+    };
+    const rawStr = JSON.stringify(body);
+    const raw = Buffer.from(rawStr, "utf8");
+    const t = Math.floor(Date.now() / 1000);
+    const v1 = createHmac("sha256", "whsec_test").update(`${t}.`).update(raw).digest("hex");
+
+    const feedCreate = vi.fn().mockResolvedValue({
+      id: "fp-1",
+      kind: "MENTION",
+      url: body.tweet.url,
+      authorHandle: "kol",
+      text: body.tweet.text,
+      postedAt: new Date(),
+      kolWatchId: "kw-1"
+    });
+    const app = createApp({
+      kolWatch: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "kw-1",
+            communityId: "demo-community",
+            handle: "kol",
+            xUserId: null,
+            community: { id: "demo-community", ticker: "PEPE", contractAddress: null }
+          }
+        ]),
+        update: vi.fn().mockResolvedValue({}),
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(null)
+      },
+      feedPost: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: feedCreate,
+        update: vi.fn()
+      },
+      community: { findUnique: vi.fn() }
+    } as never);
+
+    const res = await request(app)
+      .post("/webhooks/twittrapi")
+      .set("Content-Type", "application/json")
+      .set("X-TwittrAPI-Signature", `t=${t},v1=${v1}`)
+      .set("X-TwittrAPI-Delivery", "delivery-1")
+      .set("X-TwittrAPI-Event", "tweet")
+      .send(rawStr);
+
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.ingested[0].communities[0].communityId).toBe("demo-community");
+    expect(feedCreate).toHaveBeenCalled();
+  });
+});
+
 describe("API validation and health", () => {
   const app = createApp({} as never);
 

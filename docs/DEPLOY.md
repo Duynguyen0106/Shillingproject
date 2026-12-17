@@ -107,6 +107,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push:
 - [ ] `NEXT_PUBLIC_API_BASE` points to public API
 - [ ] WalletConnect project ID configured
 - [ ] Optional: `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN` for live KOL feed
+- [ ] Optional: `TWITTRAPI_WEBHOOK_SECRET` and/or `WEIR_WEBHOOK_SECRET` (or `X_RADAR_WEBHOOK_SECRET`) for free X radar → `/webhooks/twittrapi` / `/webhooks/weir`
 - [ ] HTTPS via reverse proxy or platform TLS
 
 ---

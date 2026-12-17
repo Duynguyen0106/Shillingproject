@@ -27,6 +27,7 @@
    - `cp apps/api/.env.example apps/api/.env`
    - `cp apps/web/.env.example apps/web/.env.local`
    - set `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN` on the API to pull live KOL posts and ticker/CA mentions
+   - optional free radar: set `TWITTRAPI_WEBHOOK_SECRET` / `WEIR_WEBHOOK_SECRET` and point the provider at `/webhooks/twittrapi` or `/webhooks/weir`
    - set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` from https://dashboard.reown.com
      (needed for Trust/Phantom mobile QR and the full wallet catalog)
 4. Generate Prisma client + migrate + seed:

@@ -58,8 +58,11 @@ On **shillops-api** → **Environment**, add one of:
 
 - `TWITTERAPI_IO_KEY` — TwitterAPI.io key
 - `X_BEARER_TOKEN` — X API v2 bearer token
+- `TWITTRAPI_WEBHOOK_SECRET` — TwittrAPI monitor webhook (`whsec_…`) → `POST /webhooks/twittrapi`
+- `WEIR_WEBHOOK_SECRET` — Weir monitor webhook secret → `POST /webhooks/weir`
+- `X_RADAR_WEBHOOK_SECRET` — optional generic signed radar → `POST /webhooks/x-radar`
 
-Redeploy API. Without these, the feed still works with seeded/demo data.
+Redeploy API. Without poll keys, the feed still works with seeded/demo data; radar webhooks alone can push new KOL posts into the live feed.
 
 ## 5. After first successful deploy
 
@@ -69,6 +72,7 @@ On **shillops-api** → **Environment**:
 - Optionally set `ADMIN_WALLETS` (comma-separated) for admin routes
 - Optionally set `CLAIM_SIGNER_KEY` + `CLAIM_REWARD_TOKEN` (and ideally `CLAIM_REDEEMER_ADDRESS`) before enabling on-chain redeem
 - Optionally set `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN` for live X feed + handle verify
+- Optionally set `TWITTRAPI_WEBHOOK_SECRET` / `WEIR_WEBHOOK_SECRET` and point the provider at `https://<api-host>/webhooks/twittrapi` or `/webhooks/weir`
 
 ## Free tier notes
 
