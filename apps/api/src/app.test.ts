@@ -577,6 +577,107 @@ describe("attribution tracking", () => {
   });
 });
 
+describe("community shill campaigns", () => {
+  it("lists campaigns with click percent", async () => {
+    const app = createApp({
+      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community" }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityCampaign: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "camp-1",
+            communityId: "demo-community",
+            feedPostId: "p1",
+            shortLinkId: "sl1",
+            sharedByUserId: "u2",
+            memberCountSnapshot: 10,
+            createdAt: new Date("2026-12-17T12:00:00Z"),
+            shortLink: { code: "shill01", targetUrl: "https://x.com/kol/status/1" },
+            feedPost: {
+              id: "p1",
+              url: "https://x.com/kol/status/1",
+              authorHandle: "kol",
+              text: "gm $PEPE",
+              kind: "KOL_POST"
+            }
+          }
+        ])
+      },
+      communityMember: { count: vi.fn().mockResolvedValue(10) },
+      shortLinkClick: {
+        groupBy: vi.fn().mockResolvedValue([{ userId: "u1" }, { userId: "u3" }]),
+        findFirst: vi.fn().mockResolvedValue({ id: "c1" })
+      }
+    } as never);
+
+    const res = await request(app)
+      .get("/communities/demo-community/campaigns")
+      .set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(res.body.count).toBe(1);
+    expect(res.body.campaigns[0]).toMatchObject({
+      campaignId: "camp-1",
+      percent: 20,
+      uniqueClicks: 2,
+      memberCount: 10,
+      youClicked: true,
+      shortCode: "shill01"
+    });
+  });
+
+  it("records an authenticated member click toward campaign percent", async () => {
+    const createClick = vi.fn().mockResolvedValue({});
+    const findClick = vi
+      .fn()
+      .mockResolvedValueOnce(null) // already?
+      .mockResolvedValueOnce({ id: "c1" }); // youClicked in serialize
+    const app = createApp({
+      communityCampaign: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "camp-1",
+          communityId: "demo-community",
+          feedPostId: "p1",
+          shortLinkId: "sl1",
+          sharedByUserId: "u2",
+          memberCountSnapshot: 4,
+          createdAt: new Date(),
+          shortLink: { id: "sl1", code: "shill01", targetUrl: "https://x.com/kol/status/1" },
+          feedPost: {
+            id: "p1",
+            url: "https://x.com/kol/status/1",
+            authorHandle: "kol",
+            text: "gm",
+            kind: "KOL_POST"
+          }
+        })
+      },
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET })
+      },
+      communityMember: {
+        findUnique: vi.fn().mockResolvedValue({ id: "m1" }),
+        count: vi.fn().mockResolvedValue(4),
+        update: vi.fn().mockResolvedValue({})
+      },
+      shortLinkClick: {
+        findFirst: findClick,
+        create: createClick,
+        groupBy: vi.fn().mockResolvedValue([{ userId: "u1" }])
+      }
+    } as never);
+
+    const res = await request(app)
+      .post("/communities/demo-community/campaigns/camp-1/click")
+      .set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(createClick).toHaveBeenCalledTimes(1);
+    expect(res.body.targetUrl).toBe("https://x.com/kol/status/1");
+    expect(res.body.percent).toBe(25);
+    expect(res.body.youClicked).toBe(true);
+    expect(res.body.alreadyClicked).toBe(false);
+  });
+});
+
 describe("submissions", () => {
   it("queues manual proof for lead review without awarding points yet", async () => {
     const findUser = vi.fn().mockResolvedValue(null);
@@ -1630,16 +1731,46 @@ describe("raid feed", () => {
       authorFollowers: 90000
     };
     const create = vi.fn().mockResolvedValue(created);
+    const campaignRow = {
+      id: "camp-live",
+      communityId: "demo-community",
+      feedPostId: "p-live",
+      shortLinkId: "sl-live",
+      sharedByUserId: "user-admin",
+      memberCountSnapshot: 1,
+      createdAt: new Date(),
+      shortLink: { code: "livectl1", targetUrl: created.url },
+      feedPost: {
+        id: "p-live",
+        url: created.url,
+        authorHandle: "whale",
+        text: "gm raiders",
+        kind: "KOL_POST"
+      }
+    };
     const app = createApp({
       community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", contractAddress: null }) },
       user: { findUnique: vi.fn().mockResolvedValue({ id: "user-admin", wallet: TEST_WALLET }) },
       communityMember: {
         findFirst: vi.fn().mockResolvedValue(null),
-        findUnique: vi.fn().mockResolvedValue({ id: "m-admin", role: "member" })
+        findUnique: vi.fn().mockResolvedValue({ id: "m-admin", role: "member" }),
+        count: vi.fn().mockResolvedValue(1)
       },
       feedPost: {
         findUnique: vi.fn().mockResolvedValue(null),
         create
+      },
+      shortLink: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: "sl-live", code: "livectl1", targetUrl: created.url })
+      },
+      communityCampaign: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(campaignRow)
+      },
+      shortLinkClick: {
+        groupBy: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null)
       },
       kolWatch: {
         findUnique: vi.fn(),
@@ -1681,16 +1812,50 @@ describe("raid feed", () => {
       shillCount: 0,
       provedCount: 0
     });
+    const campaignRow = {
+      id: "camp-share",
+      communityId: "demo-community",
+      feedPostId: "p-share",
+      shortLinkId: "sl-share",
+      sharedByUserId: "u-member",
+      memberCountSnapshot: 3,
+      createdAt: new Date(),
+      shortLink: { code: "share001", targetUrl: "https://x.com/random/status/7" },
+      feedPost: {
+        id: "p-share",
+        url: "https://x.com/random/status/7",
+        authorHandle: "random",
+        text: "Shared post by @random",
+        kind: "KOL_POST"
+      }
+    };
     const app = createApp({
       community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", contractAddress: null }) },
       user: { findUnique: vi.fn().mockResolvedValue({ id: "u-member", wallet: "0xmember" }) },
       communityMember: {
         findFirst: vi.fn().mockResolvedValue(null),
-        findUnique: vi.fn().mockResolvedValue({ id: "m1", role: "member" })
+        findUnique: vi.fn().mockResolvedValue({ id: "m1", role: "member" }),
+        count: vi.fn().mockResolvedValue(3)
       },
       feedPost: {
         findUnique: vi.fn().mockResolvedValue(null),
         create
+      },
+      shortLink: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: "sl-share",
+          code: "share001",
+          targetUrl: "https://x.com/random/status/7"
+        })
+      },
+      communityCampaign: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(campaignRow)
+      },
+      shortLinkClick: {
+        groupBy: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null)
       },
       kolWatch: { findUnique: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       globalKol: { findFirst: vi.fn().mockResolvedValue(null) }
@@ -1701,6 +1866,7 @@ describe("raid feed", () => {
       .send({ url: "https://x.com/random/status/7" });
     expect(res.status).toBe(200);
     expect(res.body.created).toBe(true);
+    expect(res.body.campaign?.shortCode).toBe("share001");
     expect(create.mock.calls[0][0].data.sharedByWallet).toBe("0xmember");
   });
 

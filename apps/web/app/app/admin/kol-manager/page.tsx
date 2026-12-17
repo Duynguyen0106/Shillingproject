@@ -63,7 +63,7 @@ export default function KolManagerPage() {
       body: JSON.stringify({ handle: newHandle, displayName: newName || undefined })
     });
     if (res.ok) {
-      setMsg("Bookmark added — use it to filter the feed. Live detection still uses the global top 100.");
+      setMsg("Bookmark added — use it to filter the feed. Weekly Top 100 is on /app/kols.");
       setNewHandle(""); setNewName("");
       load();
     } else {

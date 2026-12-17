@@ -89,6 +89,27 @@ type FeedResponse = {
   shillHistory?: ShillHistoryItem[];
 };
 
+type CampaignProgress = {
+  campaignId: string;
+  communityId: string;
+  feedPostId: string;
+  targetUrl: string;
+  trackUrl: string;
+  shortCode: string;
+  memberCount: number;
+  uniqueClicks: number;
+  percent: number;
+  youClicked: boolean;
+  createdAt: string;
+  post: {
+    id: string;
+    url: string;
+    authorHandle: string;
+    text: string;
+    kind: string;
+  };
+};
+
 function timeAgo(value: string): string {
   const ms = Date.now() - new Date(value).getTime();
   if (ms < 60_000) return "just now";
@@ -116,6 +137,7 @@ export default function RaidFeedPage() {
   const [sort, setSort] = useState<"new" | "hot">("new");
   const [busy, setBusy] = useState(false);
   const [freshIds, setFreshIds] = useState<string[]>([]);
+  const [campaigns, setCampaigns] = useState<CampaignProgress[]>([]);
 
   const markFresh = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
@@ -123,6 +145,24 @@ export default function RaidFeedPage() {
     window.setTimeout(() => {
       setFreshIds((current) => current.filter((id) => !ids.includes(id)));
     }, 12_000);
+  }, []);
+
+  const loadCampaigns = useCallback(async () => {
+    const communityId = getStoredCommunityId();
+    if (!communityId) {
+      setCampaigns([]);
+      return;
+    }
+    const res = await fetch(`${API_BASE}/communities/${communityId}/campaigns`, {
+      cache: "no-store",
+      headers: authHeaders()
+    });
+    if (!res.ok) {
+      setCampaigns([]);
+      return;
+    }
+    const body = await res.json().catch(() => ({ campaigns: [] }));
+    setCampaigns(Array.isArray(body.campaigns) ? body.campaigns : []);
   }, []);
 
   const load = useCallback(async () => {
@@ -147,7 +187,8 @@ export default function RaidFeedPage() {
     }
     setFeed(await res.json());
     setStatus("");
-  }, [kind, kolFilter, minFollowers, minEngagement, sort, wallet]);
+    await loadCampaigns();
+  }, [kind, kolFilter, minFollowers, minEngagement, sort, wallet, loadCampaigns]);
 
   useEffect(() => {
     void load();
@@ -323,31 +364,42 @@ export default function RaidFeedPage() {
       return;
     }
     setShareUrl("");
-    setStatus(`Shared @${body.post?.authorHandle || "post"} — ready to shill.`);
+    const pct = typeof body.campaign?.percent === "number" ? body.campaign.percent : 0;
+    setStatus(
+      body.campaign
+        ? `Campaign live for @${body.post?.authorHandle || "post"} — ${pct}% of members have clicked so far.`
+        : `Shared @${body.post?.authorHandle || "post"} — ready to shill.`
+    );
     await load();
   }
 
-  async function refresh() {
-    if (!wallet) return;
+  async function openCampaign(campaign: CampaignProgress) {
+    if (!connected) {
+      setStatus("Connect a wallet so your click counts toward community %.");
+      window.open(campaign.targetUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
     setBusy(true);
-    setStatus("Merging top-KOL mentions…");
-    const res = await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/feed/refresh`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ wallet: getStoredWallet() })
-    });
+    const res = await fetch(
+      `${API_BASE}/communities/${getStoredCommunityId()}/campaigns/${campaign.campaignId}/click`,
+      { method: "POST", headers: authHeaders() }
+    );
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setStatus(body.error || "Refresh failed.");
+      setStatus(body.error || "Could not record your click.");
+      window.open(campaign.targetUrl, "_blank", "noopener,noreferrer");
       return;
     }
-    if (body.provider === "none") {
-      setStatus(body.message || "Add TWITTERAPI_IO_KEY or X_BEARER_TOKEN to poll the top 100 KOLs.");
-    } else {
-      setStatus(body.message || `Merged +${body.added ?? 0} matching posts (${body.mentions ?? 0} mentions).`);
-    }
-    await load();
+    const target = typeof body.targetUrl === "string" ? body.targetUrl : campaign.targetUrl;
+    window.open(target, "_blank", "noopener,noreferrer");
+    const pct = typeof body.percent === "number" ? body.percent : campaign.percent;
+    setStatus(
+      body.alreadyClicked
+        ? `Already counted — community is at ${pct}%.`
+        : `Click counted — community is at ${pct}%. Shill on X with the room.`
+    );
+    await loadCampaigns();
   }
 
   async function shill(post: FeedPost, reshill = false) {
@@ -418,10 +470,11 @@ export default function RaidFeedPage() {
   return (
     <main className="container">
       <header className="page-header">
-        <div className="kicker">live callouts</div>
-        <h1>shill feed</h1>
+        <div className="kicker">community campaigns</div>
+        <h1>shill together</h1>
         <p className="muted page-lead">
-          Auto-detects mentions from the top 100 crypto KOLs. Share any other X post to shill it.
+          Share an X post for the room. Progress = % of members who open the track link (100% = everyone clicked). Browse the{" "}
+          <Link href="/app/kols">weekly Top 100 KOLs</Link> and shill on X yourself.
         </p>
       </header>
       {feed && (
@@ -432,18 +485,19 @@ export default function RaidFeedPage() {
               {feed.contractAddress.slice(0, 6)}…{feed.contractAddress.slice(-4)}
             </span>
           )}
-          <span className={`badge ${feed.provider === "none" ? "caution" : "ok"}`}>
-            {feed.provider === "none" ? "Demo / offline X" : `Live via ${feed.provider}`}
-          </span>
-          <button className="btn secondary btn-compact" type="button" disabled={busy} onClick={() => void refresh()}>
+          <span className="badge ok">Campaigns</span>
+          <Link className="btn secondary btn-compact" href="/app/kols">
+            Top 100 KOLs
+          </Link>
+          <button className="btn secondary btn-compact" type="button" disabled={busy} onClick={() => void load()}>
             Refresh
           </button>
         </div>
       )}
       <div className="card feed-share-box">
-        <h3>Share an X post</h3>
+        <h3>Share a post for the community</h3>
         <p className="muted">
-          Not in the top 100? Paste any status URL — joined members can drop it here for the room to shill.
+          Paste any X status URL. Members click the track link to open it on X — the bar fills as more of the room joins.
         </p>
         {connected ? (
           <div className="row feed-share-row">
@@ -455,21 +509,59 @@ export default function RaidFeedPage() {
               aria-label="X status URL to share"
             />
             <button className="btn" type="button" disabled={busy || !shareUrl.trim()} onClick={() => void sharePost()}>
-              Share to feed
+              Start campaign
             </button>
           </div>
         ) : (
           <ConnectWalletButton />
         )}
       </div>
-      {feed?.provider === "none" && (
-        <div className="card feed-x-setup" role="status">
-          <h3>Top-100 KOL poll is off</h3>
-          <p className="muted">
-            No X provider key on <strong>shillops-api</strong> — you only see seeded demos and member shares.
-            Set <code>TWITTERAPI_IO_KEY</code> or <code>X_BEARER_TOKEN</code> to poll the curated top 100 KOLs for ticker/CA mentions.
-          </p>
-        </div>
+
+      {campaigns.length > 0 && (
+        <section className="campaign-list" aria-label="Community shill campaigns">
+          <h2 className="section-title" style={{ fontSize: "1.05rem", margin: "18px 0 10px" }}>
+            Active campaigns
+          </h2>
+          {campaigns.map((campaign) => (
+            <article key={campaign.campaignId} className="feed-callout">
+              <div className="feed-callout-top">
+                <span className="callout-handle">@{campaign.post.authorHandle}</span>
+                <span className="badge">{campaign.uniqueClicks}/{campaign.memberCount} clicked</span>
+                {campaign.youClicked && <span className="badge ok">You</span>}
+                <span className="muted" style={{ marginLeft: "auto" }}>{timeAgo(campaign.createdAt)}</span>
+                <span className={`callout-pnl ${campaign.percent >= 100 ? "up" : campaign.percent > 0 ? "live" : "flat"}`}>
+                  {campaign.percent}%
+                </span>
+              </div>
+              <p className="feed-callout-body">{campaign.post.text}</p>
+              <div className="campaign-progress">
+                <div className="campaign-progress-meta">
+                  <span className="muted">Community shill progress</span>
+                  <strong>{campaign.percent}%</strong>
+                </div>
+                <div className="health-bar-wrap">
+                  <div className="health-bar-track">
+                    <div
+                      className="health-bar-fill"
+                      style={{
+                        width: `${Math.min(100, campaign.percent)}%`,
+                        background: campaign.percent >= 100 ? "var(--mint)" : "var(--accent)"
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn" type="button" disabled={busy} onClick={() => void openCampaign(campaign)}>
+                  {campaign.youClicked ? "Open on X again" : "Open & shill"}
+                </button>
+                <a className="btn secondary" href={campaign.targetUrl} target="_blank" rel="noreferrer">
+                  Direct X link
+                </a>
+              </div>
+            </article>
+          ))}
+        </section>
       )}
       {feed?.focus && (
         <div className="feed-callout focus-raid">
@@ -528,12 +620,12 @@ export default function RaidFeedPage() {
           <option value="hot">Hottest</option>
         </select>
       </div>
-      {feed && (feed.posts?.length ?? 0) === 0 && (
+      {feed && (feed.posts?.length ?? 0) === 0 && campaigns.length === 0 && (
         <div className="card">
           <EmptyState
             icon="feed"
-            title="No posts in the feed"
-            description="Waiting for a top-100 KOL to mention this mint — or share any X status URL above to start a raid."
+            title="No campaigns yet"
+            description="Share an X status URL above to start a community shill — or browse the weekly Top 100 KOLs and open them on X."
           />
         </div>
       )}
@@ -717,6 +809,7 @@ export default function RaidFeedPage() {
         ))}
       </details>
       <nav className="ops-links" aria-label="Related">
+        <Link href="/app/kols">top 100 kols</Link>
         <Link href="/app">missions</Link>
         <Link href="/app/leaderboard">legends</Link>
         <Link href="/app/alliances">alliances</Link>

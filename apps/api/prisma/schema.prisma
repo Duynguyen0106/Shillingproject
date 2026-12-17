@@ -60,6 +60,7 @@ model User {
   scores       Score[]
   claims       MissionClaim[]
   shortLinks   ShortLink[]
+  shortLinkClicks ShortLinkClick[]
   pinnedMissions Mission[] @relation("MissionPins")
   checkIns     MissionCheckIn[]
   feedShills   FeedShill[]
@@ -75,6 +76,7 @@ model User {
   seasonSnapshots SeasonSnapshot[]
   dailyQuestCompletions DailyQuestCompletion[]
   redemptionClaims RedemptionClaim[]
+  campaignsShared CommunityCampaign[]
 }
 
 model Community {
@@ -114,6 +116,7 @@ model Community {
   seasonSnapshots    SeasonSnapshot[]
   dailyQuests        DailyQuest[]
   redemptionClaims   RedemptionClaim[]
+  campaigns          CommunityCampaign[]
 
   @@unique([chainId, contractAddress])
 }
@@ -138,7 +141,7 @@ model KolWatch {
   @@unique([communityId, handle])
 }
 
-/// Curated global top crypto KOLs — the only handles polled for live detection.
+/// Curated global top crypto KOLs — weekly directory (not live-polled by default).
 model GlobalKol {
   id               String    @id @default(cuid())
   handle           String    @unique
@@ -151,11 +154,19 @@ model GlobalKol {
   statusesCount    Int?
   verified         Boolean   @default(false)
   active           Boolean   @default(true)
+  /// Rank within the current weekly Top 100 (1 = highest attention).
+  rank             Int?
+  /// Composite attention score for weekly re-rank (followers + recent engagement).
+  attentionScore   Int       @default(0)
+  /// ISO week key for the last weekly refresh, e.g. 2026-W51.
+  weekKey          String?
   createdAt        DateTime  @default(now())
   lastFetchedAt    DateTime?
   posts            GlobalKolPost[]
 
   @@index([active, lastFetchedAt])
+  @@index([active, rank])
+  @@index([weekKey])
 }
 
 /// Deduped posts from GlobalKol timelines (before community fan-in).
@@ -209,6 +220,8 @@ model FeedPost {
   focusedBy        Community[]  @relation("CommunityFocus")
   proofJobs        ProofJob[]
   allianceRaids    AllianceRaid[]
+  shortLinks       ShortLink[]
+  campaign         CommunityCampaign?
 
   @@unique([communityId, url])
   @@index([communityId, postedAt])
@@ -365,27 +378,56 @@ model ShortLink {
   id          String   @id @default(cuid())
   communityId String
   missionId   String?
+  /// When set, this link tracks a community shill campaign for a shared feed post.
+  feedPostId  String?
   userId      String?
   code        String   @unique
   targetUrl   String
   createdAt   DateTime @default(now())
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   mission     Mission?  @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  feedPost    FeedPost? @relation(fields: [feedPostId], references: [id], onDelete: Cascade)
   user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   clicks      ShortLinkClick[]
+  campaign    CommunityCampaign?
 
   @@index([userId])
   @@index([missionId, userId])
+  @@index([feedPostId])
+  @@unique([communityId, feedPostId])
 }
 
 model ShortLinkClick {
   id          String   @id @default(cuid())
   shortLinkId String
+  /// Authenticated community member who opened the shill link (preferred for %).
+  userId      String?
   referrer    String?
   userAgent   String?
   ipHash      String?
   createdAt   DateTime @default(now())
   shortLink   ShortLink @relation(fields: [shortLinkId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([shortLinkId, userId])
+  @@index([shortLinkId, ipHash])
+}
+
+/// Community-wide shill of one shared X post — progress = unique member clicks / members.
+model CommunityCampaign {
+  id                   String   @id @default(cuid())
+  communityId          String
+  feedPostId           String   @unique
+  shortLinkId          String   @unique
+  sharedByUserId       String
+  memberCountSnapshot  Int      @default(0)
+  createdAt            DateTime @default(now())
+  community            Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  feedPost             FeedPost  @relation(fields: [feedPostId], references: [id], onDelete: Cascade)
+  shortLink            ShortLink @relation(fields: [shortLinkId], references: [id], onDelete: Cascade)
+  sharedBy             User      @relation(fields: [sharedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([communityId, createdAt])
 }
 
 enum ProofJobStatus {

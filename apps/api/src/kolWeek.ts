@@ -1,0 +1,163 @@
+import type { PrismaClient } from "@prisma/client";
+import { ensureGlobalKolsSeeded, GLOBAL_KOL_CAP } from "./globalKolFeed";
+import { configuredFeedProvider, fetchUserProfile } from "./xfeed";
+
+export { GLOBAL_KOL_CAP };
+
+/** ISO week key like 2026-W51 (UTC). */
+export function isoWeekKey(date = new Date()): string {
+  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((target.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${target.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+export function attentionScoreFromSignals(input: {
+  followers: number;
+  likeCount: number;
+  replyCount: number;
+  retweetCount: number;
+  quoteCount: number;
+  viewCount: number;
+  postCount: number;
+}): number {
+  const social =
+    input.likeCount +
+    input.replyCount * 2 +
+    input.retweetCount * 3 +
+    input.quoteCount * 3 +
+    Math.floor(input.viewCount / 100);
+  return Math.max(0, Math.round(input.followers * 0.01 + social + input.postCount * 25));
+}
+
+/**
+ * Weekly refresh: re-seed list, refresh profiles when possible, score attention from
+ * followers + recent GlobalKolPost engagement, assign ranks 1..100.
+ */
+export async function refreshWeeklyKolDirectory(prisma: PrismaClient) {
+  await ensureGlobalKolsSeeded(prisma).catch(() => 0);
+  const weekKey = isoWeekKey();
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+  const provider = configuredFeedProvider();
+
+  const kols = await prisma.globalKol.findMany({
+    where: { active: true },
+    take: GLOBAL_KOL_CAP * 2
+  });
+
+  for (const kol of kols) {
+    if (provider !== "none") {
+      const profile = await fetchUserProfile(kol.handle).catch(() => null);
+      if (profile) {
+        await prisma.globalKol.update({
+          where: { id: kol.id },
+          data: {
+            displayName: profile.displayName ?? kol.displayName,
+            bio: profile.bio ?? kol.bio,
+            profileImageUrl: profile.profileImageUrl ?? kol.profileImageUrl,
+            followers: profile.followers ?? kol.followers,
+            following: profile.following ?? kol.following,
+            statusesCount: profile.statusesCount ?? kol.statusesCount,
+            verified: profile.verified ?? kol.verified,
+            xUserId: profile.xUserId ?? kol.xUserId,
+            lastFetchedAt: new Date()
+          }
+        });
+      }
+    }
+  }
+
+  const refreshed = await prisma.globalKol.findMany({
+    where: { active: true },
+    include: {
+      posts: {
+        where: { postedAt: { gte: since } },
+        select: {
+          likeCount: true,
+          replyCount: true,
+          retweetCount: true,
+          quoteCount: true,
+          viewCount: true
+        }
+      }
+    },
+    take: GLOBAL_KOL_CAP * 2
+  });
+
+  const scored = refreshed.map((kol) => {
+    const posts = kol.posts;
+    const likeCount = posts.reduce((s, p) => s + p.likeCount, 0);
+    const replyCount = posts.reduce((s, p) => s + p.replyCount, 0);
+    const retweetCount = posts.reduce((s, p) => s + p.retweetCount, 0);
+    const quoteCount = posts.reduce((s, p) => s + p.quoteCount, 0);
+    const viewCount = posts.reduce((s, p) => s + p.viewCount, 0);
+    const score = attentionScoreFromSignals({
+      followers: kol.followers ?? 0,
+      likeCount,
+      replyCount,
+      retweetCount,
+      quoteCount,
+      viewCount,
+      postCount: posts.length
+    });
+    return { id: kol.id, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const top = scored.slice(0, GLOBAL_KOL_CAP);
+
+  await prisma.$transaction([
+    prisma.globalKol.updateMany({
+      where: { active: true },
+      data: { rank: null }
+    }),
+    ...top.map((row, idx) =>
+      prisma.globalKol.update({
+        where: { id: row.id },
+        data: {
+          attentionScore: row.score,
+          rank: idx + 1,
+          weekKey
+        }
+      })
+    )
+  ]);
+
+  return { weekKey, ranked: top.length, provider };
+}
+
+export async function listWeeklyKols(prisma: PrismaClient) {
+  await ensureGlobalKolsSeeded(prisma).catch(() => 0);
+  const weekKey = isoWeekKey();
+  let kols = await prisma.globalKol.findMany({
+    where: { active: true, rank: { not: null } },
+    orderBy: [{ rank: "asc" }, { handle: "asc" }],
+    take: GLOBAL_KOL_CAP
+  });
+  if (kols.length === 0 || kols[0]?.weekKey !== weekKey) {
+    await refreshWeeklyKolDirectory(prisma).catch(() => null);
+    kols = await prisma.globalKol.findMany({
+      where: { active: true, rank: { not: null } },
+      orderBy: [{ rank: "asc" }, { handle: "asc" }],
+      take: GLOBAL_KOL_CAP
+    });
+  }
+  if (kols.length === 0) {
+    kols = await prisma.globalKol.findMany({
+      where: { active: true },
+      orderBy: [{ followers: "desc" }, { handle: "asc" }],
+      take: GLOBAL_KOL_CAP
+    });
+  }
+  return {
+    weekKey: kols[0]?.weekKey || weekKey,
+    updatedAt: kols.reduce((max, k) => {
+      const t = k.lastFetchedAt?.getTime() ?? 0;
+      return t > max ? t : max;
+    }, 0),
+    count: kols.length,
+    kols
+  };
+}

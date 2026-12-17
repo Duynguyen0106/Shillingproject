@@ -6,19 +6,19 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations (always in chrome). Shill = live raid feed. */
+/** Primary destinations (always in chrome). Shill = community campaigns; KOLs = weekly Top 100. */
 export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
+  { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app", label: "Missions", mark: "▲" },
   { href: "/app/me", label: "Me", mark: "●" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Shill first; Legends over Find for FOMO; More opens drawer. */
+/** Mobile bottom tabs — Shill first; KOLs for weekly directory; More opens drawer. */
 export const BOTTOM_NAV: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app", label: "Missions", mark: "▲" },
+  { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app/me", label: "Me", mark: "●" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
@@ -26,6 +26,7 @@ export const BOTTOM_NAV: NavLink[] = [
 /** Desktop overflow + drawer secondary links. */
 export const MORE_NAV: NavLink[] = [
   { href: "/#find-mint", label: "Find mint", mark: "mint" },
+  { href: "/app/discover", label: "Find", mark: "find" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
   { href: "/app/seasons", label: "Seasons", mark: "szn" },
   { href: "/app/notifications", label: "Alerts", mark: "ping" },
@@ -37,6 +38,7 @@ export const MORE_NAV: NavLink[] = [
 
 export const DRAWER_SHILL: NavLink[] = [
   { href: "/app/feed", label: "Shill", mark: "◆" },
+  { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app", label: "Missions", mark: "▲" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "⚡" },
   { href: "/app/alliances", label: "Alliances", mark: "◎" }
@@ -53,6 +55,7 @@ export const DRAWER_YOU: NavLink[] = [
 export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/#find-mint", label: "Find mint", mark: "◎" },
   { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
 ];

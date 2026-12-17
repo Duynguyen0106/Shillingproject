@@ -2496,18 +2496,120 @@ export function createApp(prisma: PrismaClient) {
       null,
       wallet
     );
+    // Every member-shared post becomes a community shill campaign with click %.
+    let user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) user = await prisma.user.create({ data: { wallet } });
+    const { ensureCampaignForPost, serializeCampaign } = await import("./campaign");
+    const campaignRow = await ensureCampaignForPost(prisma, {
+      communityId: community.id,
+      feedPostId: result.post.id,
+      targetUrl: result.post.url,
+      sharedByUserId: user.id
+    });
+    const campaign = await serializeCampaign(prisma, campaignRow, { appUrl, viewerUserId: user.id });
+
     if (result.created && result.post.kind === FeedPostKind.MENTION) {
       const mission = await spawnRaidFromFeedPost(prisma, community, result.post, SignalType.MENTION_SPIKE);
       await dispatchAlert(
-        `📣 ${community.ticker} mentioned by @${result.post.authorHandle}\n${result.post.text.slice(0, 140)}\nShill this post: ${result.post.url}\nFeed: ${appUrl}/app/feed`
+        `📣 ${community.ticker} mentioned by @${result.post.authorHandle}\n${result.post.text.slice(0, 140)}\nShill this post: ${campaign.trackUrl}\nFeed: ${appUrl}/app/feed`
       );
       await prisma.feedPost.update({
         where: { id: result.post.id },
         data: { missionId: mission.id, notifiedAt: new Date() }
       });
-      return res.json({ post: { ...result.post, missionId: mission.id }, created: true, mission });
+      return res.json({
+        post: { ...result.post, missionId: mission.id },
+        created: true,
+        mission,
+        campaign
+      });
     }
-    res.json({ post: result.post, created: result.created });
+    res.json({ post: result.post, created: result.created, campaign });
+  }));
+
+  // Community shill campaigns — shared posts with % of members who clicked the track link.
+  app.get("/communities/:id/campaigns", asyncRoute(async (req, res) => {
+    const community = await prisma.community.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    const wallet = walletFromAuth(req);
+    let viewerUserId: string | null = null;
+    if (wallet) {
+      const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+      viewerUserId = user?.id ?? null;
+    }
+    const { listCommunityCampaigns } = await import("./campaign");
+    const campaigns = await listCommunityCampaigns(prisma, community.id, {
+      appUrl,
+      viewerUserId,
+      limit: Math.min(Number(req.query.limit) || 40, 100)
+    });
+    res.json({ communityId: community.id, count: campaigns.length, campaigns });
+  }));
+
+  app.get("/communities/:id/campaigns/:campaignId", asyncRoute(async (req, res) => {
+    const campaign = await prisma.communityCampaign.findFirst({
+      where: { id: req.params.campaignId, communityId: req.params.id },
+      include: {
+        shortLink: { select: { code: true, targetUrl: true } },
+        feedPost: { select: { id: true, url: true, authorHandle: true, text: true, kind: true } }
+      }
+    });
+    if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+    const wallet = walletFromAuth(req);
+    let viewerUserId: string | null = null;
+    if (wallet) {
+      const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+      viewerUserId = user?.id ?? null;
+    }
+    const { serializeCampaign } = await import("./campaign");
+    res.json(await serializeCampaign(prisma, campaign, { appUrl, viewerUserId }));
+  }));
+
+  /** Authenticated member click — counts toward campaign % then returns the X URL to open. */
+  app.post("/communities/:id/campaigns/:campaignId/click", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Connect a wallet so your click counts" });
+    const campaign = await prisma.communityCampaign.findFirst({
+      where: { id: req.params.campaignId, communityId: req.params.id },
+      include: {
+        shortLink: { select: { id: true, code: true, targetUrl: true } },
+        feedPost: { select: { id: true, url: true, authorHandle: true, text: true, kind: true } }
+      }
+    });
+    if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+    let user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) user = await prisma.user.create({ data: { wallet } });
+    const member = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: user.id, communityId: campaign.communityId } }
+    });
+    if (!member) return res.status(403).json({ error: "Join this community before counting a shill click" });
+
+    const already = await prisma.shortLinkClick.findFirst({
+      where: { shortLinkId: campaign.shortLinkId, userId: user.id },
+      select: { id: true }
+    });
+    if (!already) {
+      const ip = req.ip || "unknown";
+      const userAgent = req.get("user-agent") || "";
+      await prisma.shortLinkClick.create({
+        data: {
+          shortLinkId: campaign.shortLinkId,
+          userId: user.id,
+          referrer: req.get("referer"),
+          userAgent,
+          ipHash: hashClickFingerprint(ip, userAgent)
+        }
+      });
+    }
+
+    await touchMemberActivity(prisma, user.id, campaign.communityId).catch(() => undefined);
+    const { serializeCampaign } = await import("./campaign");
+    const progress = await serializeCampaign(prisma, campaign, { appUrl, viewerUserId: user.id });
+    res.json({
+      ...progress,
+      alreadyClicked: Boolean(already),
+      targetUrl: campaign.shortLink.targetUrl
+    });
   }));
 
   app.post("/communities/:id/feed/:postId/shill", asyncRoute(async (req, res) => {
@@ -3342,7 +3444,10 @@ export function createApp(prisma: PrismaClient) {
   app.get("/r/:code", asyncRoute(async (req, res) => {
     const link = await prisma.shortLink.findUnique({
       where: { code: req.params.code },
-      include: { mission: { select: { status: true, priority: true } } }
+      include: {
+        mission: { select: { status: true, priority: true } },
+        campaign: { select: { id: true, communityId: true } }
+      }
     });
     if (!link) return res.status(404).send("Not found");
     // Validate redirect target is safe (https only)
@@ -3357,12 +3462,32 @@ export function createApp(prisma: PrismaClient) {
     const userAgent = req.get("user-agent") || "";
     const ipHash = hashClickFingerprint(ip, userAgent);
 
+    // Prefer authenticated community member for campaign % (unique members who clicked).
+    let clickerUserId: string | null = null;
+    const actorWallet = walletFromAuth(req);
+    if (actorWallet) {
+      const actor = await prisma.user.findUnique({ where: { wallet: actorWallet }, select: { id: true } });
+      if (actor) {
+        const membership = await prisma.communityMember.findUnique({
+          where: { userId_communityId: { userId: actor.id, communityId: link.communityId } },
+          select: { id: true }
+        });
+        if (membership) clickerUserId = actor.id;
+      }
+    }
+
     const duplicate = link.userId
       ? await prisma.shortLinkClick.findFirst({ where: { shortLinkId: link.id, ipHash } })
       : null;
 
     await prisma.shortLinkClick.create({
-      data: { shortLinkId: link.id, referrer: req.get("referer"), userAgent, ipHash }
+      data: {
+        shortLinkId: link.id,
+        userId: clickerUserId,
+        referrer: req.get("referer"),
+        userAgent,
+        ipHash
+      }
     });
 
     if (link.userId && !duplicate && link.mission?.status !== MissionStatus.COMPLETED && link.mission?.status !== MissionStatus.EXPIRED && !isMissionStale(link.mission ?? {})) {
@@ -4141,21 +4266,41 @@ export function createApp(prisma: PrismaClient) {
     res.json({ ok: true });
   }));
 
-  // Curated top-100 (read-only). Change via apps/api/data/top-crypto-kols.json + seed.
+  // Weekly Top 100 crypto KOLs by content + community attention (no live ingest by default).
   app.get("/global-kols", asyncRoute(async (_req, res) => {
-    const { ensureGlobalKolsSeeded } = await import("./globalKolFeed");
-    await ensureGlobalKolsSeeded(prisma).catch(() => 0);
-    const kols = await prisma.globalKol.findMany({
-      where: { active: true },
-      orderBy: [{ followers: "desc" }, { handle: "asc" }],
-      take: 100
-    });
+    const { listWeeklyKols } = await import("./kolWeek");
+    const directory = await listWeeklyKols(prisma);
     res.json({
-      count: kols.length,
+      weekKey: directory.weekKey,
+      updatedAt: directory.updatedAt ? new Date(directory.updatedAt).toISOString() : null,
+      count: directory.count,
       source: "apps/api/data/top-crypto-kols.json",
-      note: "Live poll targets this list globally. Community bookmarks are filter-only.",
-      kols
+      note: "Weekly Top 100 ranked by followers + recent engagement. Open each handle on X to shill — no live post stream.",
+      kols: directory.kols.map((k) => ({
+        id: k.id,
+        handle: k.handle,
+        displayName: k.displayName,
+        bio: k.bio,
+        profileImageUrl: k.profileImageUrl,
+        followers: k.followers,
+        following: k.following,
+        statusesCount: k.statusesCount,
+        verified: k.verified,
+        rank: k.rank,
+        attentionScore: k.attentionScore,
+        weekKey: k.weekKey,
+        lastFetchedAt: k.lastFetchedAt,
+        xUrl: `https://x.com/${k.handle}`
+      }))
     });
+  }));
+
+  app.post("/global-kols/refresh", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet || !isAdminWallet(wallet)) return res.status(403).json({ error: "Admin only" });
+    const { refreshWeeklyKolDirectory } = await import("./kolWeek");
+    const result = await refreshWeeklyKolDirectory(prisma);
+    res.json(result);
   }));
 
   // ── KOL bookmark manager (legacy watches; not live-polled) ───────
@@ -4180,7 +4325,7 @@ export function createApp(prisma: PrismaClient) {
     res.json({
       bookmarks,
       globalKols: global,
-      note: "Live detection uses global top-100 KOLs. Bookmarks below are filter-only (not polled)."
+      note: "Weekly Top 100 lives at /app/kols. Bookmarks below only filter this community feed."
     });
   }));
 

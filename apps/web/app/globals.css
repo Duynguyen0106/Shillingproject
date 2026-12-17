@@ -202,6 +202,72 @@ a.btn,
   min-width: 0;
   margin: 0;
 }
+.campaign-progress {
+  margin: 10px 0 4px;
+}
+.campaign-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+.campaign-progress .health-bar-wrap {
+  margin: 0;
+}
+.kol-directory-list {
+  list-style: none;
+  margin: 16px 0 24px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kol-directory-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface, #12121a) 88%, transparent);
+}
+.kol-directory-rank {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 2.4rem;
+  color: var(--accent);
+  padding-top: 6px;
+}
+.kol-directory-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kol-directory-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.kol-directory-bio {
+  margin: 4px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kol-directory-row .btn {
+  flex: 0 0 auto;
+  align-self: center;
+}
+@media (max-width: 640px) {
+  .kol-directory-row {
+    flex-wrap: wrap;
+  }
+  .kol-directory-row .btn {
+    width: 100%;
+  }
+}
 .card.feed-x-setup {
   border-color: color-mix(in srgb, var(--caution, #f59e0b) 55%, var(--border));
   margin-top: 12px;

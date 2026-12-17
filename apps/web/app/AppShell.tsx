@@ -38,17 +38,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <nav className="nav desktop-only" aria-label="Main">
             <BrandMark href={APP_HOME_HREF} />
             <NavFeedLink />
+            <Link href="/app/kols" className={isNavActive("/app/kols", pathname ?? "") ? "nav-active" : undefined}>
+              KOLs
+            </Link>
             <Link href="/app" className={isNavActive("/app", pathname ?? "") ? "nav-active" : undefined}>
               Missions
             </Link>
             <Link href="/app/me" className={isNavActive("/app/me", pathname ?? "") ? "nav-active" : undefined}>
               Me
-            </Link>
-            <Link
-              href="/app/discover"
-              className={isNavActive("/app/discover", pathname ?? "") ? "nav-active" : undefined}
-            >
-              Find
             </Link>
             <Link
               href="/app/leaderboard"
