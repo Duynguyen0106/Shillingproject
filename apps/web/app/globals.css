@@ -181,6 +181,25 @@ a.btn,
 .card.next-play {
   border-color: var(--hot);
 }
+.card.feed-x-setup {
+  border-color: color-mix(in srgb, var(--caution, #f59e0b) 55%, var(--border));
+  margin-top: 12px;
+}
+.card.feed-x-setup h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.feed-x-setup-list {
+  margin: 8px 0 12px;
+  padding-left: 1.25rem;
+  color: var(--text-muted);
+}
+.feed-x-setup-list li {
+  margin-bottom: 6px;
+}
+.feed-x-setup-list code {
+  font-size: 0.85em;
+}
 .row {
   display: flex;
   gap: 12px;

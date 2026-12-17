@@ -45,8 +45,8 @@ export default function ApiStatusBanner() {
           <strong>{waking ? "Waking API…" : "API offline"}</strong>
           <span className="muted">
             {waking
-              ? `Free-tier backends sleep after idle. Waiting for ${API_BASE} (can take up to a minute).`
-              : `ShillBuff backend at ${API_BASE} is not responding. Live feed, wallet sign-in, and points may not work until it is running.`}
+              ? `Free-tier API sleeps after ~15 min idle. Cold start can take up to a minute — hang tight (${API_BASE}).`
+              : `Cannot reach ${API_BASE}. If you are on localhost, the API only allows the production web origin unless CORS_ORIGINS includes yours. Otherwise the free-tier service may still be down — Retry in a moment.`}
           </span>
         </div>
         <div className="api-status-actions">

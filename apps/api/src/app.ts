@@ -1303,24 +1303,31 @@ export function createApp(prisma: PrismaClient) {
   const app = express();
   app.set("trust proxy", 1);
 
-  // Security headers
+  // Security headers — CORP must be cross-origin so the web app on another host can fetch the API
   app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'unsafe-inline'"], // Next.js needs this for RSC
         connectSrc: ["'self'", "https:"],
         imgSrc: ["'self'", "data:", "https:"],
-        frameSrc: ["'self'", "https://dexscreener.com"]
+        frameSrc: ["'self'", "https://dexscreener.com", "https://iframe.bubblemaps.io"]
       }
     }
   }));
 
-  // Restrict CORS to the known frontend origin
+  // Restrict CORS to the known frontend origin (+ optional extras / local dev)
   const allowedOrigin = process.env.APP_URL || "http://localhost:3000";
+  const extraOrigins = (process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const localDevOrigins = ["http://localhost:3000", "http://127.0.0.1:3000"];
   app.use(cors({
     origin: (origin, cb) => {
       if (!origin || origin === allowedOrigin || allowedOrigin === "*") return cb(null, true);
+      if (extraOrigins.includes(origin) || localDevOrigins.includes(origin)) return cb(null, true);
       cb(null, false);
     },
     credentials: true
@@ -1364,7 +1371,13 @@ export function createApp(prisma: PrismaClient) {
   // Webhook limiter — providers retry; keep room for bursts
   const webhookLimiter = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
 
-  app.get("/health", (_req, res) => res.json({ ok: true, waking: false }));
+  app.get("/health", (_req, res) =>
+    res.json({
+      ok: true,
+      waking: false,
+      feedProvider: configuredFeedProvider()
+    })
+  );
 
   async function handleRadarIngest(
     req: Request,

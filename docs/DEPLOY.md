@@ -116,7 +116,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push:
 
 | Symptom | Fix |
 | --- | --- |
-| Web shows API offline banner | API not reachable; check `NEXT_PUBLIC_API_BASE` and CORS `APP_URL` |
+| Web shows API offline banner | API not reachable or still cold-starting; check `NEXT_PUBLIC_API_BASE` and CORS `APP_URL` / `CORS_ORIGINS` |
+| Feed is demo-only (`provider: none`) | Set `TWITTERAPI_IO_KEY`, `X_BEARER_TOKEN`, or TwittrAPI/Weir webhook secrets on the API |
 | Wallet connect fails | Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` and rebuild web |
 | API crashes on start | Check `DATABASE_URL`; run migrations manually with `prisma migrate deploy` |
 | CORS errors | `APP_URL` must exactly match the browser origin (scheme + host + port) |

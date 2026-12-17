@@ -410,6 +410,30 @@ export default function RaidFeedPage() {
           </button>
         </div>
       )}
+      {feed?.provider === "none" && (
+        <div className="card feed-x-setup" role="status">
+          <h3>Live X posts are off on this deploy</h3>
+          <p className="muted">
+            The API is up, but no X provider key is set — you only see seeded demo callouts.
+            To pull real KOL timelines and ticker/CA mentions, set one of these on <strong>shillops-api</strong> in Render and redeploy:
+          </p>
+          <ul className="feed-x-setup-list">
+            <li>
+              <code>TWITTERAPI_IO_KEY</code> — TwitterAPI.io (polling)
+            </li>
+            <li>
+              <code>X_BEARER_TOKEN</code> — official X API v2
+            </li>
+            <li>
+              <code>TWITTRAPI_WEBHOOK_SECRET</code> / <code>WEIR_WEBHOOK_SECRET</code> — free radar webhooks →{" "}
+              <code>/webhooks/twittrapi</code>
+            </li>
+          </ul>
+          <p className="muted">
+            After keys are set, watch KOL handles below (or in KOL Manager) and hit <strong>Refresh</strong>.
+          </p>
+        </div>
+      )}
       {feed?.focus && (
         <div className="feed-callout focus-raid">
           <div className="kicker">Focus raid — everyone here</div>
