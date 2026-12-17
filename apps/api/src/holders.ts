@@ -12,7 +12,15 @@ export type HoldersResult = {
   chainId: string;
   address: string;
   holders: TokenHolder[];
-  source: "solana-rpc" | "helius" | "etherscan" | "blockscout" | "ethplorer" | "none";
+  source:
+    | "solana-rpc"
+    | "helius"
+    | "etherscan"
+    | "blockscout"
+    | "ethplorer"
+    | "goplus"
+    | "rugcheck"
+    | "none";
   totalSupply?: number | null;
   /** How `pct` was computed. */
   pctBasis?: "supply" | "top_n";
@@ -78,22 +86,61 @@ const EVM_META: Record<string, EvmChainMeta> = {
   }
 };
 
-function solanaRpcUrl(): string {
-  if (process.env.HELIUS_API_KEY) {
-    return `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`;
+const CACHE_TTL_MS = 5 * 60_000;
+const holdersCache = new Map<string, { at: number; value: HoldersResult }>();
+
+function cacheGet(key: string): HoldersResult | null {
+  const hit = holdersCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CACHE_TTL_MS) {
+    holdersCache.delete(key);
+    return null;
   }
-  return process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+  return hit.value;
+}
+
+function cacheSet(key: string, value: HoldersResult) {
+  if (!value.holders.length) return;
+  holdersCache.set(key, { at: Date.now(), value });
+}
+
+/** Test helper — clears the in-memory holders cache. */
+export function clearHoldersCache() {
+  holdersCache.clear();
+}
+
+function solanaRpcCandidates(): Array<{ url: string; source: "helius" | "solana-rpc" }> {
+  const out: Array<{ url: string; source: "helius" | "solana-rpc" }> = [];
+  if (process.env.HELIUS_API_KEY) {
+    out.push({
+      url: `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`,
+      source: "helius"
+    });
+  }
+  if (process.env.SOLANA_RPC_URL) {
+    out.push({ url: process.env.SOLANA_RPC_URL, source: "solana-rpc" });
+  }
+  if (process.env.ALCHEMY_API_KEY) {
+    out.push({
+      url: `https://solana-mainnet.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY}`,
+      source: "solana-rpc"
+    });
+  }
+  out.push({ url: "https://api.mainnet-beta.solana.com", source: "solana-rpc" });
+  return out;
 }
 
 function solanaExplorerHolders(mint: string): string {
   return `https://solscan.io/token/${mint}#holders`;
 }
 
-async function resolveSolanaOwners(tokenAccounts: string[]): Promise<Map<string, string>> {
+async function resolveSolanaOwners(
+  rpcUrl: string,
+  tokenAccounts: string[]
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (tokenAccounts.length === 0) return out;
-  const rpc = solanaRpcUrl();
-  const res = await fetch(rpc, {
+  const res = await fetch(rpcUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -121,74 +168,237 @@ async function resolveSolanaOwners(tokenAccounts: string[]): Promise<Map<string,
   return out;
 }
 
-async function fetchSolanaLargest(mint: string): Promise<HoldersResult> {
-  const rpc = solanaRpcUrl();
-  const source = process.env.HELIUS_API_KEY ? "helius" : "solana-rpc";
-  const explorerUrl = solanaExplorerHolders(mint);
-  const res = await fetch(rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "getTokenLargestAccounts",
-      params: [mint]
-    }),
+/** Free GoPlus Solana security payload includes top holders (wallet owners). */
+async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | null> {
+  const url = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(mint)}`;
+  const res = await fetch(url, {
+    headers: { accept: "application/json" },
     signal: AbortSignal.timeout(12_000)
   });
-  if (!res.ok) {
-    return {
-      chainId: "solana",
-      address: mint,
-      holders: [],
-      source,
-      explorerUrl,
-      message: `RPC ${res.status}`
-    };
-  }
+  if (!res.ok) return null;
   const body = (await res.json()) as {
-    result?: { value?: Array<{ address: string; amount: string; uiAmount: number | null; decimals: number }> };
-    error?: { message?: string };
+    code?: number;
+    result?: Record<
+      string,
+      {
+        holders?: Array<{
+          account?: string;
+          balance?: string;
+          percent?: string;
+          token_account?: string;
+        }>;
+      }
+    >;
   };
-  if (body.error) {
-    return {
-      chainId: "solana",
-      address: mint,
-      holders: [],
-      source,
-      explorerUrl,
-      message: body.error.message || "RPC error"
-    };
-  }
-  const rows = body.result?.value ?? [];
-  const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  const owners = await resolveSolanaOwners(rows.map((row) => row.address)).catch(() => new Map<string, string>());
+  const row = body.result?.[mint] || body.result?.[Object.keys(body.result || {})[0] || ""];
+  const rows = row?.holders ?? [];
+  if (!rows.length) return null;
 
-  const holders = rows.slice(0, 20).map((row, index) => {
-    const amount = Number(row.amount || 0);
-    const owner = owners.get(row.address) ?? null;
+  const holders = rows.slice(0, 20).map((item, index) => {
+    const uiAmount = Number(item.balance || 0);
+    const pctFrac = Number(item.percent || 0);
     return {
-      address: owner || row.address,
-      ownerAddress: owner,
-      amount,
-      uiAmount: row.uiAmount,
-      pct: total > 0 ? (amount / total) * 100 : null,
+      address: String(item.account || item.token_account || "").trim(),
+      ownerAddress: item.account || null,
+      amount: uiAmount,
+      uiAmount: Number.isFinite(uiAmount) ? uiAmount : null,
+      pct: Number.isFinite(pctFrac) ? pctFrac * 100 : null,
       rank: index + 1
     };
-  });
+  }).filter((h) => h.address);
 
+  if (!holders.length) return null;
   return {
     chainId: "solana",
     address: mint,
     holders,
-    source,
-    totalSupply: total || null,
-    pctBasis: "top_n",
+    source: "goplus",
+    pctBasis: "supply",
+    explorerUrl: solanaExplorerHolders(mint)
+  };
+}
+
+/** Rugcheck report includes topHolders with owner wallets (fallback when GoPlus is empty). */
+async function fetchRugcheckSolanaHolders(mint: string): Promise<HoldersResult | null> {
+  const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(mint)}/report`, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(15_000)
+  });
+  if (!res.ok) return null;
+  const body = (await res.json()) as {
+    topHolders?: Array<{
+      address?: string;
+      owner?: string;
+      amount?: number;
+      uiAmount?: number;
+      pct?: number;
+    }>;
+  };
+  const rows = body.topHolders ?? [];
+  if (!rows.length) return null;
+
+  const holders = rows.slice(0, 20).map((item, index) => {
+    const owner = item.owner || null;
+    const amount = Number(item.amount || 0);
+    const uiAmount = item.uiAmount != null ? Number(item.uiAmount) : null;
+    return {
+      address: String(owner || item.address || ""),
+      ownerAddress: owner,
+      amount,
+      uiAmount: Number.isFinite(uiAmount as number) ? uiAmount : null,
+      pct: typeof item.pct === "number" ? item.pct : null,
+      rank: index + 1
+    };
+  }).filter((h) => h.address);
+
+  if (!holders.length) return null;
+  return {
+    chainId: "solana",
+    address: mint,
+    holders,
+    source: "rugcheck",
+    pctBasis: "supply",
+    explorerUrl: solanaExplorerHolders(mint)
+  };
+}
+
+async function fetchSolanaRpcHolders(mint: string): Promise<HoldersResult> {
+  const explorerUrl = solanaExplorerHolders(mint);
+  let lastMessage = "Solana RPC unavailable";
+
+  for (const candidate of solanaRpcCandidates()) {
+    try {
+      const res = await fetch(candidate.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getTokenLargestAccounts",
+          params: [mint]
+        }),
+        signal: AbortSignal.timeout(12_000)
+      });
+      if (!res.ok) {
+        lastMessage = `RPC ${res.status}`;
+        continue;
+      }
+      const body = (await res.json()) as {
+        result?: { value?: Array<{ address: string; amount: string; uiAmount: number | null; decimals: number }> };
+        error?: { message?: string };
+      };
+      if (body.error) {
+        lastMessage = body.error.message || "RPC error";
+        continue;
+      }
+      const rows = body.result?.value ?? [];
+      if (!rows.length) {
+        lastMessage = "No large token accounts returned";
+        continue;
+      }
+      const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+      const owners = await resolveSolanaOwners(
+        candidate.url,
+        rows.map((row) => row.address)
+      ).catch(() => new Map<string, string>());
+
+      const holders = rows.slice(0, 20).map((row, index) => {
+        const amount = Number(row.amount || 0);
+        const owner = owners.get(row.address) ?? null;
+        return {
+          address: owner || row.address,
+          ownerAddress: owner,
+          amount,
+          uiAmount: row.uiAmount,
+          pct: total > 0 ? (amount / total) * 100 : null,
+          rank: index + 1
+        };
+      });
+
+      return {
+        chainId: "solana",
+        address: mint,
+        holders,
+        source: candidate.source,
+        totalSupply: total || null,
+        pctBasis: "top_n",
+        explorerUrl,
+        message: "Share % is of the top token accounts returned by RPC (not full circulating supply)."
+      };
+    } catch (err) {
+      lastMessage = err instanceof Error ? err.message : "RPC failed";
+    }
+  }
+
+  return {
+    chainId: "solana",
+    address: mint,
+    holders: [],
+    source: "none",
     explorerUrl,
-    message:
-      holders.length > 0
-        ? "Share % is of the top token accounts returned by RPC (not full circulating supply)."
-        : undefined
+    message: lastMessage
+  };
+}
+
+async function fetchSolanaHolders(mint: string): Promise<HoldersResult> {
+  const goplus = await fetchGoPlusSolanaHolders(mint).catch(() => null);
+  if (goplus?.holders.length) return goplus;
+
+  const rugcheck = await fetchRugcheckSolanaHolders(mint).catch(() => null);
+  if (rugcheck?.holders.length) return rugcheck;
+
+  return fetchSolanaRpcHolders(mint);
+}
+
+async function fetchGoPlusEvmHolders(chainKey: string, tokenAddress: string): Promise<HoldersResult | null> {
+  const meta = EVM_META[chainKey];
+  if (!meta) return null;
+  const url = `https://api.gopluslabs.io/api/v1/token_security/${meta.chainId}?contract_addresses=${encodeURIComponent(tokenAddress)}`;
+  const res = await fetch(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(12_000)
+  });
+  if (!res.ok) return null;
+  const body = (await res.json()) as {
+    result?: Record<
+      string,
+      {
+        holders?: Array<{
+          address?: string;
+          balance?: string;
+          percent?: string;
+        }>;
+        total_supply?: string;
+      }
+    >;
+  };
+  const key = Object.keys(body.result || {}).find((k) => k.toLowerCase() === tokenAddress.toLowerCase())
+    || Object.keys(body.result || {})[0];
+  const row = key ? body.result?.[key] : undefined;
+  const rows = row?.holders ?? [];
+  if (!rows.length) return null;
+
+  const holders = rows.slice(0, 20).map((item, index) => {
+    const uiAmount = Number(item.balance || 0);
+    const pctFrac = Number(item.percent || 0);
+    return {
+      address: String(item.address || "").toLowerCase(),
+      amount: uiAmount,
+      uiAmount: Number.isFinite(uiAmount) ? uiAmount : null,
+      pct: Number.isFinite(pctFrac) ? pctFrac * 100 : null,
+      rank: index + 1
+    };
+  }).filter((h) => h.address);
+
+  if (!holders.length) return null;
+  return {
+    chainId: chainKey === "eth" ? "ethereum" : chainKey,
+    address: tokenAddress,
+    holders,
+    source: "goplus",
+    totalSupply: row?.total_supply ? Number(row.total_supply) : null,
+    pctBasis: "supply",
+    explorerUrl: meta.explorerHolders(tokenAddress)
   };
 }
 
@@ -370,6 +580,10 @@ async function fetchEvmHolders(chainId: string, tokenAddress: string): Promise<H
   const meta = EVM_META[chain];
   const explorerUrl = meta?.explorerHolders(tokenAddress) ?? null;
 
+  // Prefer free GoPlus (works on Base/eth/etc without explorer keys)
+  const goplus = await fetchGoPlusEvmHolders(chain, tokenAddress).catch(() => null);
+  if (goplus?.holders.length) return goplus;
+
   const etherscan = await fetchEtherscanHolders(chain, tokenAddress).catch(() => null);
   if (etherscan?.holders.length) return etherscan;
 
@@ -381,16 +595,13 @@ async function fetchEvmHolders(chainId: string, tokenAddress: string): Promise<H
     if (ethplorer?.holders.length) return ethplorer;
   }
 
-  const needsKey = !process.env.ETHERSCAN_API_KEY?.trim();
   return {
     chainId: chain === "eth" ? "ethereum" : chain,
     address: tokenAddress,
     holders: [],
     source: "none",
     explorerUrl,
-    message: needsKey
-      ? "No holder index available for this chain yet. Open the explorer holders tab, or set ETHERSCAN_API_KEY (V2) for multi-chain lists."
-      : "Holder list unavailable from explorers right now. Open the explorer holders tab below."
+    message: "Holder list unavailable right now. Open the explorer holders tab below."
   };
 }
 
@@ -400,17 +611,27 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
   if (!addr) {
     return { chainId, address: addr, holders: [], source: "none", message: "Missing address" };
   }
+
+  const cacheKey = `${chain}:${addr.toLowerCase()}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
+
   try {
-    if (chain === "solana") return await fetchSolanaLargest(addr);
-    if (EVM_CHAINS.has(chain)) return await fetchEvmHolders(chain, addr);
-    return {
-      chainId,
-      address: addr,
-      holders: [],
-      source: "none",
-      explorerUrl: null,
-      message: `Holder list not supported for ${chain} yet — open the chain explorer.`
-    };
+    let result: HoldersResult;
+    if (chain === "solana") result = await fetchSolanaHolders(addr);
+    else if (EVM_CHAINS.has(chain)) result = await fetchEvmHolders(chain, addr);
+    else {
+      result = {
+        chainId,
+        address: addr,
+        holders: [],
+        source: "none",
+        explorerUrl: null,
+        message: `Holder list not supported for ${chain} yet — open the chain explorer.`
+      };
+    }
+    cacheSet(cacheKey, result);
+    return result;
   } catch (err) {
     return {
       chainId,
