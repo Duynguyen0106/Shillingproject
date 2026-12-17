@@ -1,28 +1,35 @@
-import { Bricolage_Grotesque, IBM_Plex_Mono, Sora } from "next/font/google";
+import localFont from "next/font/local";
 import AppShell from "./AppShell";
 import PWAInit from "./PWAInit";
 import "./globals.css";
 import type { ReactNode } from "react";
 
-const display = Bricolage_Grotesque({
-  subsets: ["latin"],
+// Local fonts — avoid next/font Google fetch failures inside Docker/CI builds.
+const display = localFont({
+  src: "../fonts/bricolage-grotesque-latin-wght.woff2",
   variable: "--font-display",
   display: "swap",
-  axes: ["opsz"]
+  weight: "200 800"
 });
 
-const body = Sora({
-  subsets: ["latin"],
+const body = localFont({
+  src: [
+    { path: "../fonts/sora-400.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/sora-500.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/sora-600.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/sora-700.woff2", weight: "700", style: "normal" }
+  ],
   variable: "--font-body",
-  display: "swap",
-  weight: ["400", "500", "600", "700"]
+  display: "swap"
 });
 
-const mono = IBM_Plex_Mono({
-  subsets: ["latin"],
+const mono = localFont({
+  src: [
+    { path: "../fonts/ibm-plex-mono-500.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/ibm-plex-mono-600.woff2", weight: "600", style: "normal" }
+  ],
   variable: "--font-mono",
-  display: "swap",
-  weight: ["500", "600"]
+  display: "swap"
 });
 
 export const metadata = {
