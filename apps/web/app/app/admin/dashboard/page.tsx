@@ -5,6 +5,7 @@ import { API_BASE } from "../../../../lib/config";
 import { authHeaders } from "../../../../lib/session";
 import { getStoredCommunityId } from "../../../../lib/community";
 import Link from "next/link";
+import ConnectToContinue from "../../../ConnectToContinue";
 
 type Stats = {
   users: number;
@@ -86,9 +87,13 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <main className="container">
-      <div className="kicker">Admin</div>
-      <h1>Dashboard</h1>
+    <ConnectToContinue
+      title="Dashboard"
+      kicker="Ops"
+      description="Lead and admin tools. API still enforces ADMIN_WALLETS / lead role."
+      gateTitle="Connect to open ops"
+      gateDescription="Sign in with an admin or lead wallet to manage the raid room."
+    >
       <div className="row" style={{ marginBottom: 16 }}>
         <Link href="/app/admin/attribution">Attribution</Link>
         <Link href="/app/admin/signals">Signals</Link>
@@ -169,6 +174,6 @@ export default function AdminDashboardPage() {
           )}
         </>
       )}
-    </main>
+    </ConnectToContinue>
   );
 }

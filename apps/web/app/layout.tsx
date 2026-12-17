@@ -26,10 +26,10 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata = {
-  title: "ShillOps",
-  description: "Where raiders become legends. Live KOL raids, proved shills, points that can redeem when configured.",
+  title: "ShillOps Buff",
+  description: "Where raiders get buff. Live KOL raids, proved shills, points that can redeem when configured.",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, title: "ShillOps", statusBarStyle: "black-translucent" }
+  appleWebApp: { capable: true, title: "ShillOps Buff", statusBarStyle: "black-translucent" }
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -37,10 +37,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-        <meta name="theme-color" content="#060b08" />
+        <link rel="icon" href="/logo-buff.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/icon-192.png" />
+        <meta name="theme-color" content="#07090a" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="ShillOps" />
+        <meta name="apple-mobile-web-app-title" content="ShillOps Buff" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </head>
       <body>

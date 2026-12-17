@@ -1,11 +1,11 @@
 {
-  "name": "ShillOps",
-  "short_name": "ShillOps",
-  "description": "Where raiders become legends. Live KOL raids, proved shills, redeemable points.",
+  "name": "ShillOps Buff",
+  "short_name": "Buff",
+  "description": "Where raiders get buff. Live KOL raids, proved shills, redeemable points.",
   "start_url": "/app/feed",
   "display": "standalone",
-  "background_color": "#060b08",
-  "theme_color": "#c6ff3d",
+  "background_color": "#07090a",
+  "theme_color": "#b8ff2e",
   "orientation": "portrait-primary",
   "icons": [
     {

@@ -19,7 +19,7 @@ export default function ReferralPage() {
   const [copied, setCopied] = useState(false);
   const [useCode, setUseCode] = useState("");
   const [redeemStatus, setRedeemStatus] = useState<string | null>(null);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
 
   const load = useCallback(() => {
     if (!connected) { setLoading(false); return; }

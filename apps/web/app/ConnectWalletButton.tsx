@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
 import { clearSession, getStoredWallet, getStoredWalletLabel, shortAddress, storeSession } from "../lib/session";
@@ -11,6 +12,7 @@ type WalletProvider = {
   disconnect?: () => Promise<void>;
   accounts?: string[];
   session?: { peer?: { metadata?: { name?: string } } };
+  chainId?: string | number;
 };
 
 type DiscoveredWallet = {
@@ -27,6 +29,16 @@ let walletConnectProvider: WalletProvider | null = null;
 
 function utf8ToHex(value: string): string {
   return `0x${Array.from(new TextEncoder().encode(value)).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function providerChainId(provider: WalletProvider): number | undefined {
+  const raw = provider.chainId;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const n = raw.startsWith("0x") ? parseInt(raw, 16) : Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
 }
 
 function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
@@ -50,10 +62,20 @@ function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
 }
 
 async function siweLogin(address: string, provider: WalletProvider, walletLabel?: string) {
+  let chainId = providerChainId(provider);
+  if (chainId == null) {
+    try {
+      const hex = (await provider.request({ method: "eth_chainId" })) as string;
+      chainId = parseInt(hex, 16);
+    } catch {
+      chainId = 1;
+    }
+  }
   const start = await fetch(`${API_BASE}/auth/siwe/start`, {
     method: "POST",
+    credentials: "include",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ wallet: address })
+    body: JSON.stringify({ wallet: address, chainId })
   });
   if (!start.ok) throw new Error("Could not start SIWE");
   const { message } = await start.json();
@@ -71,6 +93,7 @@ async function siweLogin(address: string, provider: WalletProvider, walletLabel?
   }
   const verify = await fetch(`${API_BASE}/auth/siwe/verify`, {
     method: "POST",
+    credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ message, signature })
   });
@@ -78,7 +101,8 @@ async function siweLogin(address: string, provider: WalletProvider, walletLabel?
   const { token, user } = await verify.json();
   await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/join`, {
     method: "POST",
-    headers: { "content-type": "application/json", "authorization": `Bearer ${token}` },
+    credentials: "include",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({ displayName: user.displayName })
   });
   storeSession(user.wallet, user.displayName || "Raider", token, walletLabel);
@@ -92,6 +116,11 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [injected, setInjected] = useState<DiscoveredWallet[]>([]);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -149,10 +178,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         optionalChains: [56, 137, 8453, 42161],
         showQrModal: true,
         metadata: {
-          name: "ShillOps",
-          description: "Memecoin community missions",
+          name: "ShillOps Buff",
+          description: "Buff the raid. Memecoin community missions.",
           url: window.location.origin,
-          icons: [`${window.location.origin}/icon.svg`]
+          icons: [`${window.location.origin}/logo-buff.png`]
         }
       });
       walletConnectProvider = provider;
@@ -203,16 +232,92 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     setStatus("Disconnected.");
   }
 
+  const modal =
+    open && mounted
+      ? createPortal(
+          <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
+            <div
+              className="card modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Connect a wallet"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !busy) setOpen(false);
+              }}
+            >
+              <h3>Connect a wallet</h3>
+              <p className="muted">
+                {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
+                  ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets when configured."
+                  : "Installed extensions connect directly. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable mobile WalletConnect QR."}
+              </p>
+              {injected.length > 0 && (
+                <>
+                  <h4>Detected in this browser</h4>
+                  <div className="wallet-grid">
+                    {injected.map((item) => (
+                      <button key={item.uuid} className="wallet-option" disabled={busy} onClick={() => void connectInjected(item)}>
+                        {item.icon && /^(data:image\/|https:\/\/)/.test(item.icon) && (
+                          <img src={item.icon} alt="" width={28} height={28} />
+                        )}
+                        <span>{item.name}</span>
+                        <small>Installed</small>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <h4>Popular wallets</h4>
+              <div className="wallet-grid">
+                {FEATURED_WALLETS.map((item) => {
+                  const detected = injected.some((inj) => matchFeatured(inj.rdns, inj.name)?.id === item.id);
+                  return (
+                    <button key={item.id} className="wallet-option" disabled={busy} onClick={() => void connectFeatured(item.id)}>
+                      <span className="wallet-meta">
+                        <span>{item.name}</span>
+                        <small>{detected ? "Detected" : item.hint}</small>
+                      </span>
+                      <small>{detected ? "Connect" : "WalletConnect / Install"}</small>
+                    </button>
+                  );
+                })}
+                <button className="wallet-option" disabled={busy} onClick={() => void connectWalletConnect()}>
+                  <span className="wallet-meta">
+                    <span>WalletConnect</span>
+                    <small>QR for any mobile wallet</small>
+                  </span>
+                  <small>{PROJECT_ID && !PROJECT_ID.startsWith("placeholder") ? "QR / mobile" : "Needs project ID"}</small>
+                </button>
+              </div>
+              {injected.length === 0 && (
+                <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
+              )}
+              <button className="btn secondary" onClick={() => setOpen(false)}>
+                Close
+              </button>
+              <p>{status}</p>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   if (wallet) {
     return (
       <span className={`row wallet-connected${compact ? " wallet-connected-compact" : ""}`} style={{ marginLeft: compact ? 0 : "auto" }}>
         <span className="badge wallet-badge">{label ? `${compact ? label.split(" ")[0] : label} · ${shortAddress(wallet)}` : shortAddress(wallet)}</span>
-        {!compact && <button className="btn secondary" onClick={() => void disconnect()}>Disconnect</button>}
+        {!compact && (
+          <button className="btn secondary" onClick={() => void disconnect()}>
+            Disconnect
+          </button>
+        )}
         {compact && (
           <button className="btn secondary wallet-disconnect-compact" type="button" onClick={() => void disconnect()} aria-label="Disconnect wallet">
             ✕
           </button>
         )}
+        {modal}
       </span>
     );
   }
@@ -223,70 +328,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         {compact ? "Connect" : "Connect wallet"}
       </button>
       {status && !open && <span className="muted">{status}</span>}
-      {open && (
-        <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
-          <div
-            className="card modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Connect a wallet"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && !busy) setOpen(false);
-            }}
-          >
-            <h3>Connect a wallet</h3>
-            <p className="muted">
-              {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets when configured."
-                : "Installed extensions connect directly. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable mobile WalletConnect QR."}
-            </p>
-            {injected.length > 0 && (
-              <>
-                <h4>Detected in this browser</h4>
-                <div className="wallet-grid">
-                  {injected.map((item) => (
-                    <button key={item.uuid} className="wallet-option" disabled={busy} onClick={() => void connectInjected(item)}>
-                      {item.icon && /^(data:image\/|https:\/\/)/.test(item.icon) && (
-                        <img src={item.icon} alt="" width={28} height={28} />
-                      )}
-                      <span>{item.name}</span>
-                      <small>Installed</small>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            <h4>Popular wallets</h4>
-            <div className="wallet-grid">
-              {FEATURED_WALLETS.map((item) => {
-                const detected = injected.some((inj) => matchFeatured(inj.rdns, inj.name)?.id === item.id);
-                return (
-                  <button key={item.id} className="wallet-option" disabled={busy} onClick={() => void connectFeatured(item.id)}>
-                    <span className="wallet-meta">
-                      <span>{item.name}</span>
-                      <small>{detected ? "Detected" : item.hint}</small>
-                    </span>
-                    <small>{detected ? "Connect" : "WalletConnect / Install"}</small>
-                  </button>
-                );
-              })}
-              <button className="wallet-option" disabled={busy} onClick={() => void connectWalletConnect()}>
-                <span className="wallet-meta">
-                  <span>WalletConnect</span>
-                  <small>QR for any mobile wallet</small>
-                </span>
-                  <small>{PROJECT_ID && !PROJECT_ID.startsWith("placeholder") ? "QR / mobile" : "Needs project ID"}</small>
-              </button>
-            </div>
-            {injected.length === 0 && (
-              <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
-            )}
-            <button className="btn secondary" onClick={() => setOpen(false)}>Close</button>
-            <p>{status}</p>
-          </div>
-        </div>
-      )}
+      {modal}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BrandMark from "./BrandMark";
 import ContractSearch from "./ContractSearch";
 
 export default function LandingPage() {
@@ -6,17 +7,12 @@ export default function LandingPage() {
     <div className="landing">
       <nav className="landing-nav">
         <div className="landing-nav-inner">
-          <Link href="/" className="brand-mark" aria-label="ShillOps home">
-            <span className="brand-mark-glyph" aria-hidden />
-            <span className="brand-mark-text">
-              shill<span className="brand-mark-accent">ops</span>
-            </span>
-          </Link>
+          <BrandMark />
           <div className="landing-nav-links">
             <Link href="/app/leaderboard">legends</Link>
             <Link href="/app/feed">live feed</Link>
             <Link href="/app" className="btn landing-nav-cta">
-              enter raid
+              get buff
             </Link>
           </div>
         </div>
@@ -24,7 +20,7 @@ export default function LandingPage() {
 
       <div className="landing-live-rail" aria-label="Demo activity examples">
         <div className="landing-ticker-rail">
-          <span>demo · sample callouts</span>
+          <span>buff · sample callouts</span>
           <span>$PEPE · focus raid live</span>
           <span>+240 pts · @raider</span>
           <span>whale buy · reply thread</span>
@@ -38,20 +34,26 @@ export default function LandingPage() {
         </div>
       </div>
 
-      <section className="landing-hero-stage" aria-label="Hero">
+      <section className="landing-hero-stage landing-hero-buff" aria-label="Hero">
         <div className="landing-hero-atmosphere" aria-hidden>
           <div className="landing-grid-plane" />
         </div>
+        <div className="landing-hero-mascot" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-buff.png" alt="" width={280} height={280} />
+        </div>
 
         <div className="landing-hero-copy">
-          <p className="landing-brand-hero">shillops</p>
-          <h1 className="landing-h1">where raiders become legends.</h1>
+          <p className="landing-brand-hero">
+            shillops <span className="landing-buff-word">BUFF</span>
+          </p>
+          <h1 className="landing-h1">where raiders get buff.</h1>
           <p className="landing-subtitle">
-            Live KOL signals. One focus tweet. Points that redeem when on-chain claims are configured.
+            Tactical KOL raids. One focus tweet. Prove the reply — climb the board when claims are live.
           </p>
           <div className="landing-hero-actions">
             <Link href="/app/onboarding" className="btn landing-btn-primary">
-              start shilling
+              start buffing
             </Link>
             <Link href="/app/feed" className="btn landing-btn-secondary">
               open live feed
@@ -63,7 +65,7 @@ export default function LandingPage() {
       <section className="landing-section">
         <div className="landing-section-inner">
           <p className="landing-eyebrow">the loop</p>
-          <h2 className="landing-h2">signal → focus → prove → climb</h2>
+          <h2 className="landing-h2">signal → focus → prove → buff</h2>
           <ol className="landing-loop">
             <li>
               <strong>Join a mint</strong>
@@ -78,7 +80,7 @@ export default function LandingPage() {
               <span>Paste your X status URL. Auto-score runs when X linking is verified on this deploy.</span>
             </li>
             <li>
-              <strong>Become a legend</strong>
+              <strong>Get buff</strong>
               <span>Points, streaks, seasons — redeem when the claim signer is live.</span>
             </li>
           </ol>
@@ -130,9 +132,11 @@ export default function LandingPage() {
 
       <section className="landing-cta-section">
         <div className="landing-cta-inner">
-          <p className="landing-brand-hero landing-brand-hero-sm">shillops</p>
+          <p className="landing-brand-hero landing-brand-hero-sm">
+            shillops <span className="landing-buff-word">BUFF</span>
+          </p>
           <h2 className="landing-cta-h2">make your name on the raid.</h2>
-          <p className="landing-cta-sub">Connect a wallet, verify X, and climb the board with every proved shill.</p>
+          <p className="landing-cta-sub">Connect a wallet, verify X, and get buff with every proved shill.</p>
           <div className="landing-hero-actions">
             <Link href="/app/onboarding" className="btn landing-btn-primary">
               enter onboarding
@@ -146,19 +150,14 @@ export default function LandingPage() {
 
       <footer className="landing-footer">
         <div className="landing-footer-inner">
-          <span className="brand-mark">
-            <span className="brand-mark-glyph" aria-hidden />
-            <span className="brand-mark-text">
-              shill<span className="brand-mark-accent">ops</span>
-            </span>
-          </span>
+          <BrandMark href="/" />
           <div className="landing-footer-links">
             <Link href="/app/feed">feed</Link>
             <Link href="/app/leaderboard">legends</Link>
             <Link href="/app">missions</Link>
             <Link href="/app/me">my ops</Link>
           </div>
-          <div className="landing-footer-copy">© 2026 ShillOps. DYOR. Not financial advice.</div>
+          <div className="landing-footer-copy">© 2026 ShillOps. Buff the raid. DYOR. Not financial advice.</div>
         </div>
       </footer>
     </div>

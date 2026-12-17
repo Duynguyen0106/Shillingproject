@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { nanoid } from "nanoid";
@@ -37,6 +38,7 @@ import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocu
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
   deleteSession,
+  deleteSessionsForWallet,
   getSessionWallet,
   injectTestSession,
   putSession,
@@ -45,6 +47,21 @@ import {
 } from "./authStore";
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
+const SESSION_COOKIE = "shillops_session";
+const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+const SIWE_ALLOWED_CHAINS = new Set([1, 56, 137, 8453, 42161]);
+
+function sessionCookieOptions() {
+  const secure = appUrl.startsWith("https://");
+  return {
+    httpOnly: true,
+    secure,
+    // Cross-origin web ↔ api on Render needs None; local same-site can use Lax.
+    sameSite: (secure ? "none" : "lax") as "none" | "lax",
+    path: "/",
+    maxAge: SESSION_TTL_SEC * 1000
+  };
+}
 
 export { injectTestSession };
 
@@ -56,7 +73,8 @@ const actionBasePoints: Record<ActionType, number> = {
 };
 
 const siweStartSchema = z.object({
-  wallet: z.string().min(3)
+  wallet: z.string().min(3),
+  chainId: z.coerce.number().int().optional()
 });
 
 const siweVerifySchema = z.object({
@@ -76,7 +94,7 @@ const createCommunitySchema = z.object({
 });
 
 const joinCommunitySchema = z.object({
-  wallet: z.string().min(3),
+  wallet: z.string().min(3).optional(),
   displayName: z.string().optional()
 });
 
@@ -179,10 +197,17 @@ function siweDomain(uri: string): string {
   }
 }
 
-export function buildSiweMessage(input: { address: string; nonce: string; uri?: string; issuedAt?: string }): string {
+export function buildSiweMessage(input: {
+  address: string;
+  nonce: string;
+  uri?: string;
+  issuedAt?: string;
+  chainId?: number;
+}): string {
   const issuedAt = input.issuedAt ?? new Date().toISOString();
   const checksum = getAddress(input.address);
   const uri = input.uri ?? appUrl;
+  const chainId = input.chainId && SIWE_ALLOWED_CHAINS.has(input.chainId) ? input.chainId : 1;
   return [
     `${siweDomain(uri)} wants you to sign in with your Ethereum account:`,
     checksum,
@@ -191,7 +216,7 @@ export function buildSiweMessage(input: { address: string; nonce: string; uri?: 
     "",
     `URI: ${uri}`,
     "Version: 1",
-    "Chain ID: 1",
+    `Chain ID: ${chainId}`,
     `Nonce: ${input.nonce}`,
     `Issued At: ${issuedAt}`
   ].join("\n");
@@ -207,6 +232,40 @@ function parseSiweAddress(message: string): Address | null {
   const address = lines[1]?.trim();
   if (!address || !isAddress(address)) return null;
   return getAddress(address);
+}
+
+function parseSiweUri(message: string): string | null {
+  const match = message.match(/^URI: (\S+)$/m);
+  return match?.[1] ?? null;
+}
+
+function parseSiweChainId(message: string): number | null {
+  const match = message.match(/^Chain ID: (\d+)$/m);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseSiweDomain(message: string): string | null {
+  const first = message.split("\n")[0] || "";
+  const match = first.match(/^(\S+) wants you to sign in with your Ethereum account:$/);
+  return match?.[1] ?? null;
+}
+
+function siweMessageBoundToApp(message: string): boolean {
+  const expectedHost = siweDomain(appUrl);
+  const domain = parseSiweDomain(message);
+  const uri = parseSiweUri(message);
+  const chainId = parseSiweChainId(message);
+  if (!domain || domain !== expectedHost) return false;
+  if (!uri) return false;
+  try {
+    if (new URL(uri).origin !== new URL(appUrl).origin) return false;
+  } catch {
+    return false;
+  }
+  if (chainId == null || !SIWE_ALLOWED_CHAINS.has(chainId)) return false;
+  return true;
 }
 
 function priorityFromSeverity(severity: number): Priority {
@@ -1252,17 +1311,20 @@ export function createApp(prisma: PrismaClient) {
   app.use(cors({
     origin: (origin, cb) => {
       if (!origin || origin === allowedOrigin || allowedOrigin === "*") return cb(null, true);
-      cb(new Error("CORS: origin not allowed"));
+      cb(null, false);
     },
     credentials: true
   }));
 
+  app.use(cookieParser());
   app.use(express.json({ limit: "64kb" }));
 
-  // Resolve Bearer session from durable store (DB + memory overlay)
+  // Resolve session from HttpOnly cookie or Bearer (DB + memory overlay)
   app.use((req, _res, next) => {
     void (async () => {
-      const auth = req.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+      const bearer = req.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+      const cookieToken = typeof req.cookies?.[SESSION_COOKIE] === "string" ? req.cookies[SESSION_COOKIE] : "";
+      const auth = bearer || cookieToken;
       if (auth) {
         (req as AuthedRequest).authToken = auth;
         (req as AuthedRequest).authWallet = await getSessionWallet(prisma, auth);
@@ -1281,13 +1343,13 @@ export function createApp(prisma: PrismaClient) {
   app.get("/health", (_req, res) => res.json({ ok: true, waking: false }));
 
   app.post("/auth/siwe/start", authLimiter, asyncRoute(async (req, res) => {
-    const { wallet } = siweStartSchema.parse(req.body);
+    const { wallet, chainId } = siweStartSchema.parse(req.body);
     if (!isAddress(wallet)) return res.status(400).json({ error: "Invalid wallet address" });
     const address = getAddress(wallet);
     const nonce = nanoid(16);
     await putSiweNonce(prisma, nonce, address);
-    const message = buildSiweMessage({ address, nonce });
-    res.json({ nonce, message, address });
+    const message = buildSiweMessage({ address, nonce, chainId });
+    res.json({ nonce, message, address, chainId: chainId && SIWE_ALLOWED_CHAINS.has(chainId) ? chainId : 1 });
   }));
 
   app.post("/auth/siwe/verify", authLimiter, asyncRoute(async (req, res) => {
@@ -1298,6 +1360,9 @@ export function createApp(prisma: PrismaClient) {
     const issued = nonce ? await takeSiweNonce(prisma, nonce) : undefined;
     if (!nonce || !address || !issued || issued.expiresAt < Date.now() || issued.address !== address) {
       return res.status(401).json({ error: "Invalid or expired SIWE nonce" });
+    }
+    if (!siweMessageBoundToApp(message)) {
+      return res.status(401).json({ error: "SIWE message domain/URI/chain mismatch" });
     }
     const valid = await verifyMessage({
       address,
@@ -1310,13 +1375,17 @@ export function createApp(prisma: PrismaClient) {
     if (!user) user = await prisma.user.create({ data: { wallet: address, displayName } });
     const token = nanoid(24);
     await putSession(prisma, token, address);
-    // Return only safe user fields (no tokens)
+    res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
+    // token returned for same-tab memory fallback; cookie is the durable session
     res.json({ token, user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified } });
   }));
 
   app.post("/auth/logout", writeLimiter, asyncRoute(async (req, res) => {
     const token = (req as AuthedRequest).authToken;
-    if (token) await deleteSession(prisma, token);
+    const wallet = (req as AuthedRequest).authWallet;
+    if (wallet) await deleteSessionsForWallet(prisma, wallet);
+    else if (token) await deleteSession(prisma, token);
+    res.clearCookie(SESSION_COOKIE, { ...sessionCookieOptions(), maxAge: 0 });
     res.json({ ok: true });
   }));
 
@@ -2477,7 +2546,10 @@ export function createApp(prisma: PrismaClient) {
   }));
 
   app.get("/communities/:id/signals", asyncRoute(async (req, res) => {
-    if (!walletFromAuth(req)) return res.status(401).json({ error: "Unauthorized" });
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    if (!membership && !isAdminWallet(wallet)) return res.status(403).json({ error: "Join this community first" });
     const signals = await prisma.signal.findMany({ where: { communityId: req.params.id }, orderBy: { createdAt: "desc" } });
     res.json(signals);
   }));
@@ -2505,7 +2577,10 @@ export function createApp(prisma: PrismaClient) {
   }));
 
   app.get("/communities/:id/activity", asyncRoute(async (req, res) => {
-    if (!walletFromAuth(req)) return res.status(401).json({ error: "Unauthorized" });
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    if (!membership && !isAdminWallet(wallet)) return res.status(403).json({ error: "Join this community first" });
     const [claims, submissions, clickScores, feedShills] = await Promise.all([
       prisma.missionClaim.findMany({
         where: { mission: { communityId: req.params.id } },
@@ -2920,10 +2995,10 @@ export function createApp(prisma: PrismaClient) {
       include: { mission: { select: { status: true, priority: true } } }
     });
     if (!link) return res.status(404).send("Not found");
-    // Validate redirect target is safe (HIGH-3)
+    // Validate redirect target is safe (https only)
     try {
       const parsed = new URL(link.targetUrl);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return res.status(400).send("Invalid redirect target");
+      if (parsed.protocol !== "https:") return res.status(400).send("Invalid redirect target");
     } catch {
       return res.status(400).send("Invalid redirect target");
     }
@@ -2971,7 +3046,11 @@ export function createApp(prisma: PrismaClient) {
   }));
 
   app.get("/communities/:id/attribution", asyncRoute(async (req, res) => {
-    if (!walletFromAuth(req)) return res.status(401).json({ error: "Unauthorized" });
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    const isLead = membership?.isLead || isAdminWallet(wallet);
+    if (!isLead) return res.status(403).json({ error: "Lead or admin only" });
     const links = await prisma.shortLink.findMany({
       where: { communityId: req.params.id },
       include: {
@@ -3646,6 +3725,14 @@ export function createApp(prisma: PrismaClient) {
         error: "On-chain redemption is not configured. Set CLAIM_SIGNER_KEY on the API before burning points."
       });
     }
+    // Must match ShillOpsRedeemer.rewardToken — not the community mint / redeemer address.
+    const rewardToken = process.env.CLAIM_REWARD_TOKEN?.trim();
+    if (!rewardToken || !isAddress(rewardToken)) {
+      return res.status(503).json({
+        error: "On-chain redemption is not configured. Set CLAIM_REWARD_TOKEN to the ERC-20 reward token address."
+      });
+    }
+    const redeemer = process.env.CLAIM_REDEEMER_ADDRESS?.trim();
     const { points } = z.object({ points: z.number().int().min(100) }).parse(req.body);
     const user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) return res.status(404).json({ error: "User not found" });
@@ -3659,13 +3746,14 @@ export function createApp(prisma: PrismaClient) {
     const amount = BigInt(points) * BigInt("1000000000000000000");
     const nonce = nanoid(24);
     const expiresAt = new Date(Date.now() + 24 * 3600_000);
+    const rewardChecksum = getAddress(rewardToken);
     let signature: string;
     try {
       const { ethers } = await import("ethers");
       const signer = new ethers.Wallet(signerKey);
       const msgHash = ethers.solidityPackedKeccak256(
         ["address", "address", "uint256", "string"],
-        [wallet, community.contractAddress || ethers.ZeroAddress, amount.toString(), nonce]
+        [wallet, rewardChecksum, amount.toString(), nonce]
       );
       signature = await signer.signMessage(ethers.getBytes(msgHash));
     } catch {
@@ -3678,7 +3766,15 @@ export function createApp(prisma: PrismaClient) {
     await prisma.score.create({
       data: { userId: user.id, communityId: req.params.id, points: -points, reason: `Token redemption claim ${claim.id}` }
     });
-    res.json({ claimId: claim.id, amount: amount.toString(), signature, nonce, expiresAt, contractAddress: community.contractAddress });
+    res.json({
+      claimId: claim.id,
+      amount: amount.toString(),
+      signature,
+      nonce,
+      expiresAt,
+      rewardToken: rewardChecksum,
+      contractAddress: redeemer && isAddress(redeemer) ? getAddress(redeemer) : community.contractAddress
+    });
   }));
 
   // ── Redemption claim: mark as used (after on-chain tx) ──────────
@@ -3699,6 +3795,10 @@ export function createApp(prisma: PrismaClient) {
   app.get("/communities/:id/kols/manage", asyncRoute(async (req, res) => {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    if (!membership?.isLead && !isAdminWallet(wallet)) {
+      return res.status(403).json({ error: "Lead or admin only" });
+    }
     const kols = await prisma.kolWatch.findMany({
       where: { communityId: req.params.id },
       orderBy: { createdAt: "desc" }

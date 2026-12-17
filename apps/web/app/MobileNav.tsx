@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
 import { isNavActive } from "../lib/navActive";
 
@@ -84,12 +85,7 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
   return (
     <>
       <nav className="mobile-topbar">
-        <Link href="/" className="brand-mark">
-          <span className="brand-mark-glyph" aria-hidden />
-          <span className="brand-mark-text">
-            shill<span className="brand-mark-accent">ops</span>
-          </span>
-        </Link>
+        <BrandMark showBuff={false} />
         <div className="mobile-topbar-actions">
           <ConnectWalletButton compact />
           <button

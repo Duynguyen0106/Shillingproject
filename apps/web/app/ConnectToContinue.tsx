@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ConnectWalletButton from "./ConnectWalletButton";
-import { getStoredToken } from "../lib/session";
+import { API_BASE } from "../lib/config";
+import { clearSession, getStoredToken, getStoredWallet, storeSession } from "../lib/session";
 
 type Props = {
   /** Page heading shown above the gate and content */
@@ -23,13 +24,58 @@ type Props = {
 
 export function useAuthedSession() {
   const [connected, setConnected] = useState(false);
+  const [checking, setChecking] = useState(true);
+
   useEffect(() => {
-    const sync = () => setConnected(Boolean(getStoredToken()));
+    let cancelled = false;
+
+    const validate = async () => {
+      if (!getStoredToken() && !getStoredWallet()) {
+        if (!cancelled) {
+          setConnected(false);
+          setChecking(false);
+        }
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/auth/session`, {
+          credentials: "include",
+          headers: { "content-type": "application/json" }
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          clearSession();
+          setConnected(false);
+          setChecking(false);
+          return;
+        }
+        const data = (await res.json()) as {
+          wallet?: string;
+          user?: { displayName?: string | null };
+        };
+        if (data.wallet) storeSession(data.wallet, data.user?.displayName || "Raider");
+        setConnected(true);
+      } catch {
+        if (!cancelled) setConnected(Boolean(getStoredToken()));
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    };
+
+    const sync = () => {
+      setConnected(Boolean(getStoredToken()));
+      void validate();
+    };
+
     sync();
     window.addEventListener("shillops-session", sync);
-    return () => window.removeEventListener("shillops-session", sync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("shillops-session", sync);
+    };
   }, []);
-  return connected;
+
+  return { connected, checking };
 }
 
 /** Full-page shell: shows connect gate until wallet session exists. */
@@ -38,13 +84,13 @@ export default function ConnectToContinue({
   kicker,
   description,
   gateTitle = "Connect your wallet",
-  gateDescription = "Sign in with your wallet to use this feature. No email required — SIWE keeps your session secure.",
+  gateDescription = "Sign in with your wallet to buff the raid. No email — SIWE keeps your session secure.",
   children,
   backHref,
   backLabel = "← Back",
   footer
 }: Props) {
-  const connected = useAuthedSession();
+  const { connected, checking } = useAuthedSession();
 
   return (
     <main className="container">
@@ -52,14 +98,20 @@ export default function ConnectToContinue({
       <h1>{title}</h1>
       {description && <p className="muted page-lead">{description}</p>}
 
-      {!connected ? (
+      {checking ? (
+        <p className="muted">Checking session…</p>
+      ) : !connected ? (
         <div className="card connect-gate">
-          <div className="connect-gate-icon" aria-hidden>SIWE</div>
+          <div className="connect-gate-icon" aria-hidden>
+            BUFF
+          </div>
           <h2 className="connect-gate-title">{gateTitle}</h2>
           <p className="muted connect-gate-desc">{gateDescription}</p>
           <ConnectWalletButton />
           <div className="connect-gate-hints">
-            <Link href="/app/onboarding" className="btn secondary">New here? Get started →</Link>
+            <Link href="/app/onboarding" className="btn secondary">
+              New here? Get buff →
+            </Link>
           </div>
           {footer}
         </div>
@@ -86,11 +138,14 @@ export function WalletGate({
   description?: string;
   children: ReactNode;
 }) {
-  const connected = useAuthedSession();
+  const { connected, checking } = useAuthedSession();
+  if (checking) return <p className="muted">Checking session…</p>;
   if (connected) return <>{children}</>;
   return (
     <div className="card connect-gate connect-gate-inline">
-      <div className="connect-gate-icon" aria-hidden>SIWE</div>
+      <div className="connect-gate-icon" aria-hidden>
+        BUFF
+      </div>
       <h3 className="connect-gate-title">{title}</h3>
       {description && <p className="muted connect-gate-desc">{description}</p>}
       <ConnectWalletButton />
