@@ -614,7 +614,7 @@ export default function CommunityRoomPage() {
       <nav className="ops-links" aria-label="Related">
         <Link href="/app/discover">find</Link>
         <Link href="/app/feed">full shill feed</Link>
-        <Link href="/app/leaderboard">legends</Link>
+        <Link href="/app/leaderboard">board</Link>
       </nav>
     </main>
   );

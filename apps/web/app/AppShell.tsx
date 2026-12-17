@@ -55,7 +55,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               href="/app/leaderboard"
               className={isNavActive("/app/leaderboard", pathname ?? "") ? "nav-active" : undefined}
             >
-              Legends
+              Board
             </Link>
             <NavMoreMenu showOps={showOps} />
             <ConnectWalletButton />

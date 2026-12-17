@@ -6,21 +6,21 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations. Room = coin + chat + shill after join. */
+/** Primary destinations. Board = trending + legends. Room = coin + chat + shill. */
 export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/me", label: "Me", mark: "●" },
-  { href: "/app/leaderboard", label: "Legends", mark: "★" }
+  { href: "/app/leaderboard", label: "Board", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Find → Room → Shill → Legends. */
+/** Mobile bottom tabs — Find → Room → Shill → Board. */
 export const BOTTOM_NAV: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app/leaderboard", label: "Legends", mark: "★" }
+  { href: "/app/leaderboard", label: "Board", mark: "★" }
 ];
 
 /** Desktop overflow + drawer secondary links. */
@@ -58,7 +58,7 @@ export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/leaderboard", label: "Legends", mark: "★" },
+  { href: "/app/leaderboard", label: "Board", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
 ];
 
