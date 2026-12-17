@@ -4,6 +4,13 @@ import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { API_BASE } from "../lib/config";
+import { storeCommunity } from "../lib/community";
+import {
+  authHeaders,
+  getStoredDisplayName,
+  getStoredToken,
+  getStoredWallet
+} from "../lib/session";
 
 type Listing = {
   chainId: string;
@@ -14,9 +21,20 @@ type Listing = {
   dexUrl: string;
 };
 
+type CommunityHit = {
+  id: string;
+  name: string;
+  ticker: string;
+  chainId?: string | null;
+  contractAddress?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+};
+
 type LookupResponse = {
   token?: { chainId: string; address: string; name: string; symbol: string };
   listings?: Listing[];
+  community?: CommunityHit | null;
   ambiguous?: boolean;
   warning?: string;
   error?: string;
@@ -49,11 +67,14 @@ function looksLikeContractOrUrl(q: string): boolean {
 export default function ContractSearch({
   variant = "panel",
   autoFocus = false,
-  id
+  id,
+  /** Prefer showing community Join instead of auto-opening the hub. */
+  preferJoin = false
 }: {
   variant?: Variant;
   autoFocus?: boolean;
   id?: string;
+  preferJoin?: boolean;
 }) {
   const router = useRouter();
   const reactId = useId();
@@ -61,26 +82,63 @@ export default function ContractSearch({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [matches, setMatches] = useState<Listing[]>([]);
+  const [hit, setHit] = useState<{
+    token: { chainId: string; address: string; name: string; symbol: string };
+    community: CommunityHit | null;
+  } | null>(null);
+
+  async function joinCommunity(community: CommunityHit) {
+    const wallet = getStoredWallet();
+    const token = getStoredToken();
+    if (!wallet || !token) {
+      setStatus("Connect a wallet and sign in, then Join.");
+      return;
+    }
+    setJoining(true);
+    try {
+      const res = await fetch(`${API_BASE}/communities/${community.id}/join`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ wallet, displayName: getStoredDisplayName() })
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setStatus(body?.error || "Join failed.");
+        return;
+      }
+      storeCommunity({ id: community.id, ticker: community.ticker, name: community.name });
+      setStatus(`Joined $${community.ticker}. Opening shill…`);
+      window.location.href = "/app/feed";
+    } catch {
+      setStatus("Join failed. Check your connection.");
+    } finally {
+      setJoining(false);
+    }
+  }
 
   async function runLookup(raw: string) {
     const q = sanitizeQuery(raw);
     setQuery(q);
+    setHit(null);
 
-    if (q.length < 3 || (!looksLikeContractOrUrl(q) && q.length < 6)) {
+    if (q.length < 2) {
       setMatches([]);
-      setStatus("Paste a contract address or DexScreener URL.");
+      setStatus("Search a ticker, coin name, or contract address.");
       return;
     }
 
     setBusy(true);
-    setStatus("Looking up on DexScreener…");
+    setStatus("Searching…");
     setMatches([]);
     try {
-      const res = await fetch(`${API_BASE}/tokens/lookup?q=${encodeURIComponent(q)}`);
+      const res = await fetch(`${API_BASE}/tokens/lookup?q=${encodeURIComponent(q)}`, {
+        headers: authHeaders()
+      });
       if (res.status === 404) {
         setMatches([]);
-        setStatus("No DexScreener market for that address. Double-check the CA or paste the DexScreener link.");
+        setStatus("No coin found. Try a ticker, full contract, or DexScreener link.");
         return;
       }
       if (!res.ok) {
@@ -105,21 +163,42 @@ export default function ContractSearch({
       const dest = data.token ?? listings[0];
       if (!dest?.chainId || !dest?.address) {
         setMatches([]);
-        setStatus("Could not resolve a contract from that search.");
+        setStatus("Could not resolve a coin from that search.");
         return;
       }
 
-      // Ticker / fuzzy search with multiple hits → make the user pick
+      const community = data.community ?? null;
+
+      // Ambiguous ticker search → pick from list
       if (data.ambiguous && listings.length > 1) {
         setMatches(listings);
-        setStatus("Several markets matched — open the exact CA you verified.");
+        setStatus("Several coins matched — pick the one you want.");
         return;
       }
 
-      // Resolved CA (even multi-chain): open highest-liquidity market
-      if (!data.ambiguous && listings.length > 1) {
+      if (preferJoin || variant === "hero" || variant === "compact" || variant === "panel") {
+        setHit({
+          token: {
+            chainId: dest.chainId,
+            address: dest.address,
+            name: dest.name || dest.symbol || "Token",
+            symbol: dest.symbol || "TOKEN"
+          },
+          community
+        });
+        setMatches(listings.length > 1 ? listings : []);
+        setStatus(
+          community
+            ? `Found $${community.ticker} — join the community to shill.`
+            : `Found $${dest.symbol || "TOKEN"} — no community yet. Open the hub to create one.`
+        );
+        return;
+      }
+
+      // Banner (bind flow): go straight to hub
+      if (listings.length > 1) {
         setMatches(listings);
-        setStatus(`Found on ${listings.length} chains — opening ${dest.chainId} (highest liquidity).`);
+        setStatus(`Found on ${listings.length} chains — opening ${dest.chainId}.`);
       } else {
         setStatus("");
         setMatches([]);
@@ -142,10 +221,10 @@ export default function ContractSearch({
       }
       const cleaned = sanitizeQuery(text);
       setQuery(cleaned);
-      if (looksLikeContractOrUrl(cleaned)) {
+      if (looksLikeContractOrUrl(cleaned) || cleaned.length >= 2) {
         await runLookup(cleaned);
       } else {
-        setStatus("Pasted — hit Find mint.");
+        setStatus("Pasted — hit Search.");
       }
     } catch {
       setStatus("Couldn’t read clipboard — paste into the field instead.");
@@ -159,22 +238,24 @@ export default function ContractSearch({
         ? "contract-search contract-search-hero"
         : "contract-search contract-search-panel";
 
+  const showJoinResult = Boolean(hit);
+
   return (
-    <div className={shellClass} id={variant === "hero" ? "find-mint" : undefined}>
+    <div className={shellClass} id={variant === "hero" || variant === "compact" ? "find-mint" : undefined}>
       {variant !== "banner" && variant !== "compact" && (
         <div className="contract-search-head">
-          <p className="contract-search-kicker">Find your mint</p>
-          {variant === "hero" && <h2 className="contract-search-title">Paste a contract</h2>}
-          {variant === "panel" && <h3 className="contract-search-title">Paste a contract</h3>}
+          <p className="contract-search-kicker">Find a coin</p>
+          {variant === "hero" && <h2 className="contract-search-title">Search any coin</h2>}
+          {variant === "panel" && <h3 className="contract-search-title">Search any coin</h3>}
           <p className="muted contract-search-hint">
-            DexScreener link or token CA → opens the ShillBuff community for that mint.
+            Ticker, name, or contract — see the community and join to shill.
           </p>
         </div>
       )}
 
       {(variant === "banner" || variant === "compact") && (
         <label className="contract-search-banner-label" htmlFor={inputId}>
-          {variant === "compact" ? "Paste CA" : "Find mint"}
+          {variant === "compact" ? "Search coin" : "Find coin"}
         </label>
       )}
 
@@ -192,6 +273,7 @@ export default function ContractSearch({
             setQuery(e.target.value);
             if (status) setStatus("");
             if (matches.length) setMatches([]);
+            if (hit) setHit(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -201,10 +283,10 @@ export default function ContractSearch({
           }}
           placeholder={
             variant === "banner"
-              ? "CA or DexScreener URL…"
-              : "0x… or dexscreener.com/…"
+              ? "Ticker, name, or CA…"
+              : "$PEPE, coin name, or contract…"
           }
-          aria-label="Contract address or DexScreener URL"
+          aria-label="Search coin by ticker, name, or contract"
         />
         <div className="contract-search-actions">
           <button
@@ -218,10 +300,10 @@ export default function ContractSearch({
           <button
             type="button"
             className="btn btn-compact contract-search-go"
-            disabled={busy || sanitizeQuery(query).length < 3}
+            disabled={busy || sanitizeQuery(query).length < 2}
             onClick={() => void runLookup(query)}
           >
-            {busy ? "…" : "Find mint"}
+            {busy ? "…" : "Search"}
           </button>
         </div>
       </div>
@@ -229,7 +311,7 @@ export default function ContractSearch({
       {status && (
         <p
           className={`contract-search-status${
-            status.includes("failed") || status.includes("No DexScreener") ? " error" : ""
+            status.includes("failed") || status.includes("No coin") ? " error" : ""
           }`}
           role="status"
         >
@@ -237,11 +319,54 @@ export default function ContractSearch({
         </p>
       )}
 
+      {showJoinResult && hit && (
+        <div className="coin-find-result">
+          <div className="coin-find-result-main">
+            <span className="coin-find-sym">${hit.token.symbol}</span>
+            <div>
+              <strong>{hit.community?.name || hit.token.name}</strong>
+              <p className="muted">
+                {hit.token.chainId} · {shortCa(hit.token.address)}
+                {hit.community ? " · community ready" : " · no community yet"}
+              </p>
+            </div>
+          </div>
+          <div className="coin-find-result-actions">
+            {hit.community ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={joining}
+                onClick={() => void joinCommunity(hit.community!)}
+              >
+                {joining ? "Joining…" : `Join $${hit.community.ticker}`}
+              </button>
+            ) : (
+              <Link className="btn" href={`/c/${hit.token.chainId}/${hit.token.address}`}>
+                Open hub & create
+              </Link>
+            )}
+            <Link
+              className="btn secondary"
+              href={`/c/${hit.token.chainId}/${hit.token.address}`}
+            >
+              Token hub
+            </Link>
+          </div>
+        </div>
+      )}
+
       {matches.length > 0 && (
         <ul className="contract-search-matches">
           {matches.map((match, i) => (
             <li key={`${match.chainId}-${match.address}`}>
-              <Link className="contract-search-match" href={`/c/${match.chainId}/${match.address}`}>
+              <button
+                type="button"
+                className="contract-search-match"
+                onClick={() => {
+                  void runLookup(`${match.chainId}:${match.address}`);
+                }}
+              >
                 <span className="contract-search-match-sym">
                   {match.symbol || "TOKEN"}
                 </span>
@@ -255,8 +380,8 @@ export default function ContractSearch({
                     {match.liquidityUsd > 0 ? ` · $${Math.round(match.liquidityUsd).toLocaleString()} liq` : ""}
                   </span>
                 </span>
-                <span className="contract-search-match-cta">Open</span>
-              </Link>
+                <span className="contract-search-match-cta">Select</span>
+              </button>
             </li>
           ))}
         </ul>
