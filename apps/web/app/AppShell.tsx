@@ -51,7 +51,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               href="/app/discover"
               className={isNavActive("/app/discover", pathname ?? "") ? "nav-active" : undefined}
             >
-              Trend
+              Find
             </Link>
             <Link
               href="/app/leaderboard"

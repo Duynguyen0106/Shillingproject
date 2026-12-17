@@ -120,10 +120,10 @@ export default function CommunityBanner() {
     return (
       <div className="community-banner community-banner-unbind">
         <div className="community-banner-copy">
-          <strong>Bind a contract</strong>
-          <span className="muted">Paste a CA or DexScreener URL so ops lock to the real mint — not a spoofed name.</span>
+          <strong>Find a coin</strong>
+          <span className="muted">Search a ticker or paste a CA — join the community for that mint.</span>
         </div>
-        <ContractSearch variant="banner" />
+        <ContractSearch variant="banner" preferJoin />
       </div>
     );
   }
