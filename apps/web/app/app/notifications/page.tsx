@@ -20,13 +20,13 @@ interface Notif {
 }
 
 const KIND_ICONS: Record<NotifKind, string> = {
-  achievement:  "🏅",
-  proof_scored: "✅",
-  alliance:     "⚔️",
-  announcement: "📢",
-  season:       "🏆",
-  quest:        "⚡",
-  referral:     "🔗",
+  achievement:  "ACH",
+  proof_scored: "PRF",
+  alliance:     "ALY",
+  announcement: "ANN",
+  season:       "SZN",
+  quest:        "QST",
+  referral:     "REF",
 };
 
 async function fetchNotifications(communityId: string, headers: Record<string, string>): Promise<Notif[]> {
@@ -110,7 +110,7 @@ export default function NotificationsPage() {
       <div className="notif-list">
         {notifs.map((n) => (
           <div key={n.id} className={`card notif-card notif-${n.kind}`}>
-            <div className="notif-icon">{KIND_ICONS[n.kind] || "🔔"}</div>
+            <div className="notif-icon">{KIND_ICONS[n.kind] || "NTF"}</div>
             <div className="notif-body">
               <div className="notif-title">{n.title}</div>
               <div className="notif-text muted">{n.body}</div>

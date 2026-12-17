@@ -56,7 +56,7 @@ export default async function MissionBoardPage() {
           <article key={m.id} className="feed-callout">
             <div className="feed-callout-top">
               <span className={`badge ${m.priority === "HIGH" ? "high" : ""}`}>{m.priority}</span>
-              <strong>{m.title}</strong>
+              <strong>{m.title.replace(/^pulse:[^\s]+/i, "Daily pulse").replace(/:\d{4}-\d{2}-\d{2}$/, "")}</strong>
               <span className={`callout-pnl ${m.priority === "HIGH" ? "live" : "flat"}`}>
                 {typeof m.remainingMs === "number" ? formatRemaining(m.remainingMs) : m.status}
               </span>
@@ -69,7 +69,9 @@ export default async function MissionBoardPage() {
               {typeof m.shortLinks?.[0]?.clicks === "number" && <span>{m.shortLinks[0].clicks} clicks</span>}
             </div>
             <div className="row">
-              <Link className="btn" href={`/app/missions/${m.id}`}>Open mission</Link>
+              <Link className={`btn${m.priority === "HIGH" ? "" : " secondary"}`} href={`/app/missions/${m.id}`}>
+                Open mission
+              </Link>
             </div>
           </article>
         ))}

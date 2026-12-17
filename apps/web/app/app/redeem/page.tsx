@@ -54,7 +54,7 @@ export default function RedeemOnChainPage() {
       body: JSON.stringify({ txHash })
     });
     if (res.ok) {
-      setMsg("✅ Redemption confirmed! Your transaction has been recorded.");
+      setMsg("Redemption confirmed. Your transaction has been recorded.");
       setClaim(null); setTxHash("");
     } else {
       const e = await res.json().catch(() => ({}));
@@ -71,8 +71,8 @@ export default function RedeemOnChainPage() {
     <ConnectToContinue
       title="Redeem Tokens On-Chain"
       kicker="Points → Tokens"
-      description="Convert your ShillOps points into community tokens. A signed claim is generated server-side — use it to call the redemption contract within 24 hours."
-      gateDescription="Connect wallet to redeem your points for tokens."
+      description="When CLAIM_SIGNER_KEY and the redeemer contract are configured, points convert to a signed on-chain claim (expires in 24h). Otherwise the API returns unavailable."
+      gateDescription="Connect wallet to request a redemption claim (if configured)."
       backHref="/app/me"
     >
       {!claim && (
@@ -80,7 +80,7 @@ export default function RedeemOnChainPage() {
           <div className="form-group">
             <label>Points to redeem (min 100)</label>
             <input className="input" type="number" min={100} step={100} value={points} onChange={(e) => setPoints(Number(e.target.value))} />
-            <p className="muted" style={{ marginTop: "0.3rem", fontSize: "0.8rem" }}>= {points.toLocaleString()} tokens (1 pt = 1 token)</p>
+            <p className="muted" style={{ marginTop: "0.3rem", fontSize: "0.8rem" }}>Amount mapping depends on the community redeemer contract (often 1 pt ≈ 1 token).</p>
           </div>
           <button className="btn" onClick={generate} disabled={loading}>{loading ? "Generating claim…" : "Generate claim signature"}</button>
           {msg && <p className="muted" style={{ marginTop: "0.5rem" }}>{msg}</p>}
@@ -89,7 +89,7 @@ export default function RedeemOnChainPage() {
 
       {claim && (
         <div className="card redeem-claim-card">
-          <h2>Claim Ready ✅</h2>
+          <h2>Claim ready</h2>
           <p className="muted">Use this signature to call the on-chain claim function. Expires: {new Date(claim.expiresAt).toLocaleString()}</p>
 
           <div className="claim-field">

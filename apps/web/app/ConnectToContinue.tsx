@@ -54,7 +54,7 @@ export default function ConnectToContinue({
 
       {!connected ? (
         <div className="card connect-gate">
-          <div className="connect-gate-icon" aria-hidden>🔗</div>
+          <div className="connect-gate-icon" aria-hidden>SIWE</div>
           <h2 className="connect-gate-title">{gateTitle}</h2>
           <p className="muted connect-gate-desc">{gateDescription}</p>
           <ConnectWalletButton />
@@ -90,7 +90,7 @@ export function WalletGate({
   if (connected) return <>{children}</>;
   return (
     <div className="card connect-gate connect-gate-inline">
-      <div className="connect-gate-icon" aria-hidden>🔗</div>
+      <div className="connect-gate-icon" aria-hidden>SIWE</div>
       <h3 className="connect-gate-title">{title}</h3>
       {description && <p className="muted connect-gate-desc">{description}</p>}
       <ConnectWalletButton />

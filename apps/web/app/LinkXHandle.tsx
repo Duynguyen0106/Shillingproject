@@ -89,7 +89,7 @@ export default function LinkXHandle({ xHandle, xVerified, xVerifyToken, onUpdate
             Unlink
           </button>
         </div>
-        <p className="muted">Your replies are auto-scored when you raid.</p>
+        <p className="muted">Verified — replies can auto-score when X detection is enabled on this deploy; otherwise paste proof URLs.</p>
       </div>
     );
   }
@@ -134,7 +134,7 @@ export default function LinkXHandle({ xHandle, xVerified, xVerifyToken, onUpdate
     return (
       <div className="card">
         <div className="kicker">Link your X account</div>
-        <p className="muted">Enter your X handle so your replies can be auto-scored.</p>
+        <p className="muted">Enter your X handle to verify ownership. Auto-score needs X API on this deploy; otherwise paste proof URLs.</p>
         <input
           className="input"
           type="text"
@@ -165,7 +165,7 @@ export default function LinkXHandle({ xHandle, xVerified, xVerifyToken, onUpdate
           Link X account
         </button>
       </div>
-      <p className="muted">Link your X handle so your raid replies are auto-scored — no pasting proof URLs needed.</p>
+      <p className="muted">Link your X handle to verify ownership. Auto-score runs when X detection is configured; otherwise paste proof URLs after you shill.</p>
     </div>
   );
 }

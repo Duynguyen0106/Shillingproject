@@ -39,7 +39,7 @@ export default function BotIntegrationCard({ ticker, tgLink, discordLink, commun
             <p className="muted">Invite <code>ShillOps#1234</code> to your Discord server and run <code>/shillops setup {communityId}</code>.</p>
           </div>
         )}
-        <a href={deepLink} className="btn bot-btn-app">🚀 Open ShillOps App</a>
+        <a href={deepLink} className="btn bot-btn-app">Open ShillOps App</a>
       </div>
     </div>
   );

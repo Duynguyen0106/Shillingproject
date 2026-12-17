@@ -22,8 +22,9 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      <div className="landing-live-rail" aria-hidden>
+      <div className="landing-live-rail" aria-label="Demo activity examples">
         <div className="landing-ticker-rail">
+          <span>demo · sample callouts</span>
           <span>$PEPE · focus raid live</span>
           <span>+240 pts · @raider</span>
           <span>whale buy · reply thread</span>
@@ -46,7 +47,7 @@ export default function LandingPage() {
           <p className="landing-brand-hero">shillops</p>
           <h1 className="landing-h1">where raiders become legends.</h1>
           <p className="landing-subtitle">
-            Live KOL signals. One focus tweet. Points that redeem into the community coin.
+            Live KOL signals. One focus tweet. Points that redeem when on-chain claims are configured.
           </p>
           <div className="landing-hero-actions">
             <Link href="/app/onboarding" className="btn landing-btn-primary">
@@ -74,11 +75,11 @@ export default function LandingPage() {
             </li>
             <li>
               <strong>Prove the reply</strong>
-              <span>Paste your X status URL or auto-score when linked.</span>
+              <span>Paste your X status URL. Auto-score runs when X linking is verified on this deploy.</span>
             </li>
             <li>
               <strong>Become a legend</strong>
-              <span>Points, streaks, seasons — redeem when the claim is live.</span>
+              <span>Points, streaks, seasons — redeem when the claim signer is live.</span>
             </li>
           </ol>
         </div>
@@ -117,9 +118,9 @@ export default function LandingPage() {
       <section className="landing-section">
         <div className="landing-section-inner landing-search-section">
           <p className="landing-eyebrow">find your mint</p>
-          <h2 className="landing-h2">search contract or ticker</h2>
+          <h2 className="landing-h2">paste a contract</h2>
           <p className="landing-body" style={{ textAlign: "center", maxWidth: 440, margin: "0 auto 1.25rem" }}>
-            Paste a DexScreener URL or CA to join the community bound to that mint.
+            DexScreener URL or CA binds you to that community.
           </p>
           <div className="landing-search-wrap">
             <ContractSearch />

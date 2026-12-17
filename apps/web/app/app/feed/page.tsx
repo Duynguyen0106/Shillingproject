@@ -377,10 +377,6 @@ export default function RaidFeedPage() {
     await load();
   }
 
-  const selectedKol = useMemo(
-    () => feed?.kols.find((kol) => kol.handle === kolFilter) ?? null,
-    [feed?.kols, kolFilter]
-  );
   const visibleKols = useMemo(() => {
     const q = kolQuery.replace(/^@/, "").toLowerCase().trim();
     if (!q) return feed?.kols ?? [];
@@ -401,27 +397,25 @@ export default function RaidFeedPage() {
       {feed && (
         <div className="row feed-toolbar">
           <span className="badge paid">{feed.ticker}</span>
-          {feed.contractAddress && <span className="badge">{feed.contractAddress.slice(0, 10)}…</span>}
+          {feed.contractAddress && (
+            <span className="badge mono-truncate" title={feed.contractAddress}>
+              {feed.contractAddress.slice(0, 6)}…{feed.contractAddress.slice(-4)}
+            </span>
+          )}
           <span className={`badge ${feed.provider === "none" ? "caution" : "ok"}`}>
-            {feed.provider === "none" ? "Live X off" : `Live via ${feed.provider}`}
+            {feed.provider === "none" ? "Demo / offline X" : `Live via ${feed.provider}`}
           </span>
-        </div>
-      )}
-      {feed?.shillCopy && (
-        <div className="card">
-          <h3>Talk track</h3>
-          <p>{feed.shillCopy}</p>
-          <button className="btn secondary" type="button" onClick={() => void copyText(feed.shillCopy || "").then((ok) => setStatus(ok ? "Talk track copied." : "Copy failed."))}>
-            Copy talk track
+          <button className="btn secondary btn-compact" type="button" disabled={busy} onClick={() => void refresh()}>
+            Refresh
           </button>
         </div>
       )}
       {feed?.focus && (
-        <div className="card focus-raid">
+        <div className="feed-callout focus-raid">
           <div className="kicker">Focus raid — everyone here</div>
           <h3>Reply to @{feed.focus.authorHandle}</h3>
-          <p>{feed.focus.text}</p>
-          <p className="muted">Same tweet, many replies. Other posts cannot be shilled until the CTO lead moves this. After you reply, paste YOUR status URL here — not the KOL tweet.</p>
+          <p className="feed-callout-body">{feed.focus.text}</p>
+          <p className="muted">Same tweet, many replies. After you reply, paste YOUR status URL — not the KOL tweet.</p>
           <RaidScoreboard
             provedCount={feed.focus.provedCount ?? feed.posts.find((post) => post.id === feed.focus!.postId)?.provedCount}
             liveRaiderCount={feed.focus.liveRaiderCount ?? feed.posts.find((post) => post.id === feed.focus!.postId)?.liveRaiderCount}
@@ -453,132 +447,25 @@ export default function RaidFeedPage() {
           />
         </div>
       )}
-      {feed?.provider === "none" && (
-        <div className="card">
-          <p>
-            Set <code>TWITTERAPI_IO_KEY</code> or <code>X_BEARER_TOKEN</code> to refresh followers, bios, and likes automatically.
-          </p>
+      {feed?.shillCopy && (
+        <div className="feed-callout">
+          <div className="feed-callout-top">
+            <span className="callout-handle">talk track</span>
+            <button className="btn secondary btn-compact" type="button" onClick={() => void copyText(feed.shillCopy || "").then((ok) => setStatus(ok ? "Talk track copied." : "Copy failed."))}>
+              Copy
+            </button>
+          </div>
+          <p className="feed-callout-body mono-truncate">{feed.shillCopy}</p>
         </div>
       )}
-      <div className="card">
-        <h3>Watched KOLs</h3>
-        <p className="muted">Members search and filter this list. Tap a card to show only that KOL. Only the CTO lead adds handles.</p>
-        <div className="row">
-          <input
-            value={kolQuery}
-            onChange={(e) => setKolQuery(e.target.value)}
-            placeholder="Search handle or name"
-            style={{ maxWidth: 240 }}
-          />
-        </div>
-        {(visibleKols.length ?? 0) === 0 && <p className="muted">No KOLs match these filters.</p>}
-        <div className="kol-grid">
-          {visibleKols.map((kol) => (
-            <button
-              key={kol.id}
-              type="button"
-              className={`kol-card${kolFilter === kol.handle ? " selected" : ""}`}
-              onClick={() => setKolFilter(kolFilter === kol.handle ? "" : kol.handle)}
-            >
-              {kol.profileImageUrl
-                ? <img src={kol.profileImageUrl} alt="" className="kol-avatar" />
-                : <span className="kol-avatar fallback">@{kol.handle.slice(0, 1)}</span>}
-              <span>
-                <strong>@{kol.handle}</strong>
-                {kol.verified && <span className="badge ok">Verified</span>}
-                {kol.displayName && <small>{kol.displayName}</small>}
-                <small>{compact(kol.followers)} followers · {compact(kol.following)} following</small>
-                <small>{compact(kol.stats?.heat ?? 0)} interaction · {kol.stats?.posts ?? kol._count?.posts ?? 0} posts</small>
-              </span>
-            </button>
-          ))}
-        </div>
-        {selectedKol && (
-          <p className="muted">
-            {selectedKol.bio || `@${selectedKol.handle}`}
-            {typeof selectedKol.statusesCount === "number" ? ` · ${compact(selectedKol.statusesCount)} tweets` : ""}
-            {selectedKol.stats?.lastHeat ? ` · last post ${compact(selectedKol.stats.lastHeat)} interaction` : ""}
-          </p>
-        )}
-        {connected ? (
-          <div className="row" style={{ marginTop: 12 }}>
-            <input
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
-              placeholder="@username"
-              style={{ maxWidth: 240 }}
-            />
-            <button className="btn secondary" disabled={busy} onClick={() => void addKol()}>Watch KOL</button>
-            <button className="btn" disabled={busy} onClick={() => void refresh()}>Pull live posts</button>
-          </div>
-        ) : (
-          <ConnectWalletButton />
-        )}
-      </div>
-      <div className="card">
-        <h3>Filter KOLs and posts</h3>
-        <div className="row">
-          <button className="btn secondary" type="button" onClick={() => setKind("all")}>All</button>
-          <button className="btn secondary" type="button" onClick={() => setKind("KOL_POST")}>KOL posts</button>
-          <button className="btn secondary" type="button" onClick={() => setKind("MENTION")}>Mentions</button>
-          <label>
-            Min followers
-            <select value={minFollowers} onChange={(e) => setMinFollowers(Number(e.target.value))}>
-              <option value={0}>Any</option>
-              <option value={10000}>10k+</option>
-              <option value={50000}>50k+</option>
-              <option value={100000}>100k+</option>
-              <option value={500000}>500k+</option>
-            </select>
-          </label>
-          <label>
-            Min interaction
-            <select value={minEngagement} onChange={(e) => setMinEngagement(Number(e.target.value))}>
-              <option value={0}>Any</option>
-              <option value={50}>50+</option>
-              <option value={200}>200+</option>
-              <option value={1000}>1k+</option>
-              <option value={5000}>5k+</option>
-            </select>
-          </label>
-          <label>
-            Sort
-            <select value={sort} onChange={(e) => setSort(e.target.value as "new" | "hot")}>
-              <option value="new">Newest</option>
-              <option value="hot">Most interaction</option>
-            </select>
-          </label>
-          <button
-            className="btn secondary"
-            type="button"
-            onClick={() => {
-              setKind("all");
-              setKolFilter("");
-              setKolQuery("");
-              setMinFollowers(0);
-              setMinEngagement(0);
-              setSort("new");
-            }}
-          >
-            Clear
-          </button>
-        </div>
-      </div>
-      <div className="card">
-        <h3>Coin shill history</h3>
-        <p className="muted">Who already hit each post on this mint. Your rows are marked so you can skip or reshill.</p>
-        {(feed?.shillHistory?.length ?? 0) === 0 && <p className="muted">No shills recorded yet. Shill a post to start the log.</p>}
-        {feed?.shillHistory?.map((item) => (
-          <div key={item.id || `${item.feedPostId}-${item.at}`} className="row" style={{ marginBottom: 8 }}>
-            {item.you && <span className="badge ok">You</span>}
-            {item.reshill && <span className="badge">Reshill</span>}
-            <strong>{item.displayName || (item.wallet ? shortAddress(item.wallet) : "Raider")}</strong>
-            <span className="muted">
-              {item.reshill ? "reshilled" : "shilled"} @{item.post?.authorHandle ?? "post"} · {timeAgo(item.at)}
-            </span>
-            {item.post?.url && <a href={item.post.url} target="_blank" rel="noreferrer">Post</a>}
-          </div>
-        ))}
+      <div className="row feed-toolbar">
+        <button className={`btn secondary btn-compact${kind === "all" ? " active" : ""}`} type="button" onClick={() => setKind("all")}>All</button>
+        <button className={`btn secondary btn-compact${kind === "KOL_POST" ? " active" : ""}`} type="button" onClick={() => setKind("KOL_POST")}>KOL</button>
+        <button className={`btn secondary btn-compact${kind === "MENTION" ? " active" : ""}`} type="button" onClick={() => setKind("MENTION")}>Mentions</button>
+        <select className="input" style={{ width: "auto", maxWidth: 140 }} value={sort} onChange={(e) => setSort(e.target.value as "new" | "hot")} aria-label="Sort">
+          <option value="new">Newest</option>
+          <option value="hot">Hottest</option>
+        </select>
       </div>
       {feed && (feed.posts?.length ?? 0) === 0 && (
         <div className="card">
@@ -699,6 +586,73 @@ export default function RaidFeedPage() {
       })}
       </div>
       {status && <p>{status}</p>}
+      <details className="card feed-tools">
+        <summary>Filters, KOLs & history</summary>
+        <p className="muted">Tap a KOL to filter the stream. Lead can add watches when connected.</p>
+        {feed?.provider === "none" && (
+          <p className="muted">Live follower refresh is off on this deploy — demo posts still stream.</p>
+        )}
+        <div className="row" style={{ marginTop: 8 }}>
+          <input value={kolQuery} onChange={(e) => setKolQuery(e.target.value)} placeholder="Search KOL" style={{ maxWidth: 220 }} />
+          <label>
+            Min followers
+            <select value={minFollowers} onChange={(e) => setMinFollowers(Number(e.target.value))}>
+              <option value={0}>Any</option>
+              <option value={10000}>10k+</option>
+              <option value={50000}>50k+</option>
+              <option value={100000}>100k+</option>
+            </select>
+          </label>
+          <label>
+            Min heat
+            <select value={minEngagement} onChange={(e) => setMinEngagement(Number(e.target.value))}>
+              <option value={0}>Any</option>
+              <option value={50}>50+</option>
+              <option value={200}>200+</option>
+              <option value={1000}>1k+</option>
+            </select>
+          </label>
+        </div>
+        <div className="kol-grid">
+          {visibleKols.map((kol) => (
+            <button
+              key={kol.id}
+              type="button"
+              className={`kol-card${kolFilter === kol.handle ? " selected" : ""}`}
+              onClick={() => setKolFilter(kolFilter === kol.handle ? "" : kol.handle)}
+            >
+              {kol.profileImageUrl
+                ? <img src={kol.profileImageUrl} alt="" className="kol-avatar" />
+                : <span className="kol-avatar fallback">@{kol.handle.slice(0, 1)}</span>}
+              <span>
+                <strong>@{kol.handle}</strong>
+                {kol.verified && <span className="badge ok">Verified</span>}
+                <small>{compact(kol.followers)} followers · {compact(kol.stats?.heat ?? 0)} heat</small>
+              </span>
+            </button>
+          ))}
+        </div>
+        {connected ? (
+          <div className="row" style={{ marginTop: 12 }}>
+            <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@username" style={{ maxWidth: 220 }} />
+            <button className="btn secondary" disabled={busy} onClick={() => void addKol()}>Watch KOL</button>
+          </div>
+        ) : (
+          <ConnectWalletButton />
+        )}
+        <h3 style={{ marginTop: 16 }}>Shill history</h3>
+        {(feed?.shillHistory?.length ?? 0) === 0 && <p className="muted">No shills recorded yet.</p>}
+        {feed?.shillHistory?.map((item) => (
+          <div key={item.id || `${item.feedPostId}-${item.at}`} className="row" style={{ marginBottom: 8 }}>
+            {item.you && <span className="badge ok">You</span>}
+            {item.reshill && <span className="badge">Reshill</span>}
+            <strong>{item.displayName || (item.wallet ? shortAddress(item.wallet) : "Raider")}</strong>
+            <span className="muted">
+              {item.reshill ? "reshilled" : "shilled"} @{item.post?.authorHandle ?? "post"} · {timeAgo(item.at)}
+            </span>
+          </div>
+        ))}
+      </details>
       <nav className="ops-links" aria-label="Related">
         <Link href="/app/alliances">alliances</Link>
         <Link href="/app/proof-gallery">gallery</Link>

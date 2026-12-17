@@ -17,10 +17,10 @@ interface Quest {
 }
 
 const QUEST_ICONS: Record<string, string> = {
-  shill: "📣",
-  proof: "✅",
-  focus: "🎯",
-  checkin: "📋"
+  shill: "SHL",
+  proof: "PRF",
+  focus: "FOC",
+  checkin: "CHK"
 };
 
 export default function DailyQuestPage() {
@@ -71,14 +71,14 @@ export default function DailyQuestPage() {
 
       {quest && (
         <div className={`card daily-quest-card ${quest.completed ? "completed" : ""}`}>
-          <div className="dq-icon">{QUEST_ICONS[quest.questType] || "⚡"}</div>
+          <div className="dq-icon">{QUEST_ICONS[quest.questType] || "QST"}</div>
           <div className="dq-body">
             <div className="dq-type">{(quest.questType || "").toUpperCase()} QUEST</div>
             <div className="dq-description">{quest.description}</div>
             <div className="dq-bonus">+{quest.pointBonus} pts bonus</div>
           </div>
           {quest.completed ? (
-            <div className="dq-done">✅ Done for today</div>
+            <div className="dq-done">Done for today</div>
           ) : (
             <WalletGate
               title="Connect to complete"

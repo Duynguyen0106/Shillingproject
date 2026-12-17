@@ -21,7 +21,7 @@ export default function AchievementBadges({ earned }: { earned?: Achievement[] }
       <div className="achievement-grid">
         {earned.map((ach) => (
           <div key={ach.slug} className="achievement-badge" title={ach.description}>
-            <span className="achievement-icon">{ach.icon ?? "🎖️"}</span>
+            <span className="achievement-icon">{ach.icon && /^[A-Za-z0-9+_-]{1,8}$/.test(ach.icon) ? ach.icon : "ACH"}</span>
             <span className="achievement-title">{ach.title}</span>
           </div>
         ))}
