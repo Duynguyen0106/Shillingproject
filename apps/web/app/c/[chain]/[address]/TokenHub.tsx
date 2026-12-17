@@ -12,7 +12,7 @@ import FocusRaidCard from "../../../FocusRaidCard";
 import type { FocusRaid } from "../../../../lib/shillAction";
 
 function ShareCommunityBtn({ ticker, communityUrl }: { ticker: string; communityUrl: string }) {
-  const text = `Raiding $${ticker} on ShillOps! 🚀 Coordinate shills, earn points, redeem tokens.\n\nJoin: ${communityUrl}`;
+  const text = `Raiding $${ticker} on ShillBuff! 🚀 Coordinate shills, earn points, redeem tokens.\n\nJoin: ${communityUrl}`;
   return (
     <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn share-on-x-btn">
       𝕏 Share on X
@@ -163,7 +163,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       return;
     }
     setBusy(true);
-    setStatus("Binding this contract to a Shill Ops community...");
+    setStatus("Binding this contract to a ShillBuff community...");
     const res = await fetch(`${API_BASE}/communities/from-token`, {
       method: "POST",
       headers: authHeaders(),
@@ -365,7 +365,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       </div>
       {community ? (
         <div className="card">
-          <h3>Verified Shill Ops community</h3>
+          <h3>Verified ShillBuff community</h3>
           <p>
             <strong>{community.name}</strong> · {community.ticker}
           </p>
@@ -441,7 +441,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         <div className="card">
           <h3>No community bound yet</h3>
           <p className="muted">
-            First connected wallet to bind this contract creates the only Shill Ops community for it.
+            First connected wallet to bind this contract creates the only ShillBuff community for it.
             Later groups using the same ticker in Telegram are not this community.
           </p>
           {connected ? (

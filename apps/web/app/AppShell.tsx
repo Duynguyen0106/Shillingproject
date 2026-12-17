@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
 import CommunityBanner from "./CommunityBanner";
 import LiveFeedToasts from "./LiveFeedToasts";
@@ -10,6 +11,7 @@ import MobileNav from "./MobileNav";
 import NavFeedLink from "./NavFeedLink";
 import PushOptIn from "./PushOptIn";
 import ApiStatusBanner from "./ApiStatusBanner";
+import SessionBootstrap from "./SessionBootstrap";
 import { useOpsAccess } from "../lib/useOpsAccess";
 
 /** Routes that use their own chrome (landing nav, embed widget). */
@@ -27,15 +29,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <>
+      <SessionBootstrap />
       {showChrome && (
         <>
           <nav className="nav desktop-only" aria-label="Main">
-            <Link href="/" className="brand-mark">
-              <span className="brand-mark-glyph" aria-hidden />
-              <span className="brand-mark-text">
-                shill<span className="brand-mark-accent">ops</span>
-              </span>
-            </Link>
+            <BrandMark />
             <NavFeedLink />
             <Link href="/app" className={pathname === "/app" ? "nav-active" : undefined}>Missions</Link>
             <Link href="/app/me" className={pathname?.startsWith("/app/me") ? "nav-active" : undefined}>My Ops</Link>

@@ -16,8 +16,9 @@ import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
  *
  * Deployment checklist:
  *   1. Deploy this contract with the signer address from CLAIM_SIGNER_KEY
- *   2. Transfer (or approve) tokens to this contract address
- *   3. Set contractAddress in the ShillOps community to this contract
+ *   2. Transfer (or approve) reward tokens to this contract address
+ *   3. Set API CLAIM_REWARD_TOKEN to the same ERC-20 as rewardToken
+ *   4. Set API CLAIM_REDEEMER_ADDRESS to this contract (returned to clients)
  */
 contract ShillOpsRedeemer is Ownable {
     using ECDSA for bytes32;

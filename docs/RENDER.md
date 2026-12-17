@@ -67,7 +67,7 @@ On **shillops-api** → **Environment**:
 
 - Keep `RUN_SEED=false` (default in `render.yaml`) so restarts don’t re-run the demo seed
 - Optionally set `ADMIN_WALLETS` (comma-separated) for admin routes
-- Optionally set `CLAIM_SIGNER_KEY` before enabling on-chain redeem (API refuses to burn points without it)
+- Optionally set `CLAIM_SIGNER_KEY` + `CLAIM_REWARD_TOKEN` (and ideally `CLAIM_REDEEMER_ADDRESS`) before enabling on-chain redeem
 - Optionally set `TWITTERAPI_IO_KEY` or `X_BEARER_TOKEN` for live X feed + handle verify
 
 ## Free tier notes

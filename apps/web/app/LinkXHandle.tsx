@@ -96,7 +96,7 @@ export default function LinkXHandle({ xHandle, xVerified, xVerifyToken, onUpdate
 
   if (xHandle && !xVerified) {
     const tweetToken = token ?? xVerifyToken;
-    const tweetText = verifyTweetText ?? (tweetToken ? `Verifying my @ShillOps wallet: ${tweetToken}` : null);
+    const tweetText = verifyTweetText ?? (tweetToken ? `Verifying my @ShillBuff wallet: ${tweetToken}` : null);
     return (
       <div className="card">
         <div className="kicker">Verify your X account</div>

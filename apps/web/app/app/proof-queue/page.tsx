@@ -18,7 +18,7 @@ export default function ProofQueuePage() {
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
   const communityId = getStoredCommunityId();
 
   const load = () => {

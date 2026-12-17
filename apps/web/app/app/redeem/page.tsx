@@ -127,9 +127,9 @@ export default function RedeemOnChainPage() {
         <ol className="redeem-steps">
           <li>Generate a claim signature above (burns your points)</li>
           <li>Call <code>claim(amount, nonce, signature)</code> on the community token contract</li>
-          <li>Paste the tx hash to confirm on ShillOps</li>
+          <li>Paste the tx hash to confirm on ShillBuff</li>
         </ol>
-        <p className="muted" style={{ marginTop: "0.5rem", fontSize: "0.8rem" }}>The claim signature is signed by the ShillOps server key. The contract verifies it to prevent unauthorized claims.</p>
+        <p className="muted" style={{ marginTop: "0.5rem", fontSize: "0.8rem" }}>The claim signature is signed by the ShillBuff server key. The contract verifies it to prevent unauthorized claims.</p>
       </div>
     </ConnectToContinue>
   );

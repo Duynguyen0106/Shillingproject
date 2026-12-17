@@ -49,7 +49,7 @@ export default async function EmbedWidgetPage() {
       <body>
         <div className="widget">
           <div className="widget-header">
-            <span className="widget-title">ShillOps Communities</span>
+            <span className="widget-title">ShillBuff Communities</span>
             <a href="https://shillops.xyz/app/leaderboard" target="_blank" rel="noreferrer" className="widget-link">Full leaderboard ↗</a>
           </div>
           {entries.map((e) => (
@@ -63,7 +63,7 @@ export default async function EmbedWidgetPage() {
               <span className="pts">{e.totalPoints.toLocaleString()} pts</span>
             </div>
           ))}
-          <div className="footer">Powered by <a href="https://shillops.xyz" target="_blank" rel="noreferrer">ShillOps</a></div>
+          <div className="footer">Powered by <a href="https://shillops.xyz" target="_blank" rel="noreferrer">ShillBuff</a></div>
         </div>
       </body>
     </html>

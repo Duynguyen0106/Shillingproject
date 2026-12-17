@@ -11,8 +11,8 @@ export default function ShareOnX({ ticker, action = "shilled", points, community
   const appUrl = typeof window !== "undefined" ? window.location.origin : "https://shillops.xyz";
   const url = communityUrl || appUrl;
   const text = points
-    ? `Just ${action} $${ticker} on ShillOps and earned ${points} pts! 🚀\n\nJoin my community and raid together: ${url}`
-    : `Raiding $${ticker} on ShillOps! 🚀 Coordinate shills, earn points, redeem tokens.\n\nJoin: ${url}`;
+    ? `Just ${action} $${ticker} on ShillBuff and earned ${points} pts! 🚀\n\nJoin my community and raid together: ${url}`
+    : `Raiding $${ticker} on ShillBuff! 🚀 Coordinate shills, earn points, redeem tokens.\n\nJoin: ${url}`;
   const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
 
   return (

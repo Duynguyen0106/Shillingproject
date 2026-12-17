@@ -78,7 +78,7 @@ async function fetchNotifications(communityId: string, headers: Record<string, s
 export default function NotificationsPage() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [loading, setLoading] = useState(true);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
   const communityId = getStoredCommunityId();
 
   const load = useCallback(async () => {

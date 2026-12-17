@@ -39,7 +39,7 @@ export default function SeasonsPage() {
   const [newStart, setNewStart] = useState("");
   const [newEnd, setNewEnd] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
   const communityId = getStoredCommunityId();
 
   const load = useCallback(() => {

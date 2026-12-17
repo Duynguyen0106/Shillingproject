@@ -102,3 +102,15 @@ export async function deleteSession(prisma: PrismaClient, token: string): Promis
     /* stub */
   }
 }
+
+/** Revoke every session for a wallet (disconnect / compromise response). */
+export async function deleteSessionsForWallet(prisma: PrismaClient, wallet: string): Promise<void> {
+  for (const [token, row] of memorySessions) {
+    if (row.wallet.toLowerCase() === wallet.toLowerCase()) memorySessions.delete(token);
+  }
+  try {
+    await prisma.authSession.deleteMany({ where: { wallet } });
+  } catch {
+    /* stub */
+  }
+}

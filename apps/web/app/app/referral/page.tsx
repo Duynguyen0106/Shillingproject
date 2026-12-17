@@ -19,7 +19,7 @@ export default function ReferralPage() {
   const [copied, setCopied] = useState(false);
   const [useCode, setUseCode] = useState("");
   const [redeemStatus, setRedeemStatus] = useState<string | null>(null);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
 
   const load = useCallback(() => {
     if (!connected) { setLoading(false); return; }
@@ -62,7 +62,7 @@ export default function ReferralPage() {
     <ConnectToContinue
       title="Referrals"
       kicker="Earn together"
-      description="Invite friends to ShillOps. You earn 5% of all their points as bonus — forever."
+      description="Invite friends to ShillBuff. You earn 5% of all their points as bonus — forever."
       gateDescription="Connect wallet to view your referral code and track bonus points."
       backHref="/app/me"
     >

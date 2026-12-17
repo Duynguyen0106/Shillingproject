@@ -628,8 +628,9 @@ describe("SIWE wallet connect", () => {
     const createUser = vi.fn().mockResolvedValue({ id: "u1", wallet: account.address });
     const app = createApp({ user: { findUnique: findUser, create: createUser } } as never);
 
-    const start = await request(app).post("/auth/siwe/start").send({ wallet: account.address });
+    const start = await request(app).post("/auth/siwe/start").send({ wallet: account.address, chainId: 8453 });
     expect(start.status).toBe(200);
+    expect(start.body.message).toContain("Chain ID: 8453");
     const signature = await account.signMessage({ message: start.body.message });
     const verify = await request(app).post("/auth/siwe/verify").send({
       message: start.body.message,
@@ -638,6 +639,24 @@ describe("SIWE wallet connect", () => {
     expect(verify.status).toBe(200);
     expect(verify.body.user.wallet).toBe(account.address);
     expect(verify.body.token).toBeTruthy();
+    expect(verify.headers["set-cookie"]?.join(";") || "").toContain("shillops_session=");
+  });
+
+  it("rejects a SIWE message with a spoofed domain", async () => {
+    const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
+    const account = privateKeyToAccount(generatePrivateKey());
+    const app = createApp({ user: { findUnique: vi.fn(), create: vi.fn() } } as never);
+    const start = await request(app).post("/auth/siwe/start").send({ wallet: account.address });
+    const spoofed = String(start.body.message).replace(
+      /^(\S+) wants you to sign in with your Ethereum account:$/m,
+      "evil.example wants you to sign in with your Ethereum account:"
+    );
+    const signature = await account.signMessage({ message: spoofed });
+    const verify = await request(app).post("/auth/siwe/verify").send({
+      message: spoofed,
+      signature
+    });
+    expect(verify.status).toBe(401);
   });
 });
 

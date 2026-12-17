@@ -28,7 +28,7 @@ export default function DailyQuestPage() {
   const [loading, setLoading] = useState(true);
   const [completing, setCompleting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const connected = useAuthedSession();
+  const { connected } = useAuthedSession();
   const communityId = getStoredCommunityId();
 
   const load = useCallback(() => {
