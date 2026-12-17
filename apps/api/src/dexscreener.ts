@@ -433,9 +433,15 @@ export type DexTokenMeta = {
   name: string;
   symbol: string;
   imageUrl: string | null;
+  /** Best-pair market stats from DexScreener (for trending lists). */
+  marketCapUsd: number | null;
+  volume24hUsd: number;
+  liquidityUsd: number;
+  priceChange24h: number | null;
+  pairCreatedAt: number | null;
 };
 
-/** Resolve name/symbol for many token addresses (comma-batched). */
+/** Resolve name/symbol + market stats for many token addresses (comma-batched). */
 export async function fetchDexTokenMetas(
   addresses: string[],
   fetcher: typeof fetch = fetch
@@ -456,15 +462,22 @@ export async function fetchDexTokenMetas(
         const token = toCanonical(pair, undefined, "address");
         if (!token) continue;
         const key = `${token.chainId}:${normalizeContract(token.address)}`;
+        const next: DexTokenMeta = {
+          chainId: token.chainId,
+          address: token.address,
+          name: token.name,
+          symbol: token.symbol,
+          imageUrl: token.imageUrl,
+          marketCapUsd: token.marketCapUsd ?? token.fdvUsd,
+          volume24hUsd: token.volume24hUsd,
+          liquidityUsd: token.liquidityUsd,
+          priceChange24h: token.priceChange24h,
+          pairCreatedAt: token.pairCreatedAt
+        };
         const existing = map.get(key);
-        if (!existing || token.liquidityUsd > 0) {
-          map.set(key, {
-            chainId: token.chainId,
-            address: token.address,
-            name: token.name,
-            symbol: token.symbol,
-            imageUrl: token.imageUrl
-          });
+        // Prefer the deeper liquidity pair (same rule as pickCanonicalPair).
+        if (!existing || next.liquidityUsd > (existing.liquidityUsd || 0)) {
+          map.set(key, next);
         }
       }
     } catch {

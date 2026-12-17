@@ -2777,14 +2777,33 @@ label {
   color: #52525b;
 }
 .trend-table-head-dex {
-  grid-template-columns: 56px 1.6fr repeat(2, minmax(72px, 0.8fr)) 140px;
+  grid-template-columns: 56px 1.5fr repeat(4, minmax(68px, 0.7fr)) 140px;
 }
 .trend-list .trend-row {
   grid-template-columns: 56px 1.3fr repeat(5, minmax(64px, 0.65fr)) 140px;
   gap: 10px;
 }
 .trend-list .trend-row-dex {
-  grid-template-columns: 56px 1.6fr repeat(2, minmax(72px, 0.8fr)) 140px;
+  grid-template-columns: 56px 1.5fr repeat(4, minmax(68px, 0.7fr)) 140px;
+}
+.trend-age-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #86efac;
+  letter-spacing: 0.02em;
+}
+.trend-mcap {
+  color: #60a5fa;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.trend-chg.up { color: #4ade80; }
+.trend-chg.down { color: #f87171; }
+.trend-mobile-metrics .trend-mcap {
+  font-size: 0.95rem;
+}
+.trend-mobile-metrics .trend-chg {
+  font-weight: 700;
 }
 .trend-row-clickable {
   cursor: pointer;

@@ -51,6 +51,11 @@ type TrendRow = {
   href: string;
   source?: TrendSource;
   boostAmount?: number | null;
+  marketCapUsd?: number | null;
+  volume24hUsd?: number | null;
+  liquidityUsd?: number | null;
+  priceChange24h?: number | null;
+  pairCreatedAt?: number | null;
 };
 
 type LeaderboardEvent = {
@@ -122,6 +127,37 @@ function timeAgo(ts: number) {
   if (s < 5) return "just now";
   if (s < 60) return `${s}s ago`;
   return `${Math.floor(s / 60)}m ago`;
+}
+
+function formatUsdCompact(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n) || n <= 0) return "—";
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+function formatPctChange(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  const abs = Math.abs(n);
+  const body =
+    abs >= 1000 ? `${(abs / 1000).toFixed(abs >= 10_000 ? 0 : 1)}K%` : `${abs.toFixed(abs >= 10 ? 0 : 1)}%`;
+  return `${n >= 0 ? "▲" : "▼"} ${body}`;
+}
+
+function formatPairAge(pairCreatedAt: number | null | undefined): string {
+  if (!pairCreatedAt || !Number.isFinite(pairCreatedAt)) return "";
+  const ms = Date.now() - pairCreatedAt;
+  if (ms < 0) return "";
+  const minutes = ms / 60_000;
+  if (minutes < 60) return `${Math.max(1, Math.round(minutes))}m`;
+  const hours = minutes / 60;
+  if (hours < 24) return `${Math.round(hours)}h`;
+  const days = hours / 24;
+  if (days < 30) return `${Math.round(days)}d`;
+  const months = days / 30;
+  if (months < 12) return `${Math.round(months)}mo`;
+  return `${Math.round(months / 12)}y`;
 }
 
 function ActivityTicker({ items }: { items: ActivityItem[] }) {
@@ -662,8 +698,10 @@ function CommunityBoardInner() {
                 <span>Coin</span>
                 {isDex ? (
                   <>
-                    <span>Members</span>
-                    <span>Boost</span>
+                    <span>Mcap</span>
+                    <span>Vol</span>
+                    <span>Liq</span>
+                    <span>24h</span>
                   </>
                 ) : (
                   <>
@@ -677,7 +715,11 @@ function CommunityBoardInner() {
                 <span>Action</span>
               </div>
               <div className="cl-list trend-list">
-                {trendRows.map((row) => (
+                {trendRows.map((row) => {
+                  const age = formatPairAge(row.pairCreatedAt);
+                  const chg = row.priceChange24h;
+                  const chgUp = typeof chg === "number" ? chg >= 0 : null;
+                  return (
                   <div
                     key={`${row.chainId}-${row.contractAddress}-${row.rank}`}
                     className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}`}
@@ -703,26 +745,50 @@ function CommunityBoardInner() {
                         <span className="cl-ticker">${row.ticker}</span>
                         <span className="cl-name">{row.name}</span>
                         <span className="trend-chain-badge">{row.chainId}</span>
+                        {age ? <span className="trend-age-badge">{age}</span> : null}
                         {!row.communityId && <span className="trend-unbound-badge">New</span>}
                       </div>
-                      <div className="cl-row-meta">
-                        <span>
-                          {row.contractAddress.slice(0, 6)}…{row.contractAddress.slice(-4)}
-                        </span>
-                        <span>{row.memberCount.toLocaleString()} members</span>
-                      </div>
+                      {isDex ? (
+                        <div className="trend-mobile-metrics" aria-label="Market">
+                          <span className="trend-mcap">{formatUsdCompact(row.marketCapUsd)}</span>
+                          <span
+                            className={`trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
+                          >
+                            {formatPctChange(chg)}
+                          </span>
+                          <span>LIQ {formatUsdCompact(row.liquidityUsd)}</span>
+                          <span>VOL {formatUsdCompact(row.volume24hUsd)}</span>
+                        </div>
+                      ) : (
+                        <div className="cl-row-meta">
+                          <span>
+                            {row.contractAddress.slice(0, 6)}…{row.contractAddress.slice(-4)}
+                          </span>
+                          <span>{row.memberCount.toLocaleString()} members</span>
+                        </div>
+                      )}
                     </div>
                     {isDex ? (
                       <>
-                        <div className="cl-row-metric desktop-only">
-                          <div className="cl-metric-val">{row.memberCount.toLocaleString()}</div>
-                          <div className="cl-metric-label">members</div>
+                        <div className="cl-row-metric trend-metric">
+                          <div className="cl-metric-val trend-mcap">{formatUsdCompact(row.marketCapUsd)}</div>
+                          <div className="cl-metric-label">mcap</div>
                         </div>
-                        <div className="cl-row-metric desktop-only">
-                          <div className="cl-metric-val">
-                            {typeof row.boostAmount === "number" ? row.boostAmount.toLocaleString() : "—"}
+                        <div className="cl-row-metric trend-metric">
+                          <div className="cl-metric-val">{formatUsdCompact(row.volume24hUsd)}</div>
+                          <div className="cl-metric-label">vol</div>
+                        </div>
+                        <div className="cl-row-metric trend-metric">
+                          <div className="cl-metric-val">{formatUsdCompact(row.liquidityUsd)}</div>
+                          <div className="cl-metric-label">liq</div>
+                        </div>
+                        <div className="cl-row-metric trend-metric">
+                          <div
+                            className={`cl-metric-val trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
+                          >
+                            {formatPctChange(chg)}
                           </div>
-                          <div className="cl-metric-label">boost</div>
+                          <div className="cl-metric-label">24h</div>
                         </div>
                       </>
                     ) : (
@@ -777,7 +843,8 @@ function CommunityBoardInner() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
