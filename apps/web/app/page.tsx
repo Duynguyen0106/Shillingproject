@@ -4,177 +4,122 @@ import ContractSearch from "./ContractSearch";
 export default function LandingPage() {
   return (
     <div className="landing">
-
-      {/* ── NAV ── */}
       <nav className="landing-nav">
         <div className="landing-nav-inner">
-          <span className="landing-logo">
-            <span className="landing-logo-icon">⚡</span>
-            Shill<span className="landing-logo-accent">Ops</span>
-          </span>
+          <Link href="/" className="brand-mark" aria-label="ShillOps home">
+            <span className="brand-mark-glyph" aria-hidden />
+            <span className="brand-mark-text">
+              shill<span className="brand-mark-accent">ops</span>
+            </span>
+          </Link>
           <div className="landing-nav-links">
-            <Link href="/app/leaderboard">Communities</Link>
-            <Link href="/app/feed">Raid Feed</Link>
-            <Link href="/app">Missions</Link>
-            <Link href="/app/me">My Ops</Link>
-            <Link href="/app" className="btn landing-nav-cta">Launch App</Link>
+            <Link href="/app/leaderboard">legends</Link>
+            <Link href="/app/feed">live feed</Link>
+            <Link href="/app" className="btn landing-nav-cta">
+              enter raid
+            </Link>
           </div>
         </div>
       </nav>
 
-      {/* ── HERO ── */}
-      <section className="landing-hero">
-        <div className="landing-hero-inner">
-          <div className="landing-kicker">Memecoin Alpha Infrastructure</div>
-          <h1 className="landing-h1">
-            Coordinate raids.<br />
-            Earn points.<br />
-            <span className="landing-h1-accent">Redeem your coin.</span>
-          </h1>
+      <div className="landing-live-rail" aria-hidden>
+        <div className="landing-ticker-rail">
+          <span>$PEPE · focus raid live</span>
+          <span>+240 pts · @raider</span>
+          <span>whale buy · reply thread</span>
+          <span>$WIF · 89 proved</span>
+          <span>streak ×5 · rank #12</span>
+          <span>$BONK · call everyone here</span>
+          <span>$PEPE · focus raid live</span>
+          <span>+240 pts · @raider</span>
+          <span>whale buy · reply thread</span>
+          <span>$WIF · 89 proved</span>
+        </div>
+      </div>
+
+      <section className="landing-hero-stage" aria-label="Hero">
+        <div className="landing-hero-atmosphere" aria-hidden>
+          <div className="landing-grid-plane" />
+        </div>
+
+        <div className="landing-hero-copy">
+          <p className="landing-brand-hero">shillops</p>
+          <h1 className="landing-h1">where raiders become legends.</h1>
           <p className="landing-subtitle">
-            ShillOps turns on-chain signals — whale buys, KOL posts, ticker spikes — into
-            structured shill missions. Connect your wallet, verify your X, and raid coordinated
-            with your community in real time.
+            Live KOL signals. One focus tweet. Points that redeem into the community coin.
           </p>
           <div className="landing-hero-actions">
-            <Link href="/app/leaderboard" className="btn landing-btn-primary">Browse Communities →</Link>
-            <Link href="/app/feed" className="btn landing-btn-secondary">Open Raid Feed</Link>
-            <Link href="/app/onboarding" className="btn landing-btn-secondary">Get Started</Link>
-          </div>
-          <div className="landing-hero-stats">
-            <div className="landing-stat">
-              <span className="landing-stat-num">Real-time</span>
-              <span className="landing-stat-label">Live scoreboard</span>
-            </div>
-            <div className="landing-stat-divider" />
-            <div className="landing-stat">
-              <span className="landing-stat-num">Auto-score</span>
-              <span className="landing-stat-label">X reply detection</span>
-            </div>
-            <div className="landing-stat-divider" />
-            <div className="landing-stat">
-              <span className="landing-stat-num">Points → Coin</span>
-              <span className="landing-stat-label">Token redemption</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Decorative graphic */}
-        <div className="landing-hero-visual" aria-hidden>
-          <div className="lhv-card lhv-card-1">
-            <div className="lhv-row">
-              <span className="lhv-dot green" />
-              <span className="lhv-label">FOCUS RAID LIVE</span>
-            </div>
-            <div className="lhv-post">🐋 Whale buy detected — $PEPE</div>
-            <div className="lhv-meta">142 raiders · 89 proved · 12 min left</div>
-          </div>
-          <div className="lhv-card lhv-card-2">
-            <div className="lhv-row">
-              <span className="lhv-dot orange" />
-              <span className="lhv-label">MISSION ACTIVE</span>
-            </div>
-            <div className="lhv-post">Reply the whale buy narrative</div>
-            <div className="lhv-progress">
-              <div className="lhv-bar" style={{ width: "68%" }} />
-            </div>
-            <div className="lhv-meta">68 / 100 shills</div>
-          </div>
-          <div className="lhv-card lhv-card-3">
-            <div className="lhv-row">
-              <span className="lhv-dot blue" />
-              <span className="lhv-label">YOU EARNED</span>
-            </div>
-            <div className="lhv-points">+240 pts</div>
-            <div className="lhv-meta">Streak: 🔥 5 days · Rank #12</div>
+            <Link href="/app/onboarding" className="btn landing-btn-primary">
+              start shilling
+            </Link>
+            <Link href="/app/feed" className="btn landing-btn-secondary">
+              open live feed
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── HOW IT WORKS ── */}
       <section className="landing-section">
         <div className="landing-section-inner">
-          <div className="landing-section-label">How it works</div>
-          <h2 className="landing-h2">Signal → Mission → Shill → Points</h2>
-          <div className="landing-steps">
-            {[
-              {
-                num: "01",
-                title: "Join a community",
-                body: "Connect your wallet with SIWE, pick a community (or create one from a token), and land on the mission board."
-              },
-              {
-                num: "02",
-                title: "Mission spawned",
-                body: "Leads and signals create timed missions: reply the narrative, quote-tweet a KOL post, shill the CA. Claim your slot."
-              },
-              {
-                num: "03",
-                title: "Focus raid called",
-                body: "The CTO lead can call a focus raid — concentrating replies under a single high-value tweet for coordinated social proof."
-              },
-              {
-                num: "04",
-                title: "Submit proof",
-                body: "Paste your X reply URL or link your X account for auto-detection when an X API key is configured. Leads can approve pending proofs."
-              },
-              {
-                num: "05",
-                title: "Points & leaderboard",
-                body: "Verified shills earn points. Track your rank, streak, and badges on the live scoreboard."
-              },
-              {
-                num: "06",
-                title: "Redeem your coin",
-                body: "When on-chain redemption is configured, points convert to the community coin. Until then, points stay on the leaderboard."
-              }
-            ].map((step) => (
-              <div key={step.num} className="landing-step">
-                <div className="landing-step-num">{step.num}</div>
-                <div>
-                  <div className="landing-step-title">{step.title}</div>
-                  <div className="landing-step-body">{step.body}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <p className="landing-eyebrow">the loop</p>
+          <h2 className="landing-h2">signal → focus → prove → climb</h2>
+          <ol className="landing-loop">
+            <li>
+              <strong>Join a mint</strong>
+              <span>Connect with SIWE and bind a community ticker.</span>
+            </li>
+            <li>
+              <strong>Ride the feed</strong>
+              <span>KOL posts land live. Leads lock one focus raid.</span>
+            </li>
+            <li>
+              <strong>Prove the reply</strong>
+              <span>Paste your X status URL or auto-score when linked.</span>
+            </li>
+            <li>
+              <strong>Become a legend</strong>
+              <span>Points, streaks, seasons — redeem when the claim is live.</span>
+            </li>
+          </ol>
         </div>
       </section>
 
-      {/* ── FEATURES ── */}
       <section className="landing-section landing-section-alt">
-        <div className="landing-section-inner">
-          <div className="landing-section-label">Features</div>
-          <h2 className="landing-h2">Everything your raid needs</h2>
-          <div className="landing-features">
-            {[
-              { icon: "🎯", title: "Focus Raid Scoreboard", body: "Live counter of raiders, proofs, and time remaining for every active focus raid." },
-              { icon: "🔗", title: "X Account Linking", body: "Link your X handle. With an X API key configured, replies can be auto-detected; otherwise paste proof URLs." },
-              { icon: "📡", title: "Live SSE Feed", body: "Server-sent events push new KOL posts, shill activity, and focus changes to your browser instantly." },
-              { icon: "🏆", title: "Streak & Achievements", body: "Daily streak tracking, milestone badges, and a community leaderboard to keep raiders engaged." },
-              { icon: "📢", title: "Community Announcements", body: "CTO leads can post pinned announcements visible to all community members on the mission board." },
-              { icon: "🛡️", title: "SIWE Auth + EIP-6963", body: "Sign-In With Ethereum via any wallet (MetaMask, Phantom, Coinbase Wallet) using the EIP-6963 multi-wallet standard." },
-              { icon: "💰", title: "Token Redemption", body: "Optional on-chain redeem when CLAIM_SIGNER_KEY and the redeemer contract are configured." },
-              { icon: "📊", title: "Attribution Tracking", body: "Every shill link is tracked. See exactly how many clicks your personal CTA generated for the community." },
-              { icon: "⚡", title: "Missions & Signals", body: "Create missions from the builder, or ingest signals via the admin API when a shared secret is set." }
-            ].map((f) => (
-              <div key={f.title} className="landing-feature">
-                <div className="landing-feature-icon">{f.icon}</div>
-                <div className="landing-feature-title">{f.title}</div>
-                <div className="landing-feature-body">{f.body}</div>
-              </div>
-            ))}
+        <div className="landing-section-inner landing-split">
+          <div>
+            <p className="landing-eyebrow">social-first raids</p>
+            <h2 className="landing-h2">never miss the call</h2>
+            <p className="landing-body">
+              A pump-style live stream of callouts, with fomo-grade legend boards. One composition
+              for the room: everyone on the same tweet until the lead moves focus.
+            </p>
           </div>
+          <ul className="landing-callout-preview" aria-hidden>
+            <li className="landing-callout-row">
+              <span className="callout-handle">@cz_binance</span>
+              <span className="callout-text">Whale buy narrative — reply here only</span>
+              <span className="callout-pnl up">+120</span>
+            </li>
+            <li className="landing-callout-row">
+              <span className="callout-handle">@elonmusk</span>
+              <span className="callout-text">Focus raid · 142 raiders · 12m left</span>
+              <span className="callout-pnl live">LIVE</span>
+            </li>
+            <li className="landing-callout-row">
+              <span className="callout-handle">you</span>
+              <span className="callout-text">Proof scored · streak day 5</span>
+              <span className="callout-pnl up">+240</span>
+            </li>
+          </ul>
         </div>
       </section>
 
-      {/* ── FIND YOUR COMMUNITY ── */}
       <section className="landing-section">
         <div className="landing-section-inner landing-search-section">
-          <div className="landing-section-label">Find your mint</div>
-          <h2 className="landing-h2">Search by contract or ticker</h2>
-          <p className="landing-subtitle" style={{ maxWidth: 480, textAlign: "center" }}>
-            Enter a DexScreener contract address, paste the URL, or search by ticker to join the community bound to that mint.
+          <p className="landing-eyebrow">find your mint</p>
+          <h2 className="landing-h2">search contract or ticker</h2>
+          <p className="landing-body" style={{ textAlign: "center", maxWidth: 440, margin: "0 auto 1.25rem" }}>
+            Paste a DexScreener URL or CA to join the community bound to that mint.
           </p>
           <div className="landing-search-wrap">
             <ContractSearch />
@@ -182,31 +127,35 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── CTA BOTTOM ── */}
       <section className="landing-cta-section">
         <div className="landing-cta-inner">
-          <h2 className="landing-cta-h2">Ready to raid?</h2>
-          <p className="landing-cta-sub">Connect your wallet, verify your X account, and start earning points on every shill.</p>
+          <p className="landing-brand-hero landing-brand-hero-sm">shillops</p>
+          <h2 className="landing-cta-h2">make your name on the raid.</h2>
+          <p className="landing-cta-sub">Connect a wallet, verify X, and climb the board with every proved shill.</p>
           <div className="landing-hero-actions">
-            <Link href="/app/onboarding" className="btn landing-btn-primary">Start Onboarding →</Link>
-            <Link href="/app/feed" className="btn landing-btn-secondary">Open Raid Feed</Link>
+            <Link href="/app/onboarding" className="btn landing-btn-primary">
+              enter onboarding
+            </Link>
+            <Link href="/app/leaderboard" className="btn landing-btn-secondary">
+              view legends
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── FOOTER ── */}
       <footer className="landing-footer">
         <div className="landing-footer-inner">
-          <span className="landing-logo">
-            <span className="landing-logo-icon">⚡</span>
-            Shill<span className="landing-logo-accent">Ops</span>
+          <span className="brand-mark">
+            <span className="brand-mark-glyph" aria-hidden />
+            <span className="brand-mark-text">
+              shill<span className="brand-mark-accent">ops</span>
+            </span>
           </span>
           <div className="landing-footer-links">
-            <Link href="/app/leaderboard">Communities</Link>
-            <Link href="/app/feed">Raid Feed</Link>
-            <Link href="/app">Missions</Link>
-            <Link href="/app/leaderboard">Leaderboard</Link>
-            <Link href="/app/me">My Ops</Link>
+            <Link href="/app/feed">feed</Link>
+            <Link href="/app/leaderboard">legends</Link>
+            <Link href="/app">missions</Link>
+            <Link href="/app/me">my ops</Link>
           </div>
           <div className="landing-footer-copy">© 2026 ShillOps. DYOR. Not financial advice.</div>
         </div>

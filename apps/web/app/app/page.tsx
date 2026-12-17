@@ -30,11 +30,13 @@ export default async function MissionBoardPage() {
   const sorted = [...missions].sort((a, b) => b.urgency - a.urgency);
   return (
     <main className="container">
-      <div className="kicker">Top actions now</div>
-      <h1>Mission Board</h1>
-      <p className="muted">
-        Use the <Link href="/app/feed">raid feed</Link> to click KOL posts and mentions. This board is the scored raid that opens from those posts.
-      </p>
+      <header className="page-header">
+        <div className="kicker">scored plays</div>
+        <h1>mission board</h1>
+        <p className="muted page-lead">
+          Focus raids start in the <Link href="/app/feed">live feed</Link>. This board is where claims and points settle.
+        </p>
+      </header>
       {community.focus && <FocusRaidCard focus={community.focus} />}
       <TokenPriceCard
         contractAddress={community.contractAddress}
@@ -49,22 +51,29 @@ export default async function MissionBoardPage() {
           <Link href="/">Find a contract</Link>
         </div>
       )}
-      {sorted.map((m) => (
-        <div key={m.id} className="card">
-          <h3>{m.title}</h3>
-          <p className="muted">{m.description}</p>
-          <div className="row">
-            <span className={`badge ${m.priority === "HIGH" ? "high" : ""}`}>Priority: {m.priority}</span>
-            <span>Urgency: {m.urgency}</span>
-            <span>Status: {m.status}</span>
-            {typeof m.remainingMs === "number" && <span>{formatRemaining(m.remainingMs)}</span>}
-            <span>Claims: {m.claimsCount ?? 0}</span>
-            {typeof m.checkInCount === "number" && <span>{m.checkInCount} in</span>}
-            {typeof m.shortLinks?.[0]?.clicks === "number" && <span>Clicks: {m.shortLinks[0].clicks}</span>}
-            <Link href={`/app/missions/${m.id}`}>Open mission</Link>
-          </div>
-        </div>
-      ))}
+      <div className="feed-stream">
+        {sorted.map((m) => (
+          <article key={m.id} className="feed-callout">
+            <div className="feed-callout-top">
+              <span className={`badge ${m.priority === "HIGH" ? "high" : ""}`}>{m.priority}</span>
+              <strong>{m.title}</strong>
+              <span className={`callout-pnl ${m.priority === "HIGH" ? "live" : "flat"}`}>
+                {typeof m.remainingMs === "number" ? formatRemaining(m.remainingMs) : m.status}
+              </span>
+            </div>
+            <p className="feed-callout-body muted">{m.description}</p>
+            <div className="feed-callout-meta">
+              <span>urgency {m.urgency}</span>
+              <span>{m.claimsCount ?? 0} claims</span>
+              {typeof m.checkInCount === "number" && <span>{m.checkInCount} in</span>}
+              {typeof m.shortLinks?.[0]?.clicks === "number" && <span>{m.shortLinks[0].clicks} clicks</span>}
+            </div>
+            <div className="row">
+              <Link className="btn" href={`/app/missions/${m.id}`}>Open mission</Link>
+            </div>
+          </article>
+        ))}
+      </div>
       <ActivityFeed communityId={communityId} />
     </main>
   );

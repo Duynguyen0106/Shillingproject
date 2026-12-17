@@ -391,19 +391,20 @@ export default function RaidFeedPage() {
 
   return (
     <main className="container">
-      <div className="kicker">Do not hunt on X</div>
-      <h1>Raid Feed</h1>
-      <p className="muted">
-        New KOL posts pop in live. First shill locks the room onto one tweet. Other posts stay readable but cannot be shilled until the CTO lead moves the focus. After you reply, paste YOUR status URL on the raid — not the KOL tweet.
-      </p>
+      <header className="page-header">
+        <div className="kicker">live callouts</div>
+        <h1>raid feed</h1>
+        <p className="muted page-lead">
+          Posts stream in live. One focus tweet. Prove your reply — then climb.
+        </p>
+      </header>
       {feed && (
-        <div className="row">
-          <span className="badge">{feed.ticker}</span>
+        <div className="row feed-toolbar">
+          <span className="badge paid">{feed.ticker}</span>
           {feed.contractAddress && <span className="badge">{feed.contractAddress.slice(0, 10)}…</span>}
           <span className={`badge ${feed.provider === "none" ? "caution" : "ok"}`}>
             {feed.provider === "none" ? "Live X off" : `Live via ${feed.provider}`}
           </span>
-          <span className="badge ok">Popups on</span>
         </div>
       )}
       {feed?.shillCopy && (
@@ -582,7 +583,7 @@ export default function RaidFeedPage() {
       {feed && (feed.posts?.length ?? 0) === 0 && (
         <div className="card">
           <EmptyState
-            icon="📣"
+            icon="feed"
             title="No posts in the feed"
             description="Watch KOL handles, refresh live posts, or loosen follower filters. Once posts appear, shill them to earn points."
             actionHref="/app/admin/kol-manager"
@@ -590,42 +591,50 @@ export default function RaidFeedPage() {
           />
         </div>
       )}
+      <div className="feed-stream">
       {feed?.posts?.map((post) => {
         const kol = post.kol ?? feed.kols.find((item) => item.handle === post.authorHandle) ?? null;
         const focused = Boolean(post.focused || feed.focus?.postId === post.id);
         const dim = Boolean(feed.focus && !focused);
+        const pnl = post.youProved
+          ? "+scored"
+          : post.youShilled
+            ? "shilled"
+            : focused
+              ? "LIVE"
+              : `${compact(post.heat ?? post.likeCount)} heat`;
         return (
-        <div key={post.id} className={`card${post.kind === "MENTION" ? " next-play" : ""}${freshIds.includes(post.id) ? " live-new" : ""}${focused ? " focus-raid" : ""}${dim ? " dim" : ""}`}>
-          <div className="row">
+        <article
+          key={post.id}
+          className={`feed-callout${post.kind === "MENTION" ? " next-play" : ""}${freshIds.includes(post.id) ? " live-new" : ""}${focused ? " focus-raid" : ""}${dim ? " dim" : ""}`}
+        >
+          <div className="feed-callout-top">
             {kol?.profileImageUrl
               ? <img src={kol.profileImageUrl} alt="" className="kol-avatar" />
               : <span className="kol-avatar fallback">@{post.authorHandle.slice(0, 1)}</span>}
+            <span className="callout-handle">@{post.authorHandle}</span>
             <span className={`badge ${post.kind === "MENTION" ? "high" : "ok"}`}>
               {post.kind === "MENTION" ? "Mention" : "KOL"}
             </span>
             {freshIds.includes(post.id) && <span className="badge high">New</span>}
-            {focused && <span className="badge high">Everyone here</span>}
-            <strong>@{post.authorHandle}</strong>
+            {focused && <span className="badge high">Focus</span>}
             {kol?.verified && <span className="badge ok">Verified</span>}
-            {typeof (kol?.followers ?? post.authorFollowers) === "number" && (kol?.followers ?? post.authorFollowers ?? 0) > 0 && (
-              <span className="muted">{compact(kol?.followers ?? post.authorFollowers)} followers</span>
-            )}
-            <span className="muted">{timeAgo(post.postedAt)}</span>
+            <span className="muted" style={{ marginLeft: "auto" }}>{timeAgo(post.postedAt)}</span>
+            <span className={`callout-pnl ${focused ? "live" : post.youProved || post.youShilled ? "up" : "flat"}`}>
+              {pnl}
+            </span>
           </div>
-          {kol?.displayName && <p className="muted">{kol.displayName}{kol.bio ? ` · ${kol.bio}` : ""}</p>}
-          <p>{post.text}</p>
-          <p className="muted">
-            {compact(post.likeCount)} likes · {compact(post.replyCount)} replies · {compact(post.retweetCount)} reposts · {compact(post.quoteCount)} quotes · {compact(post.viewCount)} views
-          </p>
-          <p className="muted">
-            {post.youShilled
-              ? `You shilled this${post.youShillCount && post.youShillCount > 1 ? ` ${post.youShillCount}×` : ""}${post.youLastShilledAt ? ` · ${timeAgo(post.youLastShilledAt)}` : ""}`
-              : "You have not shilled this post yet"}
-            {post.youProved ? " · reply scored" : ""}
-            {(post.provedCount ?? 0) > 0 ? ` · ${post.provedCount} scored` : ""}
-            {(post.liveRaiderCount ?? 0) > 0 ? ` · ${post.liveRaiderCount} on this now` : ""}
-            {(post.raiderCount ?? 0) > 0 ? ` · ${post.raiderCount} raider${post.raiderCount === 1 ? "" : "s"}` : ""}
-          </p>
+          <p className="feed-callout-body">{post.text}</p>
+          <div className="feed-callout-meta">
+            <span>{compact(post.likeCount)} likes</span>
+            <span>{compact(post.replyCount)} replies</span>
+            <span>{compact(post.viewCount)} views</span>
+            {(post.provedCount ?? 0) > 0 && <span>{post.provedCount} scored</span>}
+            {(post.liveRaiderCount ?? 0) > 0 && <span>{post.liveRaiderCount} live</span>}
+            {typeof (kol?.followers ?? post.authorFollowers) === "number" && (kol?.followers ?? post.authorFollowers ?? 0) > 0 && (
+              <span>{compact(kol?.followers ?? post.authorFollowers)} followers</span>
+            )}
+          </div>
           {(post.liveRaiders?.length ?? 0) > 0 && (
             <p className="muted">
               Live: {post.liveRaiders?.map((raider) => raider.you ? "you" : (raider.displayName || shortAddress(raider.wallet))).join(" · ")}
@@ -668,8 +677,6 @@ export default function RaidFeedPage() {
                 Clear focus
               </button>
             )}
-            {post.youShilled && <span className="badge ok">Already shilled</span>}
-            {post.youProved && <span className="badge ok">Reply scored</span>}
             {(post.youShilled || post.youProved) && feed?.ticker && (
               <ShareOnX ticker={feed.ticker} action={post.youProved ? "proved a reply on" : "shilled"} />
             )}
@@ -687,15 +694,16 @@ export default function RaidFeedPage() {
               onStatus={setStatus}
             />
           )}
-        </div>
+        </article>
         );
       })}
-      {status && <p>{status}</p>}
-      <div style={{ marginTop: "2rem" }}>
-        <Link href="/app/alliances" className="btn secondary" style={{ marginRight: "0.5rem" }}>⚔️ Alliance Raids</Link>
-        <Link href="/app/proof-gallery" className="btn secondary" style={{ marginRight: "0.5rem" }}>🖼 Proof Gallery</Link>
-        <Link href="/app/referral" className="btn secondary">🔗 Referrals</Link>
       </div>
+      {status && <p>{status}</p>}
+      <nav className="ops-links" aria-label="Related">
+        <Link href="/app/alliances">alliances</Link>
+        <Link href="/app/proof-gallery">gallery</Link>
+        <Link href="/app/referral">referrals</Link>
+      </nav>
     </main>
   );
 }
