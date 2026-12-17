@@ -214,7 +214,8 @@ label {
   z-index: 40;
   flex-wrap: wrap;
 }
-.nav a:not(.brand):not(.brand-mark):not(.btn) {
+.nav a:not(.brand):not(.brand-mark):not(.btn),
+.nav-more-trigger {
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
@@ -222,12 +223,56 @@ label {
   transition: color 0.15s;
 }
 .nav a:not(.brand):not(.brand-mark):not(.btn):hover,
-.nav a.nav-active {
+.nav a.nav-active,
+.nav-more-trigger:hover,
+.nav-more-trigger.nav-active {
   color: var(--text);
 }
-.nav a.nav-active {
+.nav a.nav-active,
+.nav-more-trigger.nav-active {
   box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--accent);
+}
+.nav-more {
+  position: relative;
+}
+.nav-more-trigger {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: inherit;
+}
+.nav-more-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 96%, #1a1a22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 50;
+}
+.nav-more-menu a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--text-muted);
+  font-size: 13px;
+  box-shadow: none !important;
+}
+.nav-more-menu a:hover,
+.nav-more-menu a.nav-active {
+  color: var(--accent);
+  background: var(--accent-muted);
 }
 .brand {
   color: var(--text);

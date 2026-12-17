@@ -10,9 +10,9 @@ export default function LandingPage() {
           <BrandMark />
           <div className="landing-nav-links">
             <Link href="/app/leaderboard">legends</Link>
-            <Link href="/app/feed">live feed</Link>
-            <Link href="/app" className="btn landing-nav-cta">
-              get buff
+            <Link href="/app/feed">shill</Link>
+            <Link href="/app/feed" className="btn landing-nav-cta">
+              start shilling
             </Link>
           </div>
         </div>
@@ -52,11 +52,11 @@ export default function LandingPage() {
             Tactical KOL raids. One focus tweet. Prove the reply — climb the board when claims are live.
           </p>
           <div className="landing-hero-actions">
-            <Link href="/app/onboarding" className="btn landing-btn-primary">
-              start buffing
+            <Link href="/app/feed" className="btn landing-btn-primary">
+              open shill feed
             </Link>
-            <Link href="/app/feed" className="btn landing-btn-secondary">
-              open live feed
+            <Link href="/app/onboarding" className="btn landing-btn-secondary">
+              new here?
             </Link>
           </div>
         </div>
@@ -152,10 +152,10 @@ export default function LandingPage() {
         <div className="landing-footer-inner">
           <BrandMark href="/" />
           <div className="landing-footer-links">
-            <Link href="/app/feed">feed</Link>
-            <Link href="/app/leaderboard">legends</Link>
+            <Link href="/app/feed">shill</Link>
             <Link href="/app">missions</Link>
-            <Link href="/app/me">my ops</Link>
+            <Link href="/app/leaderboard">legends</Link>
+            <Link href="/app/me">me</Link>
           </div>
           <div className="landing-footer-copy">© 2026 ShillBuff. Buff the raid. DYOR. Not financial advice.</div>
         </div>

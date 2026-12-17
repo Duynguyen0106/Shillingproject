@@ -9,9 +9,12 @@ import CommunityBanner from "./CommunityBanner";
 import LiveFeedToasts from "./LiveFeedToasts";
 import MobileNav from "./MobileNav";
 import NavFeedLink from "./NavFeedLink";
+import NavMoreMenu from "./NavMoreMenu";
 import PushOptIn from "./PushOptIn";
 import ApiStatusBanner from "./ApiStatusBanner";
 import SessionBootstrap from "./SessionBootstrap";
+import { APP_HOME_HREF } from "../lib/navConfig";
+import { isNavActive } from "../lib/navActive";
 import { useOpsAccess } from "../lib/useOpsAccess";
 
 /** Routes that use their own chrome (landing nav, embed widget). */
@@ -33,18 +36,27 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {showChrome && (
         <>
           <nav className="nav desktop-only" aria-label="Main">
-            <BrandMark />
+            <BrandMark href={APP_HOME_HREF} />
             <NavFeedLink />
-            <Link href="/app" className={pathname === "/app" ? "nav-active" : undefined}>Missions</Link>
-            <Link href="/app/me" className={pathname?.startsWith("/app/me") ? "nav-active" : undefined}>My Ops</Link>
-            <Link href="/app/discover" className={pathname?.startsWith("/app/discover") ? "nav-active" : undefined}>Find</Link>
-            <Link href="/app/leaderboard" className={pathname?.startsWith("/app/leaderboard") ? "nav-active" : undefined}>Legends</Link>
-            <Link href="/app/daily-quest" className={pathname?.startsWith("/app/daily-quest") ? "nav-active" : undefined}>Quest</Link>
-            <Link href="/app/seasons" className={pathname?.startsWith("/app/seasons") ? "nav-active" : undefined}>Seasons</Link>
-            <Link href="/app/notifications" className={pathname?.startsWith("/app/notifications") ? "nav-active" : undefined}>Alerts</Link>
-            {showOps && (
-              <Link href="/app/admin/dashboard" className={pathname?.startsWith("/app/admin") ? "nav-active" : undefined}>Ops</Link>
-            )}
+            <Link href="/app" className={isNavActive("/app", pathname ?? "") ? "nav-active" : undefined}>
+              Missions
+            </Link>
+            <Link href="/app/me" className={isNavActive("/app/me", pathname ?? "") ? "nav-active" : undefined}>
+              Me
+            </Link>
+            <Link
+              href="/app/discover"
+              className={isNavActive("/app/discover", pathname ?? "") ? "nav-active" : undefined}
+            >
+              Find
+            </Link>
+            <Link
+              href="/app/leaderboard"
+              className={isNavActive("/app/leaderboard", pathname ?? "") ? "nav-active" : undefined}
+            >
+              Legends
+            </Link>
+            <NavMoreMenu showOps={showOps} />
             <ConnectWalletButton />
           </nav>
 
