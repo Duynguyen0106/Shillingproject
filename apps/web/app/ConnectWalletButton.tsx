@@ -158,7 +158,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   async function connectWalletConnect(preferredName?: string) {
     if (!PROJECT_ID || PROJECT_ID.startsWith("placeholder")) {
-      setStatus("Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable Trust/Phantom mobile QR.");
+      setStatus("Mobile WalletConnect QR is unavailable on this build.");
       return;
     }
     setBusy(true);
@@ -214,7 +214,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       return;
     }
     window.open(featured.installUrl, "_blank", "noopener,noreferrer");
-    setStatus(`Install ${featured.name}, then return and connect. WalletConnect QR needs NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID.`);
+    setStatus(`Install ${featured.name}, then return and connect. Mobile WalletConnect QR is unavailable on this build.`);
   }
 
   async function disconnect() {
@@ -287,7 +287,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                     <span>WalletConnect</span>
                     <small>QR for any mobile wallet</small>
                   </span>
-                  <small>{PROJECT_ID && !PROJECT_ID.startsWith("placeholder") ? "QR / mobile" : "Needs project ID"}</small>
+                  <small>{PROJECT_ID && !PROJECT_ID.startsWith("placeholder") ? "QR / mobile" : "QR unavailable"}</small>
                 </button>
               </div>
               {injected.length === 0 && (

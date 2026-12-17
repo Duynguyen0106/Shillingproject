@@ -1804,7 +1804,7 @@ label {
   background: rgba(0,0,0,.5);
 }
 .mobile-drawer {
-  position: fixed; top: 0; right: -min(86vw, 300px); bottom: 0;
+  position: fixed; top: 0; right: calc(-1 * min(86vw, 300px)); bottom: 0;
   width: min(86vw, 300px); z-index: 300;
   background: var(--surface);
   border-left: 1px solid var(--border);
