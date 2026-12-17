@@ -1,11 +1,11 @@
 # Render Blueprint — one-click deploy
 # https://render.com/docs/blueprint-spec
 #
-# Deploy: Render Dashboard → New → Blueprint → connect this repo → branch cursor/deploy-47ce
+# Branch: main (after deploy PR merge)
 #
-# Only secret you must set manually after first deploy:
-#   shillops-web → NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID (from https://dashboard.reown.com)
-# Then redeploy shillops-web so the ID is baked into the Next.js build.
+# Secrets to set in Dashboard (then redeploy the service that reads them):
+#   shillops-web → NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID (Reown) — requires web rebuild
+#   shillops-api → ADMIN_WALLETS, CLAIM_SIGNER_KEY, TWITTERAPI_IO_KEY or X_BEARER_TOKEN
 
 databases:
   - name: shillops-db
@@ -33,13 +33,19 @@ services:
           name: shillops-web
           envVarKey: RENDER_EXTERNAL_URL
       - key: RUN_SEED
-        value: "true"
+        value: "false"
+      - key: FEED_POLL_MS
+        value: "60000"
+      - key: ADMIN_WALLETS
+        sync: false
+      - key: CLAIM_SIGNER_KEY
+        sync: false
       - key: TWITTERAPI_IO_KEY
         sync: false
       - key: X_BEARER_TOKEN
         sync: false
-      - key: FEED_POLL_MS
-        value: "60000"
+      - key: SIGNAL_INGEST_SECRET
+        sync: false
 
   - type: web
     name: shillops-web

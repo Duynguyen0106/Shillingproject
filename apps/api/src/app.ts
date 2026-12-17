@@ -35,10 +35,18 @@ import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
 import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import {
+  deleteSession,
+  getSessionWallet,
+  injectTestSession,
+  putSession,
+  putSiweNonce,
+  takeSiweNonce
+} from "./authStore";
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
-const sessions = new Map<string, { wallet: string }>();
-const siweNonces = new Map<string, { address: string; expiresAt: number }>();
+
+export { injectTestSession };
 
 const actionBasePoints: Record<ActionType, number> = {
   REPLY: 10,
@@ -699,10 +707,10 @@ function asyncRoute<T extends Request>(fn: (req: T, res: Response, next: NextFun
   };
 }
 
+type AuthedRequest = Request & { authWallet?: string; authToken?: string };
+
 function walletFromAuth(req: Request): string | undefined {
-  const auth = req.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!auth) return undefined;
-  return sessions.get(auth)?.wallet;
+  return (req as AuthedRequest).authWallet;
 }
 
 function resolveActorWallet(req: Request): string | undefined {
@@ -1222,11 +1230,6 @@ function requireAdmin(req: Request, res: Response): string | null {
   return wallet;
 }
 
-/** Test-only helper: injects a pre-built session token so tests can authenticate without SIWE. */
-export function injectTestSession(token: string, wallet: string): void {
-  sessions.set(token, { wallet });
-}
-
 export function createApp(prisma: PrismaClient) {
   const app = express();
   app.set("trust proxy", 1);
@@ -1256,6 +1259,18 @@ export function createApp(prisma: PrismaClient) {
 
   app.use(express.json({ limit: "64kb" }));
 
+  // Resolve Bearer session from durable store (DB + memory overlay)
+  app.use((req, _res, next) => {
+    void (async () => {
+      const auth = req.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+      if (auth) {
+        (req as AuthedRequest).authToken = auth;
+        (req as AuthedRequest).authWallet = await getSessionWallet(prisma, auth);
+      }
+      next();
+    })().catch(next);
+  });
+
   // Auth rate limiter — strict
   const authLimiter = rateLimit({ windowMs: 15 * 60_000, max: 20, standardHeaders: true, legacyHeaders: false });
   // General write limiter
@@ -1263,14 +1278,14 @@ export function createApp(prisma: PrismaClient) {
   // Admin limiter
   const adminLimiter = rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
 
-  app.get("/health", (_req, res) => res.json({ ok: true }));
+  app.get("/health", (_req, res) => res.json({ ok: true, waking: false }));
 
   app.post("/auth/siwe/start", authLimiter, asyncRoute(async (req, res) => {
     const { wallet } = siweStartSchema.parse(req.body);
     if (!isAddress(wallet)) return res.status(400).json({ error: "Invalid wallet address" });
     const address = getAddress(wallet);
     const nonce = nanoid(16);
-    siweNonces.set(nonce, { address, expiresAt: Date.now() + 10 * 60 * 1000 });
+    await putSiweNonce(prisma, nonce, address);
     const message = buildSiweMessage({ address, nonce });
     res.json({ nonce, message, address });
   }));
@@ -1279,9 +1294,8 @@ export function createApp(prisma: PrismaClient) {
     const { message, signature, displayName } = siweVerifySchema.parse(req.body);
     const nonce = parseSiweNonce(message);
     const address = parseSiweAddress(message);
-    const issued = nonce ? siweNonces.get(nonce) : undefined;
-    // Always delete nonce (single-use regardless of outcome — MED-1 fix)
-    if (nonce) siweNonces.delete(nonce);
+    // Always consume nonce (single-use regardless of outcome — MED-1 fix)
+    const issued = nonce ? await takeSiweNonce(prisma, nonce) : undefined;
     if (!nonce || !address || !issued || issued.expiresAt < Date.now() || issued.address !== address) {
       return res.status(401).json({ error: "Invalid or expired SIWE nonce" });
     }
@@ -1295,9 +1309,23 @@ export function createApp(prisma: PrismaClient) {
     let user = await prisma.user.findUnique({ where: { wallet: address } });
     if (!user) user = await prisma.user.create({ data: { wallet: address, displayName } });
     const token = nanoid(24);
-    sessions.set(token, { wallet: address });
+    await putSession(prisma, token, address);
     // Return only safe user fields (no tokens)
     res.json({ token, user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified } });
+  }));
+
+  app.post("/auth/logout", writeLimiter, asyncRoute(async (req, res) => {
+    const token = (req as AuthedRequest).authToken;
+    if (token) await deleteSession(prisma, token);
+    res.json({ ok: true });
+  }));
+
+  app.get("/auth/session", asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) return res.status(401).json({ error: "Unauthorized" });
+    res.json({ wallet, user: { id: user.id, wallet: user.wallet, displayName: user.displayName, xHandle: user.xHandle, xVerified: user.xVerified } });
   }));
 
   // ── Price proxy: DexScreener ────────────────────────────────────
@@ -2738,15 +2766,22 @@ export function createApp(prisma: PrismaClient) {
     }
     const raidProof = proofIsReplyToRaidTarget(proofUrl, task.details);
     if (!raidProof.ok) return res.status(400).json({ error: raidProof.error });
-    const submission = await recordVerifiedSubmission(prisma, {
-      task,
-      userId: user.id,
-      proofUrl,
-      proofText,
-      engagementValue,
-      holderMultiplier: ((user as any).holderMultiplier ?? 1)
+    // Manual proofs enter the lead verification queue (no points until approved)
+    const submission = await prisma.submission.create({
+      data: {
+        taskId: task.id,
+        userId: user.id,
+        proofUrl,
+        proofText,
+        isVerified: false,
+        pointsAwarded: 0
+      }
     });
-    res.json(submission);
+    res.json({
+      ...submission,
+      pendingReview: true,
+      message: "Proof submitted. Community lead must approve before points are awarded."
+    });
   }));
 
   app.get("/communities/:id/leaderboard", asyncRoute(async (req, res) => {
@@ -2793,14 +2828,66 @@ export function createApp(prisma: PrismaClient) {
     });
   });
 
+  async function canModerateSubmission(wallet: string, submissionId: string): Promise<{ ok: true; submission: any } | { ok: false; status: number; error: string }> {
+    const submission = await prisma.submission.findUnique({
+      where: { id: submissionId },
+      include: { task: { include: { mission: true } } }
+    });
+    if (!submission) return { ok: false, status: 404, error: "Submission not found" };
+    if (isAdminWallet(wallet)) return { ok: true, submission };
+    const seat = await loadLeadSeat(prisma, submission.task.mission.communityId);
+    if (seat.wallet && sameWallet(seat.wallet, wallet)) return { ok: true, submission };
+    return { ok: false, status: 403, error: "Only community lead or admin can moderate proofs" };
+  }
+
   app.post("/submissions/:id/verify", adminLimiter, asyncRoute(async (req, res) => {
-    if (!requireAdmin(req, res)) return;
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const gate = await canModerateSubmission(wallet, req.params.id);
+    if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
     const approved = Boolean(req.body?.approved ?? true);
+    if (!approved) {
+      await prisma.submission.delete({ where: { id: req.params.id } });
+      return res.json({ ok: true, rejected: true });
+    }
+    if (gate.submission.isVerified && gate.submission.pointsAwarded > 0) {
+      return res.json(gate.submission);
+    }
+    const task = gate.submission.task;
+    const user = await prisma.user.findUnique({ where: { id: gate.submission.userId } });
+    const isEarly = Date.now() - new Date(task.createdAt).getTime() < 10 * 60 * 1000;
+    const basePoints = scoreSubmission({
+      actionType: task.actionType,
+      priority: task.mission.priority,
+      isEarly,
+      duplicatePenalty: false,
+      engagementValue: 0
+    });
+    const multiplier = Math.min(((user as any)?.holderMultiplier ?? 1) as number, 3);
+    const points = Math.round(basePoints * multiplier);
     const submission = await prisma.submission.update({
-      where: { id: req.params.id },
-      data: { isVerified: approved, verifiedAt: approved ? new Date() : null }
+      where: { id: gate.submission.id },
+      data: { isVerified: true, verifiedAt: new Date(), pointsAwarded: points }
+    });
+    await prisma.score.create({
+      data: {
+        userId: gate.submission.userId,
+        communityId: task.mission.communityId,
+        points,
+        reason: `Approved submission for ${task.title}`,
+        sourceId: submission.id
+      }
     });
     res.json(submission);
+  }));
+
+  app.post("/submissions/:id/reject", adminLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const gate = await canModerateSubmission(wallet, req.params.id);
+    if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
+    await prisma.submission.delete({ where: { id: req.params.id } });
+    res.json({ ok: true, rejected: true });
   }));
 
   app.post("/links", writeLimiter, asyncRoute(async (req, res) => {
@@ -3546,6 +3633,12 @@ export function createApp(prisma: PrismaClient) {
   app.post("/communities/:id/redemption-claim", writeLimiter, asyncRoute(async (req, res) => {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const signerKey = process.env.CLAIM_SIGNER_KEY?.trim();
+    if (!signerKey) {
+      return res.status(503).json({
+        error: "On-chain redemption is not configured. Set CLAIM_SIGNER_KEY on the API before burning points."
+      });
+    }
     const { points } = z.object({ points: z.number().int().min(100) }).parse(req.body);
     const user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) return res.status(404).json({ error: "User not found" });
@@ -3559,24 +3652,22 @@ export function createApp(prisma: PrismaClient) {
     const amount = BigInt(points) * BigInt("1000000000000000000");
     const nonce = nanoid(24);
     const expiresAt = new Date(Date.now() + 24 * 3600_000);
-    // Sign: keccak256(wallet + communityId + amount + nonce) using CLAIM_SIGNER_KEY
-    const signerKey = process.env.CLAIM_SIGNER_KEY;
-    let signature = "0x" + "0".repeat(130); // placeholder when no key configured
-    if (signerKey) {
-      try {
-        const { ethers } = await import("ethers");
-        const signer = new ethers.Wallet(signerKey);
-        const msgHash = ethers.solidityPackedKeccak256(
-          ["address", "address", "uint256", "string"],
-          [wallet, community.contractAddress || ethers.ZeroAddress, amount.toString(), nonce]
-        );
-        signature = await signer.signMessage(ethers.getBytes(msgHash));
-      } catch { /* ethers not available, return placeholder */ }
+    let signature: string;
+    try {
+      const { ethers } = await import("ethers");
+      const signer = new ethers.Wallet(signerKey);
+      const msgHash = ethers.solidityPackedKeccak256(
+        ["address", "address", "uint256", "string"],
+        [wallet, community.contractAddress || ethers.ZeroAddress, amount.toString(), nonce]
+      );
+      signature = await signer.signMessage(ethers.getBytes(msgHash));
+    } catch {
+      return res.status(503).json({ error: "Failed to sign redemption claim. Check CLAIM_SIGNER_KEY." });
     }
     const claim = await (prisma as any).redemptionClaim.create({
       data: { userId: user.id, communityId: req.params.id, pointsBurned: points, amount: amount.toString(), signature, nonce, expiresAt }
     });
-    // Deduct points
+    // Deduct points only after a real signature exists
     await prisma.score.create({
       data: { userId: user.id, communityId: req.params.id, points: -points, reason: `Token redemption claim ${claim.id}` }
     });

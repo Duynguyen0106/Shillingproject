@@ -559,3 +559,27 @@ model RedemptionClaim {
   @@index([userId, communityId])
   @@index([nonce])
 }
+
+/** Durable SIWE session — survives Render free-tier cold starts. */
+model AuthSession {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  wallet    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([wallet])
+  @@index([expiresAt])
+}
+
+/** Single-use SIWE nonces stored in DB so multi-instance / restart is safe. */
+model SiweNonce {
+  id        String   @id @default(cuid())
+  nonce     String   @unique
+  address   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
