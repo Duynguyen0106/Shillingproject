@@ -140,9 +140,12 @@ function formatUsdCompact(n: number | null | undefined): string {
 function formatPctChange(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return "—";
   const abs = Math.abs(n);
-  const body =
-    abs >= 1000 ? `${(abs / 1000).toFixed(abs >= 10_000 ? 0 : 1)}K%` : `${abs.toFixed(abs >= 10 ? 0 : 1)}%`;
-  return `${n >= 0 ? "▲" : "▼"} ${body}`;
+  let body: string;
+  if (abs >= 10_000) body = `${Math.round(abs / 1000)}K%`;
+  else if (abs >= 1000) body = `${(abs / 1000).toFixed(1)}K%`;
+  else if (abs >= 100) body = `${Math.round(abs)}%`;
+  else body = `${abs.toFixed(abs >= 10 ? 0 : 1)}%`;
+  return `${n >= 0 ? "▲" : "▼"}${body}`;
 }
 
 function formatPairAge(pairCreatedAt: number | null | undefined): string {
@@ -456,31 +459,16 @@ function CommunityBoardInner() {
     return `${row.chainId}:${row.contractAddress}`.toLowerCase();
   }
 
-  /** Hub = mint intel page. Room = community chat when already bound. */
+  /** Fallback when join needs a wallet — open mint hub to connect. */
   function openTrendHub(row: TrendRow) {
     router.push(row.href);
   }
 
-  function openTrendRoom(row: TrendRow) {
-    if (!row.communityId) {
-      openTrendHub(row);
-      return;
-    }
-    storeCommunity({
-      id: row.communityId,
-      ticker: row.ticker,
-      name: row.name,
-      chainId: row.chainId,
-      contractAddress: row.contractAddress
-    });
-    router.push("/app/chat");
-  }
-
-  /** Start = create/bind community for this mint, then open the room (needs wallet). */
+  /** Create/bind community for this mint, then open the room (needs wallet). */
   async function startTrendCommunity(row: TrendRow) {
     const wallet = getStoredWallet();
     if (!wallet || !getStoredToken()) {
-      setJoinStatus("Connect a wallet to start this mint’s community — opening hub…");
+      setJoinStatus("Connect a wallet to join — opening mint hub…");
       openTrendHub(row);
       return;
     }
@@ -565,7 +553,7 @@ function CommunityBoardInner() {
           </h1>
           <p className="muted cl-sub">
             {tab === "trending"
-              ? "Top Dex coins across chains. Hub = mint intel. Start = create the community room. Join when one already exists."
+              ? "Top Dex coins across chains. Tap a coin to join its community."
               : "Live raid ranks across communities. Join a mint, then hang in the room."}
           </p>
         </div>
@@ -672,7 +660,7 @@ function CommunityBoardInner() {
 
           <p className="muted" style={{ marginBottom: 12 }}>
             {isDex
-              ? "Merged from DexScreener top + latest boosts and token profiles across chains. Hub opens mint intel; Start binds a community and opens the room."
+              ? "Merged from DexScreener top + latest boosts and token profiles across chains. Tap a coin to join."
               : "Ranked by joins, activity, and mentions across communities."}
           </p>
 
@@ -691,7 +679,7 @@ function CommunityBoardInner() {
           ) : (
             <>
               <div
-                className={`trend-table-head${isDex ? " trend-table-head-dex" : ""} desktop-only`}
+                className={`trend-table-head${isDex ? " trend-table-head-dex" : ""}`}
                 aria-hidden
               >
                 <span>#</span>
@@ -712,77 +700,91 @@ function CommunityBoardInner() {
                     <span>Velocity</span>
                   </>
                 )}
-                <span>Action</span>
               </div>
               <div className="cl-list trend-list">
                 {trendRows.map((row) => {
                   const age = formatPairAge(row.pairCreatedAt);
                   const chg = row.priceChange24h;
                   const chgUp = typeof chg === "number" ? chg >= 0 : null;
+                  const busyKey = row.communityId || mintKey(row);
+                  const busy = joiningId === busyKey;
                   return (
                   <div
                     key={`${row.chainId}-${row.contractAddress}-${row.rank}`}
-                    className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}`}
-                    role="link"
+                    className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}${busy ? " trend-row-busy" : ""}`}
+                    role="button"
                     tabIndex={0}
-                    onClick={() => openTrendRoom(row)}
+                    aria-busy={busy}
+                    aria-label={`Join $${row.ticker}`}
+                    onClick={() => {
+                      if (!busy) void joinTrend(row);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        openTrendRoom(row);
+                        if (!busy) void joinTrend(row);
                       }
                     }}
                   >
                     <div className="cl-row-rank">
                       <RankBadge rank={row.rank} />
                     </div>
-                    <div className="cl-row-identity">
-                      <div className="cl-row-top">
-                        {row.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={row.imageUrl} alt="" className="trend-avatar" />
-                        ) : null}
-                        <span className="cl-ticker">${row.ticker}</span>
-                        <span className="cl-name">{row.name}</span>
-                        <span className="trend-chain-badge">{row.chainId}</span>
-                        {age ? <span className="trend-age-badge">{age}</span> : null}
-                        {!row.communityId && <span className="trend-unbound-badge">New</span>}
-                      </div>
-                      {isDex ? (
-                        <div className="trend-mobile-metrics" aria-label="Market">
-                          <span className="trend-mcap">{formatUsdCompact(row.marketCapUsd)}</span>
-                          <span
-                            className={`trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
-                          >
-                            {formatPctChange(chg)}
-                          </span>
-                          <span>LIQ {formatUsdCompact(row.liquidityUsd)}</span>
-                          <span>VOL {formatUsdCompact(row.volume24hUsd)}</span>
-                        </div>
-                      ) : (
-                        <div className="cl-row-meta">
-                          <span>
-                            {row.contractAddress.slice(0, 6)}…{row.contractAddress.slice(-4)}
-                          </span>
-                          <span>{row.memberCount.toLocaleString()} members</span>
-                        </div>
-                      )}
-                    </div>
                     {isDex ? (
                       <>
-                        <div className="cl-row-metric trend-metric">
+                        <div className="trend-dex-body">
+                          <div className="trend-dex-main">
+                            <div className="trend-dex-identity">
+                              {row.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={row.imageUrl} alt="" className="trend-avatar" />
+                              ) : (
+                                <div className="trend-avatar trend-avatar-fallback" aria-hidden>
+                                  $
+                                </div>
+                              )}
+                              <div className="trend-dex-copy">
+                                <div className="trend-dex-title">
+                                  <span className="cl-ticker">${row.ticker}</span>
+                                  {age ? <span className="trend-age-badge">{age}</span> : null}
+                                  <span className="trend-chain-badge">{row.chainId}</span>
+                                  {busy ? <span className="trend-joining-badge">Joining…</span> : null}
+                                </div>
+                                <div className="trend-dex-name" title={row.name}>
+                                  {row.name}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="trend-dex-mcap-col">
+                              <div className="trend-mcap">{formatUsdCompact(row.marketCapUsd)}</div>
+                              <div
+                                className={`trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
+                              >
+                                {formatPctChange(chg)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="trend-dex-stats" aria-label="Market">
+                            <span>
+                              <em>LIQ</em> {formatUsdCompact(row.liquidityUsd)}
+                            </span>
+                            <span>
+                              <em>VOL</em> {formatUsdCompact(row.volume24hUsd)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div className="cl-metric-val trend-mcap">{formatUsdCompact(row.marketCapUsd)}</div>
                           <div className="cl-metric-label">mcap</div>
                         </div>
-                        <div className="cl-row-metric trend-metric">
+                        <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div className="cl-metric-val">{formatUsdCompact(row.volume24hUsd)}</div>
                           <div className="cl-metric-label">vol</div>
                         </div>
-                        <div className="cl-row-metric trend-metric">
+                        <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div className="cl-metric-val">{formatUsdCompact(row.liquidityUsd)}</div>
                           <div className="cl-metric-label">liq</div>
                         </div>
-                        <div className="cl-row-metric trend-metric">
+                        <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div
                             className={`cl-metric-val trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
                           >
@@ -793,6 +795,24 @@ function CommunityBoardInner() {
                       </>
                     ) : (
                       <>
+                        <div className="cl-row-identity">
+                          <div className="cl-row-top">
+                            {row.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={row.imageUrl} alt="" className="trend-avatar" />
+                            ) : null}
+                            <span className="cl-ticker">${row.ticker}</span>
+                            <span className="cl-name">{row.name}</span>
+                            <span className="trend-chain-badge">{row.chainId}</span>
+                            {busy ? <span className="trend-joining-badge">Joining…</span> : null}
+                          </div>
+                          <div className="cl-row-meta">
+                            <span>
+                              {row.contractAddress.slice(0, 6)}…{row.contractAddress.slice(-4)}
+                            </span>
+                            <span>{row.memberCount.toLocaleString()} members</span>
+                          </div>
+                        </div>
                         <div className="cl-row-metric desktop-only">
                           <div className="cl-metric-val">{Math.round(row.trendScore)}</div>
                           <div className="cl-metric-label">score</div>
@@ -817,31 +837,6 @@ function CommunityBoardInner() {
                         </div>
                       </>
                     )}
-                    <div className="cl-row-actions" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className="btn secondary cl-missions-btn"
-                        onClick={() => (row.communityId ? openTrendRoom(row) : openTrendHub(row))}
-                      >
-                        {row.communityId ? "Room" : "Hub"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn cl-join-btn"
-                        disabled={
-                          joiningId === (row.communityId || mintKey(row))
-                        }
-                        onClick={(e) => void joinTrend(row, e)}
-                      >
-                        {row.communityId
-                          ? joiningId === row.communityId
-                            ? "Joining…"
-                            : "Join"
-                          : joiningId === mintKey(row)
-                            ? "Starting…"
-                            : "Start"}
-                      </button>
-                    </div>
                   </div>
                   );
                 })}
