@@ -3461,28 +3461,31 @@ label {
   .bubble-map-frame { height: 420px; }
 }
 
-/* Community room — coin header → join → X posts → chat */
+/* Community room — compact header → chat (primary) → optional raids */
 .room-page {
-  padding-bottom: 28px;
-}
-.room-coin-header {
-  margin-top: 14px;
+  padding-bottom: 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 6px;
+  gap: 10px;
+  /* Fill viewport under mobile top + bottom chrome so chat is always reachable */
+  min-height: calc(100dvh - 56px - 60px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+.room-coin-header {
+  margin-top: 8px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
 }
 .room-identity {
   display: flex;
-  gap: 14px;
-  align-items: flex-start;
+  gap: 10px;
+  align-items: center;
   min-width: 0;
 }
 .room-avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -3491,7 +3494,7 @@ label {
 .room-avatar-fallback {
   display: grid;
   place-items: center;
-  font-size: 1.4rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: var(--accent);
   background: var(--accent-muted);
@@ -3504,70 +3507,24 @@ label {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px 10px;
+  gap: 6px 8px;
 }
 .room-title {
   margin: 0;
-  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  font-size: 1.2rem;
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
-.room-name {
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-.room-ca {
-  margin: 6px 0 0;
-  font-size: 0.85rem;
-}
-.room-ca-btn {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  text-underline-offset: 3px;
-}
-.room-ca-btn:hover {
-  color: var(--accent);
-}
-.room-desc {
-  margin: 8px 0 0;
-  max-width: 42rem;
-  font-size: 0.92rem;
-}
-.room-stats {
+.room-stats-inline {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
-  align-items: flex-end;
-}
-.room-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 72px;
-}
-.room-stat span {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.room-stat strong {
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-.room-stat-main {
-  min-width: 120px;
-}
-.room-stat-main strong {
-  font-size: 1.25rem;
+  gap: 6px 10px;
+  align-items: baseline;
+  margin-top: 2px;
+  font-size: 0.8rem;
 }
 .room-chg {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 .room-chg.up {
@@ -3576,113 +3533,117 @@ label {
 .room-chg.down {
   color: var(--danger);
 }
-.room-actions {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.room-join-card {
-  margin-top: 16px;
+.room-actions-compact {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
+  gap: 6px;
+  flex: 0 0 auto;
 }
-.room-join-card h3 {
+.room-join-card {
   margin: 0;
-}
-.room-raid-strip,
-.room-raid-targets,
-.room-posts-section,
-.room-chat {
-  margin-top: 22px;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  flex: 0 0 auto;
 }
 .room-raid-strip {
-  padding: 14px 16px;
+  margin: 0;
+  padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent-muted) 40%, var(--surface));
+  flex: 0 0 auto;
 }
-.room-raid-text {
-  margin: 0 0 10px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-}
-.room-raid-actions {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0;
-}
-.room-targets-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.room-target-row {
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  min-width: 0;
-}
-.room-target-meta {
+.room-raid-strip-top {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: 6px 10px;
   margin-bottom: 6px;
 }
-.room-raid-lock {
-  margin: 14px 0 0;
-  font-size: 0.9rem;
+.room-raid-text {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-size: 0.88rem;
 }
-.room-feed-link {
-  margin-top: 14px;
-  font-size: 0.85rem;
+.room-raid-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
 }
-.room-section-head {
-  margin-bottom: 12px;
-}
-.room-section-head h2 {
-  margin: 0 0 4px;
-  font-size: 1.15rem;
-  letter-spacing: -0.02em;
-}
-.room-section-head p {
+.room-raid-targets,
+.room-posts-section {
   margin: 0;
-  font-size: 0.9rem;
-}
-.room-posts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.room-x-post {
-  padding: 12px 14px;
+  flex: 0 0 auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
+  padding: 0;
+}
+.room-raid-targets > summary,
+.room-posts-section > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.room-raid-targets > summary::-webkit-details-marker,
+.room-posts-section > summary::-webkit-details-marker {
+  display: none;
+}
+.room-raid-targets[open] > summary,
+.room-posts-section[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.room-targets-list,
+.room-posts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.room-target-row,
+.room-x-post {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
   min-width: 0;
 }
+.room-target-row:last-child,
+.room-x-post:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.room-target-meta,
 .room-x-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 10px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .room-x-body {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.4;
-  font-size: 0.94rem;
+  line-height: 1.35;
+  font-size: 0.88rem;
 }
-.room-chat-head {
-  padding: 12px 14px 0;
+.room-status {
+  margin: 0;
+  font-size: 0.85rem;
+  flex: 0 0 auto;
 }
 .chat-page .chat-shell.room-chat {
-  margin-top: 22px;
+  margin-top: 0;
+  flex: 1 1 auto;
+  min-height: 220px;
 }
 
 /* Community chat */
@@ -3693,17 +3654,20 @@ label {
   background: color-mix(in srgb, var(--surface, #12121a) 92%, transparent);
   display: flex;
   flex-direction: column;
-  min-height: min(48vh, 480px);
+  min-height: min(42vh, 420px);
   max-height: min(58vh, 560px);
   overflow: hidden;
 }
 .chat-stream {
   flex: 1 1 auto;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
 }
 .chat-empty {
   margin: auto;
@@ -3742,6 +3706,7 @@ label {
   padding: 10px 12px;
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--ink, #050706) 70%, transparent);
+  flex: 0 0 auto;
 }
 .chat-input {
   flex: 1 1 auto;
@@ -3749,8 +3714,19 @@ label {
   margin: 0;
 }
 @media (max-width: 640px) {
-  .chat-page .chat-shell {
-    min-height: 55vh;
-    max-height: 65vh;
+  .room-page {
+    /* Leave room for top bar + bottom nav so the composer isn't covered */
+    min-height: calc(100dvh - 56px - 64px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding-bottom: 4px;
+  }
+  .chat-page .chat-shell.room-chat {
+    /* Fill leftover space under compact header; composer stays above bottom nav */
+    flex: 1 1 auto;
+    min-height: 220px;
+    max-height: none;
+    height: clamp(220px, calc(100dvh - 220px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 72dvh);
+  }
+  .room-actions-compact {
+    flex-direction: row;
   }
 }
