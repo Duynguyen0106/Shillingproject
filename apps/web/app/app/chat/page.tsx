@@ -11,7 +11,6 @@ import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../
 import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
 import {
-  copyText,
   FOCUS_EVENT,
   type FocusRaid,
   runFocus,
@@ -129,12 +128,17 @@ export default function CommunityRoomPage() {
   const [joining, setJoining] = useState(false);
   const [postBusy, setPostBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const [copied, setCopied] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenIds = useRef(new Set<string>());
 
   const scrollToBottom = useCallback(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Scroll only the chat stream — never the page (scrollIntoView was yanking mobile fold).
+    const stream = bottomRef.current?.parentElement;
+    if (stream) {
+      stream.scrollTop = stream.scrollHeight;
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
   }, []);
 
   const applyRoomBody = useCallback((body: RoomResponse) => {
@@ -178,7 +182,8 @@ export default function CommunityRoomPage() {
     }
     const body = (await res.json()) as RoomResponse;
     applyRoomBody(body);
-    setStatus(body.member ? body.note || "" : "");
+    // Don't surface API instructional notes as sticky status noise.
+    setStatus("");
     requestAnimationFrame(scrollToBottom);
   }, [applyRoomBody, scrollToBottom]);
 
@@ -348,7 +353,7 @@ export default function CommunityRoomPage() {
       setStatus(body.error || "Could not join.");
       return;
     }
-    setStatus("Joined — pick a Top 100 target and raid together.");
+    setStatus("Joined.");
     await load();
   }
 
@@ -377,13 +382,6 @@ export default function CommunityRoomPage() {
     setDraft("");
     setStatus("");
     requestAnimationFrame(scrollToBottom);
-  }
-
-  async function copyCa(ca: string) {
-    const ok = await copyText(ca);
-    setCopied(ok);
-    setStatus(ok ? "Contract copied." : "Copy failed.");
-    window.setTimeout(() => setCopied(false), 1600);
   }
 
   async function raidPost(post: RoomPost) {
@@ -428,7 +426,7 @@ export default function CommunityRoomPage() {
           <EmptyState
             icon="◇"
             title="Pick a coin"
-            description="Open Home for top trending, or paste a contract in the top bar."
+            description="Open Home for trending, or paste a CA above."
             actionHref="/app/leaderboard"
             actionLabel="See trending →"
           />
@@ -449,91 +447,46 @@ export default function CommunityRoomPage() {
             <div className="room-identity-copy">
               <div className="room-identity-top">
                 <h1 className="room-title">${data.community.ticker}</h1>
-                <span className="room-name">{data.community.name}</span>
                 {typeof data.memberCount === "number" && (
-                  <span className="badge">{data.memberCount} members</span>
+                  <span className="badge">{data.memberCount}</span>
                 )}
-                {data.member && (
-                  <span className={`badge ${live ? "ok" : "caution"}`}>
-                    {live ? "Live" : "Polling"}
-                  </span>
-                )}
-                {focusLive && <span className="badge paid">Raid live</span>}
+                {focusLive && <span className="badge paid">Raid</span>}
+                {data.member && live && <span className="badge ok">Live</span>}
               </div>
-              {ca && (
-                <p className="room-ca muted">
-                  <button
-                    type="button"
-                    className="room-ca-btn"
-                    onClick={() => void copyCa(ca)}
-                    title={ca}
-                  >
-                    {shortAddress(ca)}
-                    {copied ? " · copied" : " · copy"}
-                  </button>
-                  {chainId ? <span> · {chainId}</span> : null}
-                </p>
-              )}
-              {data.community.description ? (
-                <p className="muted room-desc">{data.community.description}</p>
-              ) : null}
+              <div className="room-stats room-stats-inline" aria-label="Market">
+                {market ? (
+                  <>
+                    <span className={`room-chg ${up ? "up" : "down"}`}>
+                      {up ? "▲" : "▼"} {Math.abs(market.priceChange24h).toFixed(2)}%
+                    </span>
+                    <span className="muted">Liq {formatCompact(parseFloat(market.liquidity))}</span>
+                    <span className="muted">Vol {formatCompact(parseFloat(market.volume24h))}</span>
+                  </>
+                ) : (
+                  <span className="muted">{ca ? "…" : "No CA"}</span>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="room-stats" aria-label="Market">
-            {market ? (
-              <>
-                <div className="room-stat room-stat-main">
-                  <span className="muted">Price</span>
-                  <strong>${formatPrice(parseFloat(market.priceUsd))}</strong>
-                  <span className={`room-chg ${up ? "up" : "down"}`}>
-                    {up ? "▲" : "▼"} {Math.abs(market.priceChange24h).toFixed(2)}%
-                  </span>
-                </div>
-                <div className="room-stat">
-                  <span className="muted">Vol 24h</span>
-                  <strong>{formatCompact(parseFloat(market.volume24h))}</strong>
-                </div>
-                <div className="room-stat">
-                  <span className="muted">Liq</span>
-                  <strong>{formatCompact(parseFloat(market.liquidity))}</strong>
-                </div>
-                <div className="room-stat">
-                  <span className="muted">FDV</span>
-                  <strong>{formatCompact(parseFloat(market.fdv))}</strong>
-                </div>
-              </>
-            ) : (
-              <p className="muted">{ca ? "Loading market…" : "No contract bound for market data."}</p>
-            )}
-          </div>
-
-          <div className="room-actions row">
-            {dexHref && (
-              <a className="btn secondary btn-compact" href={dexHref} target="_blank" rel="noreferrer">
-                DexScreener
-              </a>
-            )}
-            {chainId && ca && (
-              <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
-                More details
-              </Link>
-            )}
-            <Link className="btn secondary btn-compact" href="/app/leaderboard">
-              Trending
-            </Link>
-            <Link className="btn secondary btn-compact" href="/app/kols">
-              Top 100 KOLs
-            </Link>
+            <div className="room-actions room-actions-compact">
+              {chainId && ca && (
+                <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
+                  Hub
+                </Link>
+              )}
+              {dexHref && (
+                <a className="btn secondary btn-compact" href={dexHref} target="_blank" rel="noreferrer">
+                  Dex
+                </a>
+              )}
+            </div>
           </div>
         </section>
       )}
 
       {!connected && communityId && data && (
         <div className="card room-join-card">
-          <h3>Join ${data.community.ticker}</h3>
-          <p className="muted">
-            Connect a wallet to join — unlocks Top 100 raids, X posts, and member chat.
+          <p className="muted" style={{ margin: 0 }}>
+            Connect to join ${data.community.ticker} chat + raids.
           </p>
           <ConnectWalletButton />
         </div>
@@ -541,10 +494,6 @@ export default function CommunityRoomPage() {
 
       {connected && data && !data.member && (
         <div className="card room-join-card">
-          <h3>Join ${data.community.ticker}</h3>
-          <p className="muted">
-            Membership unlocks war-room raids on Top 100 KOLs, recent X posts, and chat.
-          </p>
           <button className="btn" type="button" disabled={joining} onClick={() => void join()}>
             {joining ? "Joining…" : `Join $${data.community.ticker}`}
           </button>
@@ -561,75 +510,9 @@ export default function CommunityRoomPage() {
         />
       )}
 
-      {data?.member && (
-        <RoomRaidTargets
-          communityId={communityId}
-          targets={raidTargets}
-          weekKey={weekKey}
-          focusLive={focusLive}
-          canSteer={canSteer}
-          onFocusChange={setFocus}
-          onStatus={setStatus}
-        />
-      )}
-
-      {data?.member && !focusLive && (
-        <section className="room-posts-section" aria-label="Recent X activity">
-          <div className="room-section-head">
-            <h2>Recent on X</h2>
-            <p className="muted">Mentions and shared posts — Raid this to stack the room on one tweet.</p>
-          </div>
-          {posts.length === 0 ? (
-            <p className="muted">No recent posts yet — pick a Top 100 target above, or wait for mentions.</p>
-          ) : (
-            <div className="room-posts-list">
-              {posts.map((post) => (
-                <article key={post.id} className="room-x-post">
-                  <div className="room-x-meta">
-                    <span className="badge">{kindLabel(post.kind)}</span>
-                    <strong>@{post.authorHandle}</strong>
-                    {post.postedAt && (
-                      <span className="muted">{new Date(post.postedAt).toLocaleString()}</span>
-                    )}
-                  </div>
-                  {post.text ? <p className="room-x-body">{post.text}</p> : null}
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="btn btn-compact"
-                      disabled={postBusy === post.id}
-                      onClick={() => void raidPost(post)}
-                    >
-                      {postBusy === post.id ? "…" : "Raid this"}
-                    </button>
-                    <a className="btn secondary btn-compact" href={post.url} target="_blank" rel="noreferrer">
-                      Open on X
-                    </a>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {data?.member && focusLive && (
-        <p className="muted room-raid-lock">
-          Raid in progress — other posts are paused so the room stays on @{focus?.authorHandle}.
-          {canSteer ? " As lead you can retarget above." : ""}
-        </p>
-      )}
-
+      {/* Chat first — primary surface; raids tuck below so mobile always reaches messages */}
       {data?.member && (
         <section className="chat-shell room-chat" aria-label="Community chat">
-          <div className="room-section-head room-chat-head">
-            <h2>Community chat</h2>
-            <p className="muted">
-              {focusLive
-                ? `Coordinate the @${focus?.authorHandle} raid for $${titleTicker}.`
-                : `Talk with members of $${titleTicker}.`}
-            </p>
-          </div>
           <div className="chat-stream">
             {data.messages.length === 0 && (
               <p className="muted chat-empty">No messages yet — say gm.</p>
@@ -672,12 +555,50 @@ export default function CommunityRoomPage() {
       )}
 
       {data?.member && (
-        <p className="muted room-feed-link">
-          Power ops: <Link href="/app/feed">full shill feed</Link>
-        </p>
+        <RoomRaidTargets
+          communityId={communityId}
+          targets={raidTargets}
+          weekKey={weekKey}
+          focusLive={focusLive}
+          canSteer={canSteer}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+        />
       )}
 
-      {status && <p className="muted" style={{ marginTop: 10 }}>{status}</p>}
+      {data?.member && !focusLive && posts.length > 0 && (
+        <details className="room-posts-section" aria-label="Recent X activity">
+          <summary>
+            Recent on X · {posts.length}
+          </summary>
+          <div className="room-posts-list">
+            {posts.map((post) => (
+              <article key={post.id} className="room-x-post">
+                <div className="room-x-meta">
+                  <span className="badge">{kindLabel(post.kind)}</span>
+                  <strong>@{post.authorHandle}</strong>
+                </div>
+                {post.text ? <p className="room-x-body">{post.text.slice(0, 180)}</p> : null}
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    disabled={postBusy === post.id}
+                    onClick={() => void raidPost(post)}
+                  >
+                    {postBusy === post.id ? "…" : "Raid"}
+                  </button>
+                  <a className="btn secondary btn-compact" href={post.url} target="_blank" rel="noreferrer">
+                    Open
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {status && <p className="muted room-status">{status}</p>}
     </main>
   );
 }

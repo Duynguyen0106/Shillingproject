@@ -52,31 +52,31 @@ export default function RoomRaidStrip({
 
   return (
     <section className="room-raid-strip" aria-label="Live focus raid">
-      <div className="room-section-head">
-        <div className="kicker">live raid — everyone here</div>
-        <h2>Reply to @{focus.authorHandle}</h2>
-        <p className="muted">One target. Stack replies in this thread.</p>
+      <div className="room-raid-strip-top">
+        <strong>@{focus.authorHandle}</strong>
+        <RaidScoreboard
+          compact
+          provedCount={focus.provedCount}
+          liveRaiderCount={focus.liveRaiderCount}
+          until={focus.until}
+        />
       </div>
-      {focus.text ? <p className="room-raid-text">{focus.text}</p> : null}
-      <RaidScoreboard
-        provedCount={focus.provedCount}
-        liveRaiderCount={focus.liveRaiderCount}
-        until={focus.until}
-      />
+      {focus.text ? <p className="room-raid-text">{focus.text.slice(0, 160)}</p> : null}
       <div className="row room-raid-actions">
-        <button className="btn" type="button" disabled={busy} onClick={() => void shill()}>
-          {busy ? "…" : focus.youShilled ? "Shill again" : "Shill this"}
+        <button className="btn btn-compact" type="button" disabled={busy} onClick={() => void shill()}>
+          {busy ? "…" : focus.youShilled ? "Shill again" : "Shill"}
         </button>
-        <a className="btn secondary" href={focus.url} target="_blank" rel="noreferrer">
-          Open on X
+        <a className="btn secondary btn-compact" href={focus.url} target="_blank" rel="noreferrer">
+          Open X
         </a>
         {canSteer && (
-          <button className="btn secondary" type="button" disabled={busy} onClick={() => void clear()}>
-            Clear raid
+          <button className="btn secondary btn-compact" type="button" disabled={busy} onClick={() => void clear()}>
+            Clear
           </button>
         )}
       </div>
       <ProofPaste
+        compact
         communityId={communityId}
         postId={focus.postId}
         youShilled={Boolean(focus.youShilled)}

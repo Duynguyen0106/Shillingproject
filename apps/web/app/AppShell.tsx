@@ -59,10 +59,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="mobile-only mobile-body-offset" aria-hidden />
 
-          {/* Mint hub has its own identity — hide the selected-room banner so DEMO/other CA doesn't fight this mint. */}
-          {pathname?.startsWith("/c/") ? null : <CommunityBanner />}
+          {/* Hub + Room own their chrome — hide the selected-room strip (it steals fold height on mobile). */}
+          {pathname?.startsWith("/c/") || pathname?.startsWith("/app/chat") ? null : <CommunityBanner />}
           <ApiStatusBanner />
-          <PushOptIn />
+          {/* Push opt-in is noisy on Room — keep chat fold clean. */}
+          {pathname?.startsWith("/app/chat") ? null : <PushOptIn />}
         </>
       )}
 
