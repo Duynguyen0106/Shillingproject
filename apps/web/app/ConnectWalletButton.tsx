@@ -58,9 +58,9 @@ function readPhantomEthereum(): WalletProvider | null {
     phantom?: { ethereum?: WalletProvider };
     ethereum?: WalletProvider & { providers?: WalletProvider[] };
   }).phantom?.ethereum;
-  if (phantom?.request) return phantom;
+  if (phantom && typeof phantom.request === "function") return phantom;
   const ethereum = (window as Window & { ethereum?: WalletProvider & { providers?: WalletProvider[]; isPhantom?: boolean } }).ethereum;
-  if (ethereum?.isPhantom && ethereum.request) return ethereum;
+  if (ethereum?.isPhantom && typeof ethereum.request === "function") return ethereum;
   const multi = ethereum?.providers?.find((p) => p?.isPhantom && typeof p.request === "function");
   return multi ?? null;
 }
