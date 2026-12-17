@@ -52,13 +52,19 @@ export default function LandingPage() {
             Tactical KOL raids. One focus tweet. Prove the reply — climb the board when claims are live.
           </p>
           <div className="landing-hero-actions">
-            <Link href="/app/feed" className="btn landing-btn-primary">
+            <a href="#find-mint" className="btn landing-btn-primary">
+              find your mint
+            </a>
+            <Link href="/app/feed" className="btn landing-btn-secondary">
               open shill feed
             </Link>
-            <Link href="/app/onboarding" className="btn landing-btn-secondary">
-              new here?
-            </Link>
           </div>
+        </div>
+      </section>
+
+      <section className="landing-section landing-search-section" aria-label="Find mint">
+        <div className="landing-section-inner">
+          <ContractSearch variant="hero" />
         </div>
       </section>
 
@@ -114,19 +120,6 @@ export default function LandingPage() {
               <span className="callout-pnl up">+240</span>
             </li>
           </ul>
-        </div>
-      </section>
-
-      <section className="landing-section">
-        <div className="landing-section-inner landing-search-section">
-          <p className="landing-eyebrow">find your mint</p>
-          <h2 className="landing-h2">paste a contract</h2>
-          <p className="landing-body" style={{ textAlign: "center", maxWidth: 440, margin: "0 auto 1.25rem" }}>
-            DexScreener URL or CA binds you to that community.
-          </p>
-          <div className="landing-search-wrap">
-            <ContractSearch />
-          </div>
         </div>
       </section>
 

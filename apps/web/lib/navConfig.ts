@@ -25,6 +25,7 @@ export const BOTTOM_NAV: NavLink[] = [
 
 /** Desktop overflow + drawer secondary links. */
 export const MORE_NAV: NavLink[] = [
+  { href: "/#find-mint", label: "Find mint", mark: "mint" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
   { href: "/app/seasons", label: "Seasons", mark: "szn" },
   { href: "/app/notifications", label: "Alerts", mark: "ping" },
@@ -50,6 +51,7 @@ export const DRAWER_YOU: NavLink[] = [
 ];
 
 export const DRAWER_EXPLORE: NavLink[] = [
+  { href: "/#find-mint", label: "Find mint", mark: "◎" },
   { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
