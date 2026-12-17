@@ -148,7 +148,7 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
           <h2>Pick your community</h2>
           <p className="muted">Paste a contract address or DexScreener URL to join or create a community.</p>
           <div className="onboarding-discover-link">
-            <a href="/app/discover">Browse all communities →</a>
+            <a href="/app/discover">Search a coin to join →</a>
           </div>
           {!found ? (
             <>

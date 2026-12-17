@@ -52,9 +52,9 @@ export default function LandingPage() {
             Tactical KOL raids. One focus tweet. Prove the reply — climb the board when claims are live.
           </p>
           <div className="landing-hero-actions">
-            <a href="#find-mint" className="btn landing-btn-primary">
-              find your mint
-            </a>
+            <Link href="/app/discover" className="btn landing-btn-primary">
+              find a coin
+            </Link>
             <Link href="/app/feed" className="btn landing-btn-secondary">
               open shill feed
             </Link>
@@ -62,9 +62,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="landing-section landing-search-section" aria-label="Find mint">
+      <section className="landing-section landing-search-section" aria-label="Find a coin">
         <div className="landing-section-inner">
-          <ContractSearch variant="hero" />
+          <ContractSearch variant="hero" preferJoin />
         </div>
       </section>
 
@@ -146,6 +146,7 @@ export default function LandingPage() {
           <BrandMark href="/" />
           <div className="landing-footer-links">
             <Link href="/app/feed">shill</Link>
+            <Link href="/app/discover">find</Link>
             <Link href="/app">missions</Link>
             <Link href="/app/leaderboard">legends</Link>
             <Link href="/app/me">me</Link>
