@@ -396,6 +396,15 @@ label {
 .header-search-panel .contract-search-bar {
   flex-wrap: nowrap;
 }
+.header-search-panel .contract-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+.header-search-panel .contract-search-actions {
+  flex: 0 0 auto;
+  width: auto;
+}
 .header-search-close {
   flex: 0 0 auto;
   width: 36px;
@@ -435,6 +444,38 @@ label {
   min-width: 0;
   max-width: none;
   width: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.header-search-mobile .header-search-panel .contract-search,
+.header-search-mobile .header-search-panel .trend-mint-search {
+  grid-column: 1;
+  width: 100%;
+}
+.header-search-mobile .header-search-panel .header-search-close {
+  grid-column: 2;
+  grid-row: 1;
+}
+.header-search-mobile .header-search-panel .contract-search-bar {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.header-search-mobile .header-search-panel .contract-search-input {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.header-search-mobile .header-search-panel .contract-search-actions {
+  width: 100%;
+  display: flex;
+}
+.header-search-mobile .header-search-panel .contract-search-paste,
+.header-search-mobile .header-search-panel .contract-search-go {
+  flex: 1 1 0;
 }
 .header-search-desktop + .nav-more,
 .nav .nav-more {

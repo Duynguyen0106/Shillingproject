@@ -150,7 +150,8 @@ export default function CommunityRoomPage() {
         dexUrl: body.community.dexUrl
       });
     }
-    setStatus(body.note || "");
+    // Keep join note in the Join card; don't duplicate under the page.
+    setStatus(body.member ? body.note || "" : "");
     requestAnimationFrame(scrollToBottom);
   }, [scrollToBottom]);
 
@@ -417,9 +418,12 @@ export default function CommunityRoomPage() {
         </section>
       )}
 
-      {!connected && communityId && (
+      {!connected && communityId && data && (
         <div className="card room-join-card">
-          <p className="muted">Connect a wallet to join this community, read posts, and chat.</p>
+          <h3>Join ${data.community.ticker}</h3>
+          <p className="muted">
+            Connect a wallet to join — unlocks recent X posts/mentions and member chat.
+          </p>
           <ConnectWalletButton />
         </div>
       )}
