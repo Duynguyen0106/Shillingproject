@@ -43,7 +43,7 @@ import { ingestNormalizedPost, kolProfileData, parseWatchHandle, refreshCommunit
 import { liveListenerCount, postsCreatedSince, publishLiveFocus, publishLiveProof, publishLiveRaid, snapshotKol, subscribeLiveFeed, publishLeaderboardEvent, subscribeLeaderboard, leaderboardListenerCount, type LeaderboardEvent } from "./livefeed";
 import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
-import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
+import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus, canSteerFocus } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
   getTrendingCommunities,
@@ -2172,7 +2172,7 @@ export function createApp(prisma: PrismaClient) {
     res.json({ ...member, lead: await loadLeadSeat(prisma, req.params.id) });
   }));
 
-  // ── Community room: coin + chat + shill (members only for chat/shill) ──
+  // ── Community room: coin + chat + war-room raid (members only for chat/shill) ──
   app.get("/communities/:id/chat", asyncRoute(async (req, res) => {
     const community = await prisma.community.findUnique({
       where: { id: req.params.id },
@@ -2185,7 +2185,9 @@ export function createApp(prisma: PrismaClient) {
         imageUrl: true,
         dexUrl: true,
         description: true,
-        focusPostId: true
+        focusPostId: true,
+        focusAt: true,
+        focusById: true
       }
     });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -2224,22 +2226,37 @@ export function createApp(prisma: PrismaClient) {
     // Guests can see coin strip; chat/shill unlock after join.
     if (!isMember) {
       return res.json({
-        community,
+        community: {
+          id: community.id,
+          name: community.name,
+          ticker: community.ticker,
+          chainId: community.chainId,
+          contractAddress: community.contractAddress,
+          imageUrl: community.imageUrl,
+          dexUrl: community.dexUrl,
+          description: community.description
+        },
         member: false,
         memberCount,
         messages: [],
         focus,
+        canSteerFocus: false,
         talkTrack,
         shillCopy,
         posts: [],
-        note: "Join this community to chat and shill with the room."
+        raidTargets: [],
+        note: "Join this community to raid Top 100 KOLs and chat with the room."
       });
     }
 
     const { listChatMessages } = await import("./communityChat");
+    const { listRaidTargets } = await import("./raidTargets");
     const limit = Number(req.query.limit) || undefined;
     const before = typeof req.query.before === "string" ? req.query.before : undefined;
-    const [messages, rawPosts, shills] = await Promise.all([
+    const steer = wallet
+      ? await loadFocusSteer(prisma, community.id, wallet)
+      : { isLead: false, seatVacant: false };
+    const [messages, rawPosts, shills, raidPack] = await Promise.all([
       listChatMessages(prisma, community.id, { limit, before, viewerUserId }),
       prisma.feedPost?.findMany?.({
         where: { communityId: community.id },
@@ -2266,7 +2283,8 @@ export function createApp(prisma: PrismaClient) {
         },
         orderBy: { createdAt: "desc" },
         take: 200
-      }) ?? []
+      }) ?? [],
+      listRaidTargets(prisma, community, { limit: 8 }).catch(() => ({ weekKey: "", targets: [] }))
     ]);
     const posts = attachShillState(
       rawPosts.map((post) => ({ ...post, heat: postHeat(post) })),
@@ -2275,15 +2293,144 @@ export function createApp(prisma: PrismaClient) {
     ).slice(0, 24);
 
     res.json({
-      community,
+      community: {
+        id: community.id,
+        name: community.name,
+        ticker: community.ticker,
+        chainId: community.chainId,
+        contractAddress: community.contractAddress,
+        imageUrl: community.imageUrl,
+        dexUrl: community.dexUrl,
+        description: community.description
+      },
       member: true,
       memberCount,
       messages,
       focus,
+      canSteerFocus: canSteerFocus(steer),
       talkTrack,
       shillCopy,
-      posts
+      posts,
+      raidTargets: raidPack.targets,
+      weekKey: raidPack.weekKey
     });
+  }));
+
+  app.get("/communities/:id/raid/targets", asyncRoute(async (req, res) => {
+    const community = await prisma.community.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, ticker: true, contractAddress: true }
+    });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in to view raid targets" });
+    const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+    if (!user) return res.status(403).json({ error: "Join this community first" });
+    const membership = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: user.id, communityId: community.id } },
+      select: { id: true }
+    });
+    if (!membership) return res.status(403).json({ error: "Join this community first" });
+    const { listRaidTargets } = await import("./raidTargets");
+    const pack = await listRaidTargets(prisma, community, {
+      limit: Math.min(Number(req.query.limit) || 20, 40)
+    });
+    const focus = await loadCommunityFocus(prisma, await prisma.community.findUnique({
+      where: { id: community.id },
+      select: { id: true, focusPostId: true, focusAt: true, focusById: true }
+    }), user.id);
+    res.json({ communityId: community.id, focus, ...pack });
+  }));
+
+  /** One-shot: ensure feed post exists, then set focus (soft start / lead retarget). */
+  app.post("/communities/:id/raid/start", writeLimiter, asyncRoute(async (req, res) => {
+    const body = z.object({
+      feedPostId: z.string().min(1).optional(),
+      url: z.string().url().optional(),
+      authorHandle: z.string().optional(),
+      text: z.string().max(2000).optional()
+    }).parse(req.body ?? {});
+    if (!body.feedPostId && !body.url) {
+      return res.status(400).json({ error: "Pass feedPostId or an X status url" });
+    }
+    const wallet = resolveActorWallet(req);
+    if (!wallet) return res.status(401).json({ error: "Connect a wallet and sign in first" });
+    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    let user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) user = await prisma.user.create({ data: { wallet } });
+    const member = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: user.id, communityId: community.id } }
+    });
+    if (!member) return res.status(403).json({ error: "Join this mint before starting a raid" });
+
+    let post = body.feedPostId
+      ? await prisma.feedPost.findUnique({ where: { id: body.feedPostId } })
+      : null;
+    if (post && post.communityId !== community.id) {
+      return res.status(404).json({ error: "Post not found" });
+    }
+
+    if (!post && body.url) {
+      const parsed = parseXStatusUrl(body.url);
+      if (!parsed) return res.status(400).json({ error: "Use an X status URL like https://x.com/user/status/123" });
+      const handle = parseXHandle(body.authorHandle || parsed.handle || "") ?? parsed.handle ?? "unknown";
+      let text = body.text?.trim() || "";
+      if (!text) text = `Raid target from @${handle}`;
+      const mention = mentionMatches(text, community.ticker, community.contractAddress);
+      const result = await ingestNormalizedPost(
+        prisma,
+        community,
+        {
+          id: parsed.id,
+          url: parsed.url,
+          authorHandle: handle,
+          text,
+          postedAt: new Date()
+        },
+        mention ? FeedPostKind.MENTION : FeedPostKind.KOL_POST,
+        null,
+        wallet
+      );
+      post = result.post;
+      const { ensureCampaignForPost } = await import("./campaign");
+      await ensureCampaignForPost(prisma, {
+        communityId: community.id,
+        feedPostId: post.id,
+        targetUrl: post.url,
+        sharedByUserId: user.id
+      }).catch(() => null);
+    }
+
+    if (!post) return res.status(404).json({ error: "Post not found" });
+
+    const live = isFocusLive(community);
+    const { isLead, seatVacant } = await loadFocusSteer(prisma, community.id, wallet);
+    const allowed = focusChangeAllowed({
+      action: "set",
+      isLead,
+      seatVacant,
+      live,
+      currentPostId: community.focusPostId,
+      nextPostId: post.id
+    });
+    if (!allowed.ok) {
+      return res.status(403).json({
+        error: allowed.error,
+        focus: await loadCommunityFocus(prisma, community, user.id)
+      });
+    }
+
+    const samePost = live && community.focusPostId === post.id;
+    const focus = samePost && !isLead
+      ? await loadCommunityFocus(prisma, community, user.id)
+      : await decorateFocusWithStats(
+        prisma,
+        await setFocusRaid(prisma, community, post, user, { announce: !(samePost && isLead) }),
+        user.id
+      );
+    await touchMemberActivity(prisma, user.id, community.id);
+    res.json({ focus, post, url: post.url });
   }));
 
   app.post("/communities/:id/chat", writeLimiter, asyncRoute(async (req, res) => {

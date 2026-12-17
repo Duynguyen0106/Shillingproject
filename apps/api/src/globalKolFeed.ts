@@ -17,9 +17,13 @@ type SeedKol = { handle: string; displayName?: string };
 
 export function loadTopCryptoKolSeed(): SeedKol[] {
   const candidates = [
-    join(__dirname, "../data/top-crypto-kols.json"),
+    // Docker runner WORKDIR is /app/apps/api
     join(process.cwd(), "data/top-crypto-kols.json"),
-    join(process.cwd(), "apps/api/data/top-crypto-kols.json")
+    join(process.cwd(), "apps/api/data/top-crypto-kols.json"),
+    // Compiled dist → ../data ; tsx src → ../data from src/
+    join(__dirname, "../data/top-crypto-kols.json"),
+    join(__dirname, "../../data/top-crypto-kols.json"),
+    join(__dirname, "data/top-crypto-kols.json")
   ];
   for (const path of candidates) {
     try {
@@ -29,6 +33,8 @@ export function loadTopCryptoKolSeed(): SeedKol[] {
       /* try next */
     }
   }
+  // eslint-disable-next-line no-console
+  console.warn("[globalKol] top-crypto-kols.json not found — Top 100 directory will be empty");
   return [];
 }
 
