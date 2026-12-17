@@ -1,6 +1,5 @@
 import Link from "next/link";
 import BrandMark from "./BrandMark";
-import ContractSearch from "./ContractSearch";
 
 export default function LandingPage() {
   return (
@@ -9,10 +8,10 @@ export default function LandingPage() {
         <div className="landing-nav-inner">
           <BrandMark />
           <div className="landing-nav-links">
-            <Link href="/app/leaderboard">board</Link>
+            <Link href="/app/leaderboard">trending</Link>
             <Link href="/app/chat">room</Link>
-            <Link href="/app/discover" className="btn landing-nav-cta">
-              find a mint
+            <Link href="/app/leaderboard" className="btn landing-nav-cta">
+              see trending
             </Link>
           </div>
         </div>
@@ -49,77 +48,41 @@ export default function LandingPage() {
           </p>
           <h1 className="landing-h1">where raiders get buff.</h1>
           <p className="landing-subtitle">
-            Tactical KOL raids. One focus tweet. Prove the reply — climb the board when claims are live.
+            Top trending coins. Join a mint’s community — see X talk, chat with members, move together.
           </p>
           <div className="landing-hero-actions">
-            <Link href="/app/discover" className="btn landing-btn-primary">
-              find a coin
+            <Link href="/app/leaderboard" className="btn landing-btn-primary">
+              see trending
             </Link>
             <Link href="/app/chat" className="btn landing-btn-secondary">
-              open community room
+              open room
             </Link>
           </div>
-        </div>
-      </section>
-
-      <section className="landing-section landing-search-section" aria-label="Find a coin">
-        <div className="landing-section-inner">
-          <ContractSearch variant="hero" preferJoin />
         </div>
       </section>
 
       <section className="landing-section">
         <div className="landing-section-inner">
           <p className="landing-eyebrow">the loop</p>
-          <h2 className="landing-h2">signal → focus → prove → buff</h2>
+          <h2 className="landing-h2">trending → join → room</h2>
           <ol className="landing-loop">
             <li>
-              <strong>Join a mint</strong>
-              <span>Connect with SIWE and bind a community ticker.</span>
+              <strong>See what’s hot</strong>
+              <span>Open Home for top trending coins (Dex bootstrap today).</span>
             </li>
             <li>
-              <strong>Ride the feed</strong>
-              <span>KOL posts land live. Leads lock one focus raid.</span>
+              <strong>Join the mint</strong>
+              <span>Each token has one community — like an X community for that CA.</span>
             </li>
             <li>
-              <strong>Prove the reply</strong>
-              <span>Paste your X status URL. Auto-score runs when X linking is verified on this deploy.</span>
+              <strong>Read & talk</strong>
+              <span>Recent X posts and mentions, member chat, and clear coin info in one room.</span>
             </li>
             <li>
-              <strong>Get buff</strong>
-              <span>Points, streaks, seasons — redeem when the claim signer is live.</span>
+              <strong>Paste a CA anytime</strong>
+              <span>Use the compact search in the top bar — no giant search block.</span>
             </li>
           </ol>
-        </div>
-      </section>
-
-      <section className="landing-section landing-section-alt">
-        <div className="landing-section-inner landing-split">
-          <div>
-            <p className="landing-eyebrow">social-first raids</p>
-            <h2 className="landing-h2">never miss the call</h2>
-            <p className="landing-body">
-              A pump-style live stream of callouts, with fomo-grade legend boards. One composition
-              for the room: everyone on the same tweet until the lead moves focus.
-            </p>
-          </div>
-          <ul className="landing-callout-preview" aria-hidden>
-            <li className="landing-callout-row">
-              <span className="callout-handle">@cz_binance</span>
-              <span className="callout-text">Whale buy narrative — reply here only</span>
-              <span className="callout-pnl up">+120</span>
-            </li>
-            <li className="landing-callout-row">
-              <span className="callout-handle">@elonmusk</span>
-              <span className="callout-text">Focus raid · 142 raiders · 12m left</span>
-              <span className="callout-pnl live">LIVE</span>
-            </li>
-            <li className="landing-callout-row">
-              <span className="callout-handle">you</span>
-              <span className="callout-text">Proof scored · streak day 5</span>
-              <span className="callout-pnl up">+240</span>
-            </li>
-          </ul>
         </div>
       </section>
 
@@ -128,14 +91,14 @@ export default function LandingPage() {
           <p className="landing-brand-hero landing-brand-hero-sm">
             shill<span className="landing-buff-word">buff</span>
           </p>
-          <h2 className="landing-cta-h2">make your name on the raid.</h2>
-          <p className="landing-cta-sub">Connect a wallet, verify X, and get buff with every proved shill.</p>
+          <h2 className="landing-cta-h2">pick a coin. join the room.</h2>
+          <p className="landing-cta-sub">Trending first. Community next. Chat and X activity in one place.</p>
           <div className="landing-hero-actions">
-            <Link href="/app/onboarding" className="btn landing-btn-primary">
-              enter onboarding
+            <Link href="/app/leaderboard" className="btn landing-btn-primary">
+              see trending
             </Link>
-            <Link href="/app/leaderboard" className="btn landing-btn-secondary">
-              view board
+            <Link href="/app/onboarding" className="btn landing-btn-secondary">
+              enter onboarding
             </Link>
           </div>
         </div>
@@ -145,10 +108,8 @@ export default function LandingPage() {
         <div className="landing-footer-inner">
           <BrandMark href="/" />
           <div className="landing-footer-links">
+            <Link href="/app/leaderboard">home</Link>
             <Link href="/app/chat">room</Link>
-            <Link href="/app/discover">find</Link>
-            <Link href="/app/leaderboard">board</Link>
-            <Link href="/app">missions</Link>
             <Link href="/app/me">me</Link>
           </div>
           <div className="landing-footer-copy">© 2026 ShillBuff. Buff the raid. DYOR. Not financial advice.</div>

@@ -7,7 +7,6 @@ import { getStoredCommunityId } from "../lib/community";
 import { FOCUS_EVENT, PROOF_EVENT, RAID_EVENT, SHILL_EVENT, runShill, type FocusRaid } from "../lib/shillAction";
 import { shortAddress } from "../lib/session";
 import { useConnectedWallet } from "../lib/useConnectedWallet";
-import ContractSearch from "./ContractSearch";
 import ProofPaste from "./ProofPaste";
 import RaidScoreboard from "./RaidScoreboard";
 
@@ -120,10 +119,14 @@ export default function CommunityBanner() {
     return (
       <div className="community-banner community-banner-unbind">
         <div className="community-banner-copy">
-          <strong>Find a coin</strong>
-          <span className="muted">Search a ticker or paste a CA — join the community for that mint.</span>
+          <strong>No coin selected</strong>
+          <span className="muted">
+            Open Home for trending coins, or paste a contract in the search control above.
+          </span>
         </div>
-        <ContractSearch variant="banner" preferJoin />
+        <Link className="btn secondary btn-compact" href="/app/leaderboard">
+          See trending
+        </Link>
       </div>
     );
   }

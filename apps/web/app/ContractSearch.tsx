@@ -108,9 +108,15 @@ export default function ContractSearch({
         setStatus(body?.error || "Join failed.");
         return;
       }
-      storeCommunity({ id: community.id, ticker: community.ticker, name: community.name });
-      setStatus(`Joined $${community.ticker}. Opening shill…`);
-      window.location.href = "/app/feed";
+      storeCommunity({
+        id: community.id,
+        ticker: community.ticker,
+        name: community.name,
+        chainId: community.chainId,
+        contractAddress: community.contractAddress
+      });
+      setStatus(`Joined $${community.ticker}. Opening community room…`);
+      window.location.href = "/app/chat";
     } catch {
       setStatus("Join failed. Check your connection.");
     } finally {
@@ -255,7 +261,7 @@ export default function ContractSearch({
 
       {(variant === "banner" || variant === "compact") && (
         <label className="contract-search-banner-label" htmlFor={inputId}>
-          {variant === "compact" ? "Search coin" : "Find coin"}
+          {variant === "compact" ? "Contract address" : "Find coin"}
         </label>
       )}
 
@@ -282,11 +288,17 @@ export default function ContractSearch({
             }
           }}
           placeholder={
-            variant === "banner"
-              ? "Ticker, name, or CA…"
-              : "$PEPE, coin name, or contract…"
+            variant === "compact"
+              ? "Paste contract address…"
+              : variant === "banner"
+                ? "Paste CA…"
+                : "$PEPE, coin name, or contract…"
           }
-          aria-label="Search coin by ticker, name, or contract"
+          aria-label={
+            variant === "compact" || variant === "banner"
+              ? "Paste contract address"
+              : "Search coin by ticker, name, or contract"
+          }
         />
         <div className="contract-search-actions">
           <button
@@ -333,25 +345,37 @@ export default function ContractSearch({
           </div>
           <div className="coin-find-result-actions">
             {hit.community ? (
-              <button
-                type="button"
-                className="btn"
-                disabled={joining}
-                onClick={() => void joinCommunity(hit.community!)}
-              >
-                {joining ? "Joining…" : `Join $${hit.community.ticker}`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={joining}
+                  onClick={() => void joinCommunity(hit.community!)}
+                >
+                  {joining ? "Joining…" : `Join $${hit.community.ticker}`}
+                </button>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => {
+                    storeCommunity({
+                      id: hit.community!.id,
+                      ticker: hit.community!.ticker,
+                      name: hit.community!.name,
+                      chainId: hit.community!.chainId ?? hit.token.chainId,
+                      contractAddress: hit.community!.contractAddress ?? hit.token.address
+                    });
+                    window.location.href = "/app/chat";
+                  }}
+                >
+                  Open room
+                </button>
+              </>
             ) : (
               <Link className="btn" href={`/c/${hit.token.chainId}/${hit.token.address}`}>
                 Open hub & create
               </Link>
             )}
-            <Link
-              className="btn secondary"
-              href={`/c/${hit.token.chainId}/${hit.token.address}`}
-            >
-              Token hub
-            </Link>
           </div>
         </div>
       )}

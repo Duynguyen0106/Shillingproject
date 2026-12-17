@@ -2244,7 +2244,7 @@ export function createApp(prisma: PrismaClient) {
       prisma.feedPost?.findMany?.({
         where: { communityId: community.id },
         orderBy: { postedAt: "desc" },
-        take: 8,
+        take: 40,
         select: {
           id: true,
           kind: true,
@@ -2272,7 +2272,7 @@ export function createApp(prisma: PrismaClient) {
       rawPosts.map((post) => ({ ...post, heat: postHeat(post) })),
       shills,
       viewerUserId
-    ).slice(0, 6);
+    ).slice(0, 24);
 
     res.json({
       community,

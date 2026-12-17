@@ -403,6 +403,21 @@ function CommunityBoardInner() {
     }
   }
 
+  function openTrendRoom(row: TrendRow) {
+    if (row.communityId) {
+      storeCommunity({
+        id: row.communityId,
+        ticker: row.ticker,
+        name: row.name,
+        chainId: row.chainId,
+        contractAddress: row.contractAddress
+      });
+      router.push("/app/chat");
+      return;
+    }
+    router.push(row.href);
+  }
+
   async function joinTrend(row: TrendRow, e?: MouseEvent) {
     e?.stopPropagation();
     if (!row.communityId) {
@@ -422,13 +437,15 @@ function CommunityBoardInner() {
     <main className="container board-page">
       <div className="cl-header">
         <div>
-          <div className="kicker">community board</div>
+          <div className="kicker">home</div>
           <h1 className="cl-h1">
-            trending & legends
+            {tab === "trending" ? "top trending" : "legends"}
             {tab === "legends" ? <LiveDot active={connected} /> : null}
           </h1>
           <p className="muted cl-sub">
-            One board for hot coins and live raid ranks. Pick a mint, join, then open the room to chat and shill.
+            {tab === "trending"
+              ? "Hot coins first. Tap a mint to open its community room — coin info, X posts, and chat."
+              : "Live raid ranks across communities. Join a mint, then hang in the room."}
           </p>
         </div>
         {tab === "legends" ? (
@@ -547,7 +564,7 @@ function CommunityBoardInner() {
           ) : trendRows.length === 0 ? (
             <div className="card">
               <p>
-                No trending coins yet. <Link href="/app/discover">Search a mint on Find</Link>.
+                No trending coins yet. Paste a contract in the top search, or try again shortly.
               </p>
             </div>
           ) : (
@@ -581,11 +598,11 @@ function CommunityBoardInner() {
                     className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}`}
                     role="link"
                     tabIndex={0}
-                    onClick={() => router.push(row.href)}
+                    onClick={() => openTrendRoom(row)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        router.push(row.href);
+                        openTrendRoom(row);
                       }
                     }}
                   >
@@ -650,9 +667,13 @@ function CommunityBoardInner() {
                       </>
                     )}
                     <div className="cl-row-actions" onClick={(e) => e.stopPropagation()}>
-                      <Link className="btn secondary cl-missions-btn" href={row.href}>
-                        Open
-                      </Link>
+                      <button
+                        type="button"
+                        className="btn secondary cl-missions-btn"
+                        onClick={() => openTrendRoom(row)}
+                      >
+                        {row.communityId ? "Room" : "Hub"}
+                      </button>
                       <button
                         type="button"
                         className="btn cl-join-btn"
@@ -697,7 +718,7 @@ function CommunityBoardInner() {
           ) : sortedRows.length === 0 ? (
             <div className="card">
               <p>
-                No communities yet. <Link href="/app/discover">Find a coin</Link> to start one.
+                No communities yet. Paste a CA in the top search to open a mint hub and start one.
               </p>
             </div>
           ) : (
@@ -816,16 +837,13 @@ function CommunityBoardInner() {
       )}
 
       <div className="cl-cta-box">
-        <div className="cl-cta-icon">FIND</div>
+        <div className="cl-cta-icon">CA</div>
         <div>
           <div className="cl-cta-title">Looking for a specific mint?</div>
           <div className="cl-cta-sub">
-            Search by ticker, name, or contract on Find — then join and land in the community room.
+            Use Paste CA in the top bar — then open the community room for that token.
           </div>
         </div>
-        <Link href="/app/discover" className="btn cl-cta-btn">
-          Find a coin
-        </Link>
       </div>
     </main>
   );
