@@ -13,10 +13,15 @@ import CoinIntel from "./CoinIntel";
 import type { FocusRaid } from "../../../../lib/shillAction";
 
 function ShareCommunityBtn({ ticker, communityUrl }: { ticker: string; communityUrl: string }) {
-  const text = `Raiding $${ticker} on ShillBuff! 🚀 Coordinate shills, earn points, redeem tokens.\n\nJoin: ${communityUrl}`;
+  const text = `Raiding $${ticker} on ShillBuff — mint hub + community room.\n\n${communityUrl}`;
   return (
-    <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="btn share-on-x-btn">
-      𝕏 Share on X
+    <a
+      href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`}
+      target="_blank"
+      rel="noreferrer"
+      className="btn share-on-x-btn"
+    >
+      Share on X
     </a>
   );
 }
@@ -99,6 +104,7 @@ type LookupResponse = {
     description?: string | null;
     xCommunityUrl?: string | null;
     xCommunityId?: string | null;
+    memberCount?: number;
   } | null;
   lead?: LeadSeat | null;
   you?: Membership | null;
@@ -133,20 +139,49 @@ function formatPrice(raw: string | null | undefined): string {
   return `$${n.toExponential(2)}`;
 }
 
+function formatCompactCount(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}K`;
+  return n.toLocaleString();
+}
+
+function trustLabel(level: TrustReport["level"]): string {
+  if (level === "high-risk") return "High risk";
+  if (level === "caution") return "Caution";
+  return "OK";
+}
+
+function socialLabel(type: string): string {
+  const t = type.trim().toLowerCase();
+  if (t === "twitter" || t === "x") return "X";
+  if (t === "telegram") return "Telegram";
+  if (t === "discord") return "Discord";
+  if (!t) return "Link";
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export default function TokenHub({ chain, address }: { chain: string; address: string }) {
   const { connected, wallet } = useConnectedWallet();
   const [data, setData] = useState<LookupResponse | null>(null);
   const [missions, setMissions] = useState<Mission[]>([]);
-  const [status, setStatus] = useState("Loading DexScreener…");
+  const [status, setStatus] = useState("Loading mint…");
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [xUrl, setXUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const load = async () => {
+      setLoading(true);
+      setStatus("Loading mint…");
       const walletQs = getStoredWallet() ? `&wallet=${encodeURIComponent(getStoredWallet())}` : "";
-      const res = await fetch(`${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`);
+      const res = await fetch(
+        `${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`
+      );
       if (!res.ok) {
+        setData(null);
+        setLoading(false);
         setStatus("Token not found on DexScreener. Check the chain and contract.");
         return;
       }
@@ -163,6 +198,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           dexUrl: body.community.dexUrl
         });
       }
+      setLoading(false);
       setStatus("");
     };
     void load();
@@ -189,7 +225,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       return;
     }
     setBusy(true);
-    setStatus("Binding this contract to a ShillBuff community...");
+    setStatus("Starting this mint’s community…");
     const res = await fetch(`${API_BASE}/communities/from-token`, {
       method: "POST",
       headers: authHeaders(),
@@ -215,7 +251,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     });
     setData((current) => ({
       token: current?.token ?? body.token,
-      community: body.community,
+      community: { ...body.community, memberCount: body.community.memberCount ?? 1 },
       warning: current?.warning,
       trust: current?.trust,
       listings: current?.listings,
@@ -223,11 +259,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       lead: body.lead ?? current?.lead,
       you: body.you ?? current?.you
     }));
-    setStatus(
-      body.created
-        ? "Community created — opening the room."
-        : "Joined — opening the community room."
-    );
+    setStatus(body.created ? "Community created — opening the room." : "Joined — opening the room.");
     setBusy(false);
     window.setTimeout(() => {
       window.location.href = "/app/chat";
@@ -241,7 +273,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       return;
     }
     setBusy(true);
-    setStatus("Claiming the CTO lead seat...");
+    setStatus("Claiming the CTO lead seat…");
     const res = await fetch(`${API_BASE}/communities/${communityId}/lead/claim`, {
       method: "POST",
       headers: authHeaders(),
@@ -250,7 +282,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     const body = await res.json().catch(() => ({}));
     if (res.status === 409) {
       setStatus(body.error || "An active CTO already holds this mint.");
-      if (body.lead) setData((current) => current ? { ...current, lead: body.lead } : current);
+      if (body.lead) setData((current) => (current ? { ...current, lead: body.lead } : current));
       setBusy(false);
       return;
     }
@@ -259,8 +291,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       setBusy(false);
       return;
     }
-    setData((current) => current ? { ...current, lead: body.lead, you: body.you } : current);
-    setStatus("You are the CTO lead for this mint. The community stays on this contract.");
+    setData((current) => (current ? { ...current, lead: body.lead, you: body.you } : current));
+    setStatus("You are the CTO lead for this mint.");
     setBusy(false);
   }
 
@@ -268,7 +300,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     const communityId = data?.community?.id;
     if (!wallet || !communityId) return;
     setBusy(true);
-    setStatus("Resigning CTO lead...");
+    setStatus("Resigning CTO lead…");
     const res = await fetch(`${API_BASE}/communities/${communityId}/lead/resign`, {
       method: "POST",
       headers: authHeaders(),
@@ -280,8 +312,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       setBusy(false);
       return;
     }
-    setData((current) => current ? { ...current, lead: body.lead, you: body.you } : current);
-    setStatus("You resigned. Another joined wallet can claim CTO on this same mint.");
+    setData((current) => (current ? { ...current, lead: body.lead, you: body.you } : current));
+    setStatus("You resigned. Another joined wallet can claim CTO on this mint.");
     setBusy(false);
   }
 
@@ -292,7 +324,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       return;
     }
     setBusy(true);
-    setStatus("Binding X Community to this mint...");
+    setStatus("Linking X Community…");
     const res = await fetch(`${API_BASE}/communities/${communityId}/x-community`, {
       method: "POST",
       headers: authHeaders(),
@@ -304,12 +336,20 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       setBusy(false);
       return;
     }
-    setData((current) => current ? {
-      ...current,
-      community: { ...current.community!, xCommunityUrl: body.xCommunity?.url, xCommunityId: body.xCommunity?.id }
-    } : current);
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            community: {
+              ...current.community!,
+              xCommunityUrl: body.xCommunity?.url,
+              xCommunityId: body.xCommunity?.id
+            }
+          }
+        : current
+    );
     setXUrl(body.xCommunity?.url || xUrl);
-    setStatus("X Community linked to this mint. New missions get a bonus post-in-community task.");
+    setStatus("X Community linked. New missions can include a post-in-community task.");
     setBusy(false);
   }
 
@@ -320,11 +360,15 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const lead = data?.lead;
   const you = data?.you;
   const otherChains = (data?.listings ?? []).filter((listing) => listing.chainId !== chain);
-  const isYouLead = Boolean(you?.isLead || (wallet && lead?.wallet && wallet.toLowerCase() === lead.wallet.toLowerCase()));
+  const isYouLead = Boolean(
+    you?.isLead || (wallet && lead?.wallet && wallet.toLowerCase() === lead.wallet.toLowerCase())
+  );
+  const isMember = Boolean(you);
 
   const change = token?.priceChange24h;
   const changeUp = typeof change === "number" ? change >= 0 : null;
   const age = token ? pairAge(token.pairCreatedAt) : null;
+  const ticker = token?.symbol || community?.ticker || "TOKEN";
 
   async function copyCa() {
     if (!token?.address) return;
@@ -337,36 +381,83 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     }
   }
 
+  function leadCopy(): string | null {
+    if (!lead) return null;
+    if (lead.reason === "occupied" && lead.wallet) {
+      const seat =
+        typeof lead.remainingMs === "number"
+          ? ` · seat opens in ${formatRemaining(lead.remainingMs)} if quiet`
+          : "";
+      return `CTO lead: ${lead.displayName || shortAddress(lead.wallet)}${seat}`;
+    }
+    if (lead.reason === "inactive") return "CTO seat open — previous lead went quiet 48h.";
+    return "No CTO lead — a joined wallet can claim the seat.";
+  }
+
   return (
     <main className="container coin-hub">
-      <div className="kicker">Coin hub · contract-verified</div>
-      <h1>{token ? `${token.name}` : "Token lookup"}</h1>
-      {token && (
-        <p className="muted coin-hub-sub">
-          <strong>${token.symbol}</strong>
-          {" · "}
-          {token.chainId}
-          {token.dexId ? ` · ${token.dexId}` : ""}
-          {age ? ` · ${age}` : ""}
-        </p>
+      <div className="kicker">ShillBuff · mint hub</div>
+      <h1>{loading && !token ? "…" : `$${ticker}`}</h1>
+      <p className="muted coin-hub-sub">
+        {token ? (
+          <>
+            {token.name}
+            {" · "}
+            {token.chainId}
+            {token.dexId ? ` · ${token.dexId}` : ""}
+            {age ? ` · ${age}` : ""}
+          </>
+        ) : loading ? (
+          "Fetching DexScreener market data…"
+        ) : (
+          "Contract-bound community for this mint"
+        )}
+      </p>
+
+      {loading && !token && (
+        <div className="card coin-hub-identity coin-hub-skeleton" aria-busy="true">
+          <div className="coin-hub-skel-line wide" />
+          <div className="coin-hub-skel-line" />
+          <div className="coin-hub-skel-grid">
+            <div className="coin-hub-skel-line" />
+            <div className="coin-hub-skel-line" />
+            <div className="coin-hub-skel-line" />
+            <div className="coin-hub-skel-line" />
+          </div>
+        </div>
       )}
 
       {token && (
-        <div className="card coin-hub-identity">
+        <section className="card coin-hub-identity" aria-label="Mint market data">
           <div className="row coin-hub-identity-top">
             {token.imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={token.imageUrl} alt="" width={48} height={48} className="coin-hub-logo" />
             )}
             <div className="coin-hub-identity-meta">
-              <div className="row">
+              <div className="row coin-hub-badges">
                 <span className="badge">{token.chainId}</span>
-                {proof?.communityTakeover && <span className="badge paid">Dex CTO</span>}
-                {proof?.paidProfile && <span className="badge ok">Paid profile</span>}
-                {proof?.ads && <span className="badge">Dex ads</span>}
+                {proof?.communityTakeover && (
+                  <span className="badge paid" title="DexScreener community takeover order">
+                    Community takeover
+                  </span>
+                )}
+                {proof?.paidProfile && (
+                  <span className="badge ok" title="Paid DexScreener token profile">
+                    Paid profile
+                  </span>
+                )}
+                {proof?.ads && (
+                  <span className="badge" title="Active DexScreener ads">
+                    Ads
+                  </span>
+                )}
                 {trust && (
-                  <span className={`badge ${trust.level === "high-risk" ? "high" : trust.level === "caution" ? "caution" : "ok"}`}>
-                    trust: {trust.level}
+                  <span
+                    className={`badge ${trust.level === "high-risk" ? "high" : trust.level === "caution" ? "caution" : "ok"}`}
+                    title={trust.reasons.slice(0, 3).join(" · ") || "Dex market signals"}
+                  >
+                    Trust: {trustLabel(trust.level)}
                   </span>
                 )}
               </div>
@@ -391,79 +482,85 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               <strong>{formatUsd(token.volume24hUsd)}</strong>
             </div>
             <div className="coin-hub-stat">
-              <span className="muted">FDV</span>
-              <strong>{formatUsd(token.fdvUsd ?? undefined)}</strong>
-            </div>
-            <div className="coin-hub-stat">
               <span className="muted">MCap</span>
               <strong>{formatUsd(token.marketCapUsd ?? undefined)}</strong>
             </div>
             <div className="coin-hub-stat">
-              <span className="muted">Buys / Sells</span>
+              <span className="muted">Buys / Sells 24h</span>
               <strong>
-                {token.buys24h ?? "—"} / {token.sells24h ?? "—"}
+                {formatCompactCount(token.buys24h)} / {formatCompactCount(token.sells24h)}
               </strong>
-            </div>
-            <div className="coin-hub-stat">
-              <span className="muted">Pair age</span>
-              <strong>{age ?? "—"}</strong>
             </div>
           </div>
 
+          {trust && trust.level !== "ok" && trust.reasons[0] ? (
+            <p className="coin-hub-trust-inline muted" role="status">
+              {trust.reasons[0]}
+              {trust.reasons.length > 1 ? " · See trust signals below." : ""}
+            </p>
+          ) : null}
+
           <div className="coin-hub-ca">
-            <code className="ca-full" title={token.address}>{token.address}</code>
+            <code className="ca-full" title={token.address}>
+              {token.address}
+            </code>
             <button type="button" className="btn secondary btn-compact" onClick={() => void copyCa()}>
               {copied ? "Copied" : "Copy CA"}
             </button>
           </div>
-          {(token.pairAddress || token.dexId) && (
-            <p className="muted coin-hub-pair">
-              {token.dexId ? `DEX ${token.dexId}` : "Pair"}
-              {token.pairAddress ? ` · ${shortAddress(token.pairAddress)}` : ""}
-            </p>
-          )}
+
           <div className="row coin-hub-links">
             <a href={token.dexUrl} target="_blank" rel="noreferrer">
               DexScreener ↗
             </a>
             {(token.websites ?? []).slice(0, 2).map((url) => (
               <a key={url} href={url} target="_blank" rel="noreferrer">
-                Website
+                Website ↗
               </a>
             ))}
-            {(token.socials ?? []).slice(0, 4).map((social) => (
+            {(token.socials ?? []).slice(0, 3).map((social) => (
               <a key={social.url} href={social.url} target="_blank" rel="noreferrer">
-                {social.type}
+                {socialLabel(social.type)} ↗
               </a>
             ))}
           </div>
           <p className="muted coin-hub-warning">
-            {data?.warning || "Match the CA yourself. Telegram names can be cloned — this contract cannot."}
+            Match this CA — Telegram/Discord names can be cloned.
           </p>
-        </div>
+        </section>
       )}
 
+      {/* Primary job: start / join / open the community room */}
       {community ? (
-        <div className="card coin-hub-community">
+        <section className="card coin-hub-community" aria-label="Community">
           <div className="row coin-intel-head">
-            <h3>ShillBuff community</h3>
-            {you?.isLead && <span className="badge ok">You are CTO lead</span>}
+            <div>
+              <h3>
+                ${community.ticker} room
+                {typeof community.memberCount === "number" ? (
+                  <span className="muted coin-hub-member-count">
+                    {" "}
+                    · {community.memberCount.toLocaleString()}{" "}
+                    {community.memberCount === 1 ? "member" : "members"}
+                  </span>
+                ) : null}
+              </h3>
+              <p className="muted coin-hub-community-name">{community.name}</p>
+            </div>
+            {you?.isLead && <span className="badge ok">You are CTO</span>}
+            {isMember && !you?.isLead && <span className="badge">Joined</span>}
           </div>
-          {community.description && <p className="muted">{community.description}</p>}
-          {lead && (
-            <p className="muted">
-              {lead.reason === "occupied" && lead.wallet
-                ? `CTO lead: ${lead.displayName || shortAddress(lead.wallet)}${typeof lead.remainingMs === "number" ? ` · seat opens in ${formatRemaining(lead.remainingMs)} if quiet` : ""}`
-                : lead.reason === "inactive"
-                  ? "CTO seat open — previous lead went quiet 48h."
-                  : "No CTO lead — a joined wallet can claim the seat."}
-            </p>
-          )}
+
+          {leadCopy() && <p className="muted">{leadCopy()}</p>}
+
           {community.xCommunityUrl && (
             <p>
-              <a href={community.xCommunityUrl} target="_blank" rel="noreferrer">Open X Community ↗</a>
+              <a href={community.xCommunityUrl} target="_blank" rel="noreferrer">
+                Open X Community ↗
+              </a>
             </p>
           )}
+
           {connected && isYouLead && !lead?.vacant && (
             <div className="coin-hub-xbind">
               <label>
@@ -474,88 +571,85 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                   placeholder="https://x.com/i/communities/…"
                 />
               </label>
-              <button className="btn secondary btn-compact" disabled={busy} onClick={() => void bindXCommunity()}>
-                {community.xCommunityUrl ? "Update" : "Bind"}
+              <button
+                className="btn secondary btn-compact"
+                disabled={busy}
+                onClick={() => void bindXCommunity()}
+              >
+                {community.xCommunityUrl ? "Update" : "Link X"}
               </button>
             </div>
           )}
-          <div className="row">
+
+          <div className="row coin-hub-cta-row">
             {!connected && <ConnectWalletButton />}
-            {connected && !you && (
-              <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>Join this mint</button>
-            )}
-            {connected && lead?.vacant && (
-              <button className="btn" disabled={busy} onClick={() => void claimLead()}>
-                {isYouLead ? "Keep CTO lead" : "Claim CTO lead"}
+            {connected && !isMember && (
+              <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>
+                Join & open room
               </button>
             )}
-            {connected && isYouLead && lead && lead.reason !== "resigned" && (
-              <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>Resign CTO</button>
+            {isMember && (
+              <Link className="btn" href="/app/chat">
+                Open room
+              </Link>
             )}
-            <Link className="btn" href="/app/chat">Open community room</Link>
-            <Link className="btn secondary" href="/app/feed">Full shill feed</Link>
-            <Link className="btn secondary" href="/app">Missions</Link>
+            {connected && lead?.vacant && (
+              <button className="btn secondary" disabled={busy} onClick={() => void claimLead()}>
+                Claim CTO lead
+              </button>
+            )}
+            {connected && isYouLead && lead && lead.reason !== "resigned" && !lead.vacant && (
+              <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>
+                Resign CTO
+              </button>
+            )}
           </div>
-        </div>
-      ) : (
-        <div className="card coin-hub-community">
-          <h3>No community bound yet</h3>
-          <p className="muted">
-            First connected wallet to bind this contract creates the only ShillBuff community for it.
+          <p className="muted coin-hub-cta-hint">
+            Room = chat, X talk, and raids for this contract. Hub stays the mint intel page.
           </p>
-          {connected ? (
-            <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>Bind contract and open community</button>
-          ) : (
-            <ConnectWalletButton />
-          )}
-        </div>
-      )}
+        </section>
+      ) : token ? (
+        <section className="card coin-hub-community" aria-label="Start community">
+          <h3>No community yet</h3>
+          <p className="muted">
+            First wallet to start binds this CA to the only ShillBuff room — chat, X talk, raids.
+          </p>
+          <div className="row coin-hub-cta-row">
+            {connected ? (
+              <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>
+                Start community room
+              </button>
+            ) : (
+              <ConnectWalletButton />
+            )}
+          </div>
+        </section>
+      ) : null}
 
-      {data?.focus && <FocusRaidCard focus={data.focus} />}
+      {data?.focus && <FocusRaidCard focus={data.focus} showRoomLink={false} />}
 
-      {community && (
-        <div className="card">
+      {community && missions.length > 0 && (
+        <section className="card coin-hub-missions" aria-label="Live missions">
           <h3>Live missions</h3>
-          {missions.length === 0 ? (
-            <p className="muted">No active missions yet.</p>
-          ) : (
-            missions.map((mission) => (
-              <p key={mission.id}>
+          <ul className="coin-hub-mission-list">
+            {missions.map((mission) => (
+              <li key={mission.id}>
                 <Link href={`/app/missions/${mission.id}`}>{mission.title}</Link>
-                {" "}· {mission.priority}
-                {typeof mission.remainingMs === "number" ? ` · ${formatRemaining(mission.remainingMs)}` : ""}
-                {typeof mission.claimsCount === "number" ? ` · ${mission.claimsCount} claims` : ""}
-              </p>
-            ))
-          )}
-        </div>
-      )}
-
-      {trust && trust.reasons.length > 0 && (
-        <details className="card coin-hub-trust">
-          <summary>Trust signals · {trust.level}</summary>
-          <p className="muted">DexScreener market signals — not a guarantee. Always match the contract yourself.</p>
-          <ul>
-            {trust.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {otherChains.length > 0 && (
-        <div className="card">
-          <h3>Same ticker on other chains</h3>
-          <p className="muted">Open only the mint you verified — copies often reuse the ticker.</p>
-          <ul className="coin-hub-other-chains">
-            {otherChains.map((listing) => (
-              <li key={listing.chainId}>
-                <Link href={`/c/${listing.chainId}/${listing.address}`}>{listing.chainId}</Link>
-                <span className="muted"> · liq {formatUsd(listing.liquidityUsd)} · {shortAddress(listing.address)}</span>
+                <span className="muted">
+                  {" "}
+                  · {mission.priority}
+                  {typeof mission.remainingMs === "number"
+                    ? ` · ${formatRemaining(mission.remainingMs)}`
+                    : ""}
+                  {typeof mission.claimsCount === "number" ? ` · ${mission.claimsCount} claims` : ""}
+                </span>
+                {mission.description ? (
+                  <p className="muted coin-hub-mission-desc">{mission.description.slice(0, 140)}</p>
+                ) : null}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {token?.chartUrl && (
@@ -571,21 +665,66 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </details>
       )}
 
-      {token && <CoinIntel chain={token.chainId} address={token.address} ticker={token.symbol} />}
+      {token && (
+        <CoinIntel
+          chain={token.chainId}
+          address={token.address}
+          ticker={token.symbol}
+          hasCommunity={Boolean(community)}
+        />
+      )}
 
-      {community && token && (
+      {trust && trust.reasons.length > 0 && (
+        <details className="card coin-hub-trust" open={trust.level !== "ok"}>
+          <summary>Trust signals · {trustLabel(trust.level)}</summary>
+          <p className="muted">DexScreener market signals — not a guarantee. Always match the CA.</p>
+          <ul>
+            {trust.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {otherChains.length > 0 && (
+        <details className="card coin-hub-other">
+          <summary>Same ticker on other chains ({otherChains.length})</summary>
+          <p className="muted">Open only the mint you verified — copies often reuse the ticker.</p>
+          <ul className="coin-hub-other-chains">
+            {otherChains.map((listing) => (
+              <li key={`${listing.chainId}-${listing.address}`}>
+                <Link href={`/c/${listing.chainId}/${listing.address}`}>{listing.chainId}</Link>
+                <span className="muted">
+                  {" "}
+                  · liq {formatUsd(listing.liquidityUsd)} · {shortAddress(listing.address)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {token && (
         <div className="card community-share-card">
-          <h3>Invite raiders</h3>
-          <p className="muted">Share this mint hub and bring more wallets into the raid room.</p>
-          <div className="row" style={{ marginTop: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
-            <ShareCommunityBtn ticker={token.symbol} communityUrl={typeof window !== "undefined" ? window.location.href : ""} />
-            <Link href="/app/daily-quest" className="btn secondary">Daily Quest</Link>
-            <Link href="/app/seasons" className="btn secondary">Seasons</Link>
-            <Link href="/app/referral" className="btn secondary">Invite friends</Link>
+          <h3>{community ? "Invite raiders" : "Share this mint"}</h3>
+          <p className="muted">
+            {community
+              ? "Share this mint hub so wallets land on the same contract."
+              : "Send the hub link — Start binds the community after connect."}
+          </p>
+          <div className="row coin-hub-cta-row">
+            <ShareCommunityBtn
+              ticker={token.symbol}
+              communityUrl={typeof window !== "undefined" ? window.location.href : ""}
+            />
+            <Link href="/app/leaderboard" className="btn secondary">
+              Back to trending
+            </Link>
           </div>
         </div>
       )}
-      {status && <p>{status}</p>}
+
+      {status && <p className="coin-hub-status">{status}</p>}
     </main>
   );
 }

@@ -59,7 +59,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="mobile-only mobile-body-offset" aria-hidden />
 
-          <CommunityBanner />
+          {/* Mint hub has its own identity — hide the selected-room banner so DEMO/other CA doesn't fight this mint. */}
+          {pathname?.startsWith("/c/") ? null : <CommunityBanner />}
           <ApiStatusBanner />
           <PushOptIn />
         </>

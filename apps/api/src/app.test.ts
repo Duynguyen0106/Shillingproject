@@ -1308,7 +1308,8 @@ describe("DexScreener contract lookup", () => {
           role: "lead",
           lastActiveAt: new Date(),
           user: { wallet: "0xlead", displayName: "First CTO" }
-        })
+        }),
+        count: vi.fn().mockResolvedValue(12)
       }
     } as never);
 
@@ -1318,6 +1319,7 @@ describe("DexScreener contract lookup", () => {
     expect(res.status).toBe(200);
     expect(res.body.token.symbol).toBe("PEPE");
     expect(res.body.community.id).toBe("demo-community");
+    expect(res.body.community.memberCount).toBe(12);
     expect(res.body.ambiguous).toBe(false);
     expect(res.body.trust.level).toBe("caution");
     expect(res.body.listings[0].chainId).toBe("ethereum");

@@ -8,10 +8,13 @@ import { getStoredCommunityId } from "../lib/community";
 
 export default function FocusRaidCard({
   focus,
-  compact = false
+  compact = false,
+  /** When false, hide the room CTA (e.g. hub already has a primary room button). */
+  showRoomLink = true
 }: {
   focus: FocusRaid;
   compact?: boolean;
+  showRoomLink?: boolean;
 }) {
   const communityId = getStoredCommunityId();
   return (
@@ -25,8 +28,14 @@ export default function FocusRaidCard({
         until={focus.until}
       />
       <div className="row">
-        <Link className="btn" href="/app/chat">Open community room</Link>
-        <a className="btn secondary" href={focus.url} target="_blank" rel="noreferrer">Open on X</a>
+        {showRoomLink ? (
+          <Link className="btn" href="/app/chat">
+            Open community room
+          </Link>
+        ) : null}
+        <a className={`btn${showRoomLink ? " secondary" : ""}`} href={focus.url} target="_blank" rel="noreferrer">
+          Open on X
+        </a>
       </div>
       {focus.postId && communityId && (
         <RaidLeaderboard communityId={communityId} postId={focus.postId} compact />

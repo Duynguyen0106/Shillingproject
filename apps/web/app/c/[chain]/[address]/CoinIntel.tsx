@@ -132,11 +132,14 @@ function MentionCard({ post, showLive }: { post: Mention; showLive?: boolean }) 
 export default function CoinIntel({
   chain,
   address,
-  ticker
+  ticker,
+  hasCommunity = false
 }: {
   chain: string;
   address: string;
   ticker?: string | null;
+  /** When false, hide empty KOL watchlist (no community to attach watches to). */
+  hasCommunity?: boolean;
 }) {
   const [intel, setIntel] = useState<IntelResponse | null>(null);
   const [status, setStatus] = useState("loading");
@@ -241,157 +244,146 @@ export default function CoinIntel({
         )}
       </div>
 
-      <div className="card coin-intel-card">
-        <div className="row coin-intel-head">
-          <h3>KOL watchlist</h3>
-        </div>
-        {kols.length === 0 ? (
-          <p className="muted">
-            {loading
-              ? "Loading KOLs…"
-              : intel?.communityId
-                ? "No KOLs watched on this mint yet. CTO lead can add handles from the feed."
-                : "Bind this contract to a ShillBuff community to watch KOLs on this mint."}
-          </p>
-        ) : (
-          <div className="coin-kol-grid">
-            {kols.map((kol) => (
-              <a
-                key={kol.id}
-                className="coin-kol-card"
-                href={`https://x.com/${kol.handle}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {kol.profileImageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={kol.profileImageUrl} alt="" width={40} height={40} />
-                ) : (
-                  <span className="coin-kol-avatar" aria-hidden>
-                    @{kol.handle.slice(0, 1)}
-                  </span>
-                )}
-                <div>
-                  <strong>
-                    @{kol.handle}
-                    {kol.verified ? " ✓" : ""}
-                  </strong>
-                  <div className="muted">
-                    {formatCompact(kol.followers)} followers
-                    {typeof kol.postCount === "number" ? ` · ${kol.postCount} posts` : ""}
-                    {typeof kol.engagement === "number" && kol.engagement > 0 ? ` · heat ${formatCompact(kol.engagement)}` : ""}
-                  </div>
-                  {kol.bio && <p className="coin-kol-bio">{kol.bio.slice(0, 96)}</p>}
-                </div>
-              </a>
-            ))}
+      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0 || kolMentions.length > 0) && (
+        <div className="card coin-intel-card">
+          <div className="row coin-intel-head">
+            <h3>KOL watchlist</h3>
           </div>
-        )}
-
-        {holdingMembers.length > 0 && (
-          <>
-            <h4 className="coin-intel-sub">KOL / member holders</h4>
-            <p className="muted">Joined wallets with a holder multiplier on this mint (balance-tiered).</p>
-            <div className="holder-table">
-              {holdingMembers.map((m) => (
-                <div key={m.wallet} className="holder-row">
-                  <strong>{m.displayName || shortAddress(m.wallet)}</strong>
-                  {m.xHandle ? (
-                    <a href={`https://x.com/${m.xHandle}`} target="_blank" rel="noreferrer">
-                      @{m.xHandle}
-                    </a>
-                  ) : (
-                    <code>{shortAddress(m.wallet)}</code>
-                  )}
-                  <span className="badge ok">{m.holderMultiplier.toFixed(1)}×</span>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-
-        {kolMentions.length > 0 && (
-          <>
-            <h4 className="coin-intel-sub">KOL posts about this coin</h4>
-            <div className="coin-mention-list">
-              {kolMentions.slice(0, 6).map((post) => (
-                <MentionCard key={post.id} post={post} />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="card coin-intel-card coin-mentions-card">
-        <div className="row coin-intel-head">
-          <h3>Recent X mentions</h3>
-          <span className="muted coin-mentions-scope">
-            {displayTicker ? `$${displayTicker}` : "This mint"} · ticker or CA
-          </span>
-        </div>
-        <p className="muted coin-mentions-blurb">
-          Latest public posts that mention {displayTicker ? `$${displayTicker} or ` : ""}this contract. Tap a row to open on X.
-        </p>
-
-        {loading && (
-          <div className="coin-mention-list coin-mention-skeleton" aria-busy="true" aria-live="polite">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="coin-mention coin-mention-placeholder">
-                <div className="coin-mention-skel-line short" />
-                <div className="coin-mention-skel-line" />
-                <div className="coin-mention-skel-line mid" />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="coin-mentions-empty">
-            <p className="muted">{error}</p>
-            <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
-              Retry
-            </button>
-          </div>
-        )}
-
-        {!loading && !error && mentions.length === 0 && (
-          <div className="coin-mentions-empty">
+          {kols.length === 0 ? (
             <p className="muted">
-              {intel?.provider === "none"
-                ? "Live X search isn’t configured on this server yet. Stored community mentions will show here when available."
-                : kolMentions.length > 0
-                  ? "No extra public mentions beyond the KOL posts above."
-                  : `No recent mentions of ${displayTicker ? `$${displayTicker} or ` : ""}this contract found.`}
+              {loading
+                ? "Loading KOLs…"
+                : "No KOLs watched on this mint yet. CTO lead can add handles from the feed."}
             </p>
-            <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
-              Refresh
-            </button>
-          </div>
-        )}
-
-        {!loading && !error && mentions.length > 0 && (
-          <>
-            <div className="coin-mention-list">
-              {visibleMentions.map((post) => (
-                <MentionCard key={`${post.id}-${post.url}`} post={post} showLive={hasLive} />
+          ) : (
+            <div className="coin-kol-grid">
+              {kols.map((kol) => (
+                <a
+                  key={kol.id}
+                  className="coin-kol-card"
+                  href={`https://x.com/${kol.handle}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {kol.profileImageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={kol.profileImageUrl} alt="" width={40} height={40} />
+                  ) : (
+                    <span className="coin-kol-avatar" aria-hidden>
+                      @{kol.handle.slice(0, 1)}
+                    </span>
+                  )}
+                  <div>
+                    <strong>
+                      @{kol.handle}
+                      {kol.verified ? " ✓" : ""}
+                    </strong>
+                    <div className="muted">
+                      {formatCompact(kol.followers)} followers
+                      {typeof kol.postCount === "number" ? ` · ${kol.postCount} posts` : ""}
+                      {typeof kol.engagement === "number" && kol.engagement > 0
+                        ? ` · heat ${formatCompact(kol.engagement)}`
+                        : ""}
+                    </div>
+                    {kol.bio && <p className="coin-kol-bio">{kol.bio.slice(0, 96)}</p>}
+                  </div>
+                </a>
               ))}
             </div>
-            {mentions.length > MENTIONS_VISIBLE && (
-              <div className="coin-mentions-more">
-                <button
-                  type="button"
-                  className="btn secondary btn-compact"
-                  onClick={() => setShowAllMentions((v) => !v)}
-                >
-                  {showAllMentions
-                    ? "Show fewer"
-                    : `Show all ${mentions.length} mentions`}
-                </button>
+          )}
+
+          {holdingMembers.length > 0 && (
+            <>
+              <h4 className="coin-intel-sub">Member holders</h4>
+              <p className="muted">Joined wallets with a holder multiplier on this mint.</p>
+              <div className="holder-table">
+                {holdingMembers.map((m) => (
+                  <div key={m.wallet} className="holder-row">
+                    <strong>{m.displayName || shortAddress(m.wallet)}</strong>
+                    {m.xHandle ? (
+                      <a href={`https://x.com/${m.xHandle}`} target="_blank" rel="noreferrer">
+                        @{m.xHandle}
+                      </a>
+                    ) : (
+                      <code>{shortAddress(m.wallet)}</code>
+                    )}
+                    <span className="badge ok">{m.holderMultiplier.toFixed(1)}×</span>
+                  </div>
+                ))}
               </div>
-            )}
-          </>
-        )}
-      </div>
+            </>
+          )}
+
+          {kolMentions.length > 0 && (
+            <>
+              <h4 className="coin-intel-sub">KOL posts about this coin</h4>
+              <div className="coin-mention-list">
+                {kolMentions.slice(0, 6).map((post) => (
+                  <MentionCard key={post.id} post={post} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Mentions: full card when there is signal; quiet line when empty (avoid dead weight). */}
+      {loading || error || mentions.length > 0 ? (
+        <div className="card coin-intel-card coin-mentions-card">
+          <div className="row coin-intel-head">
+            <h3>Recent X mentions</h3>
+            {displayTicker ? <span className="muted coin-mentions-scope">${displayTicker}</span> : null}
+          </div>
+
+          {loading && (
+            <div className="coin-mention-list coin-mention-skeleton" aria-busy="true" aria-live="polite">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="coin-mention coin-mention-placeholder">
+                  <div className="coin-mention-skel-line short" />
+                  <div className="coin-mention-skel-line" />
+                  <div className="coin-mention-skel-line mid" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="coin-mentions-empty">
+              <p className="muted">{error}</p>
+              <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && mentions.length > 0 && (
+            <>
+              <p className="muted coin-mentions-blurb">Tap a row to open on X.</p>
+              <div className="coin-mention-list">
+                {visibleMentions.map((post) => (
+                  <MentionCard key={`${post.id}-${post.url}`} post={post} showLive={hasLive} />
+                ))}
+              </div>
+              {mentions.length > MENTIONS_VISIBLE && (
+                <div className="coin-mentions-more">
+                  <button
+                    type="button"
+                    className="btn secondary btn-compact"
+                    onClick={() => setShowAllMentions((v) => !v)}
+                  >
+                    {showAllMentions ? "Show fewer" : `Show all ${mentions.length} mentions`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <p className="muted coin-intel-quiet">
+          No recent X mentions of {displayTicker ? `$${displayTicker}` : "this mint"} yet.
+          {intel?.provider === "none" ? " Live X search isn’t configured on this server." : ""}
+        </p>
+      )}
     </section>
   );
 }
