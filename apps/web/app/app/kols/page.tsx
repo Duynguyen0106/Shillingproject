@@ -81,7 +81,7 @@ export default function WeeklyKolsPage() {
         <div className="kicker">weekly directory</div>
         <h1>top 100 kols</h1>
         <p className="muted page-lead">
-          Ranked each week by content reach and crypto community attention. Open a handle on X and shill — no live post stream.
+          Ranked each week by attention. In a joined Room, pick a Top 100 tweet and Raid this — the whole community stacks one thread.
         </p>
       </header>
 
@@ -91,6 +91,9 @@ export default function WeeklyKolsPage() {
         <button className="btn secondary btn-compact" type="button" disabled={loading} onClick={() => void load()}>
           Refresh
         </button>
+        <Link className="btn secondary btn-compact" href="/app/chat">
+          Open room
+        </Link>
         <Link className="btn secondary btn-compact" href="/app/feed">
           Community campaigns
         </Link>

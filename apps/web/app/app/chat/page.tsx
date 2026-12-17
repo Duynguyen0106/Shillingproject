@@ -4,11 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
+import RoomRaidStrip from "../../RoomRaidStrip";
+import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
 import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
 import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
-import { copyText } from "../../../lib/shillAction";
+import {
+  copyText,
+  FOCUS_EVENT,
+  type FocusRaid,
+  runFocus,
+  runShill
+} from "../../../lib/shillAction";
 
 type ChatUser = {
   id: string;
@@ -46,6 +54,7 @@ type RoomPost = {
   postedAt?: string;
   likeCount?: number | null;
   replyCount?: number | null;
+  youShilled?: boolean;
 };
 
 type RoomResponse = {
@@ -54,6 +63,10 @@ type RoomResponse = {
   memberCount?: number;
   messages: ChatMessage[];
   posts?: RoomPost[];
+  focus?: FocusRaid | null;
+  canSteerFocus?: boolean;
+  raidTargets?: RaidTarget[];
+  weekKey?: string;
   note?: string;
 };
 
@@ -105,11 +118,16 @@ export default function CommunityRoomPage() {
   const { connected } = useConnectedWallet();
   const [communityId, setCommunityId] = useState(getStoredCommunityId());
   const [data, setData] = useState<RoomResponse | null>(null);
+  const [focus, setFocus] = useState<FocusRaid | null>(null);
+  const [canSteer, setCanSteer] = useState(false);
+  const [raidTargets, setRaidTargets] = useState<RaidTarget[]>([]);
+  const [weekKey, setWeekKey] = useState<string | undefined>();
   const [market, setMarket] = useState<MarketData | null>(null);
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [postBusy, setPostBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [copied, setCopied] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -119,11 +137,32 @@ export default function CommunityRoomPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, []);
 
+  const applyRoomBody = useCallback((body: RoomResponse) => {
+    setData(body);
+    setFocus(body.focus ?? null);
+    setCanSteer(Boolean(body.canSteerFocus));
+    setRaidTargets(body.raidTargets ?? []);
+    setWeekKey(body.weekKey);
+    seenIds.current = new Set(body.messages.map((m) => m.id));
+    if (body.community) {
+      storeCommunity({
+        id: body.community.id,
+        name: body.community.name,
+        ticker: body.community.ticker,
+        chainId: body.community.chainId,
+        contractAddress: body.community.contractAddress,
+        dexUrl: body.community.dexUrl
+      });
+    }
+  }, []);
+
   const load = useCallback(async () => {
     const id = getStoredCommunityId();
     setCommunityId(id);
     if (!id) {
       setData(null);
+      setFocus(null);
+      setRaidTargets([]);
       setMarket(null);
       setStatus("Pick a trending coin on Home, or paste a CA in the top search.");
       return;
@@ -138,22 +177,10 @@ export default function CommunityRoomPage() {
       return;
     }
     const body = (await res.json()) as RoomResponse;
-    setData(body);
-    seenIds.current = new Set(body.messages.map((m) => m.id));
-    if (body.community) {
-      storeCommunity({
-        id: body.community.id,
-        name: body.community.name,
-        ticker: body.community.ticker,
-        chainId: body.community.chainId,
-        contractAddress: body.community.contractAddress,
-        dexUrl: body.community.dexUrl
-      });
-    }
-    // Keep join note in the Join card; don't duplicate under the page.
+    applyRoomBody(body);
     setStatus(body.member ? body.note || "" : "");
     requestAnimationFrame(scrollToBottom);
-  }, [scrollToBottom]);
+  }, [applyRoomBody, scrollToBottom]);
 
   useEffect(() => {
     void load();
@@ -161,6 +188,16 @@ export default function CommunityRoomPage() {
     window.addEventListener("shillops-community", onCommunity);
     return () => window.removeEventListener("shillops-community", onCommunity);
   }, [load, connected]);
+
+  useEffect(() => {
+    const onFocus = (message: Event) => {
+      const event = (message as CustomEvent<{ communityId?: string; focus?: FocusRaid | null }>).detail;
+      if (event?.communityId && event.communityId !== getStoredCommunityId()) return;
+      setFocus(event?.focus ?? null);
+    };
+    window.addEventListener(FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(FOCUS_EVENT, onFocus);
+  }, []);
 
   useEffect(() => {
     const ca = data?.community?.contractAddress;
@@ -188,12 +225,13 @@ export default function CommunityRoomPage() {
       setLive(false);
       return;
     }
-    let source: EventSource | null = null;
+    let chatSource: EventSource | null = null;
+    let feedSource: EventSource | null = null;
     let pollTimer: number | undefined;
     try {
-      source = new EventSource(`${API_BASE}/communities/${communityId}/chat/live`);
-      source.addEventListener("hello", () => setLive(true));
-      source.addEventListener("chat", (ev) => {
+      chatSource = new EventSource(`${API_BASE}/communities/${communityId}/chat/live`);
+      chatSource.addEventListener("hello", () => setLive(true));
+      chatSource.addEventListener("chat", (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data) as { message?: ChatMessage };
           const msg = payload.message;
@@ -207,13 +245,48 @@ export default function CommunityRoomPage() {
           /* ignore */
         }
       });
-      source.onerror = () => {
+      chatSource.onerror = () => {
         setLive(false);
-        source?.close();
-        source = null;
+        chatSource?.close();
+        chatSource = null;
       };
     } catch {
       setLive(false);
+    }
+
+    try {
+      feedSource = new EventSource(`${API_BASE}/communities/${communityId}/feed/live`);
+      feedSource.addEventListener("focus", (ev) => {
+        try {
+          const payload = JSON.parse((ev as MessageEvent).data) as { focus?: FocusRaid | null };
+          setFocus(payload.focus ?? null);
+        } catch {
+          /* ignore */
+        }
+      });
+      feedSource.addEventListener("shill", (ev) => {
+        try {
+          const payload = JSON.parse((ev as MessageEvent).data) as {
+            postId?: string;
+            liveRaiderCount?: number;
+            raiderCount?: number;
+          };
+          if (!payload.postId) return;
+          setFocus((current) =>
+            current && current.postId === payload.postId
+              ? {
+                  ...current,
+                  liveRaiderCount: payload.liveRaiderCount ?? current.liveRaiderCount,
+                  raiderCount: payload.raiderCount ?? current.raiderCount
+                }
+              : current
+          );
+        } catch {
+          /* ignore */
+        }
+      });
+    } catch {
+      /* feed live optional */
     }
 
     pollTimer = window.setInterval(() => {
@@ -237,15 +310,22 @@ export default function CommunityRoomPage() {
               ...current,
               messages: next.slice(-200),
               memberCount: body.memberCount ?? current.memberCount,
-              posts: body.posts ?? current.posts
+              posts: body.posts ?? current.posts,
+              canSteerFocus: body.canSteerFocus ?? current.canSteerFocus,
+              raidTargets: body.raidTargets ?? current.raidTargets,
+              weekKey: body.weekKey ?? current.weekKey
             };
           });
+          if (body.focus !== undefined) setFocus(body.focus ?? null);
+          if (typeof body.canSteerFocus === "boolean") setCanSteer(body.canSteerFocus);
+          if (body.raidTargets) setRaidTargets(body.raidTargets);
         })
         .catch(() => undefined);
     }, 12_000);
 
     return () => {
-      source?.close();
+      chatSource?.close();
+      feedSource?.close();
       if (pollTimer) window.clearInterval(pollTimer);
     };
   }, [communityId, data?.member, scrollToBottom]);
@@ -268,7 +348,7 @@ export default function CommunityRoomPage() {
       setStatus(body.error || "Could not join.");
       return;
     }
-    setStatus("Joined — posts and chat are unlocked.");
+    setStatus("Joined — pick a Top 100 target and raid together.");
     await load();
   }
 
@@ -306,6 +386,32 @@ export default function CommunityRoomPage() {
     window.setTimeout(() => setCopied(false), 1600);
   }
 
+  async function raidPost(post: RoomPost) {
+    setPostBusy(post.id);
+    const result = focus
+      ? await runShill({ communityId, postId: post.id })
+      : await runFocus({ communityId, postId: post.id });
+    setPostBusy(null);
+    if (!result.ok) {
+      setStatus(result.error || "Could not start the raid.");
+      if ("focus" in result && result.focus) setFocus(result.focus);
+      return;
+    }
+    if (result.focus) setFocus(result.focus);
+    if (!focus) {
+      // After setting focus, open shill kit
+      const shill = await runShill({ communityId, postId: post.id });
+      if (shill.focus) setFocus(shill.focus);
+      setStatus(
+        shill.ok
+          ? `Raid live on @${post.authorHandle} — reply on X, then paste proof.`
+          : shill.error || `Raid live on @${post.authorHandle}.`
+      );
+      return;
+    }
+    setStatus(`Shilled @${post.authorHandle} — paste YOUR reply URL in the raid strip.`);
+  }
+
   const stored = getStoredCommunity();
   const titleTicker = data?.community?.ticker || stored?.ticker || "community";
   const ca = data?.community?.contractAddress || stored?.contractAddress;
@@ -313,6 +419,7 @@ export default function CommunityRoomPage() {
   const posts = data?.posts ?? [];
   const up = (market?.priceChange24h ?? 0) >= 0;
   const dexHref = market?.dexUrl || data?.community?.dexUrl || undefined;
+  const focusLive = Boolean(focus);
 
   return (
     <main className="container chat-page room-page">
@@ -351,6 +458,7 @@ export default function CommunityRoomPage() {
                     {live ? "Live" : "Polling"}
                   </span>
                 )}
+                {focusLive && <span className="badge paid">Raid live</span>}
               </div>
               {ca && (
                 <p className="room-ca muted">
@@ -414,6 +522,9 @@ export default function CommunityRoomPage() {
             <Link className="btn secondary btn-compact" href="/app/leaderboard">
               Trending
             </Link>
+            <Link className="btn secondary btn-compact" href="/app/kols">
+              Top 100 KOLs
+            </Link>
           </div>
         </section>
       )}
@@ -422,7 +533,7 @@ export default function CommunityRoomPage() {
         <div className="card room-join-card">
           <h3>Join ${data.community.ticker}</h3>
           <p className="muted">
-            Connect a wallet to join — unlocks recent X posts/mentions and member chat.
+            Connect a wallet to join — unlocks Top 100 raids, X posts, and member chat.
           </p>
           <ConnectWalletButton />
         </div>
@@ -432,7 +543,7 @@ export default function CommunityRoomPage() {
         <div className="card room-join-card">
           <h3>Join ${data.community.ticker}</h3>
           <p className="muted">
-            Membership unlocks recent X posts/mentions and member chat for this mint.
+            Membership unlocks war-room raids on Top 100 KOLs, recent X posts, and chat.
           </p>
           <button className="btn" type="button" disabled={joining} onClick={() => void join()}>
             {joining ? "Joining…" : `Join $${data.community.ticker}`}
@@ -440,14 +551,36 @@ export default function CommunityRoomPage() {
         </div>
       )}
 
+      {data?.member && focus && (
+        <RoomRaidStrip
+          communityId={communityId}
+          focus={focus}
+          canSteer={canSteer}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+        />
+      )}
+
       {data?.member && (
+        <RoomRaidTargets
+          communityId={communityId}
+          targets={raidTargets}
+          weekKey={weekKey}
+          focusLive={focusLive}
+          canSteer={canSteer}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+        />
+      )}
+
+      {data?.member && !focusLive && (
         <section className="room-posts-section" aria-label="Recent X activity">
           <div className="room-section-head">
             <h2>Recent on X</h2>
-            <p className="muted">Posts and mentions about this coin from the community feed.</p>
+            <p className="muted">Mentions and shared posts — Raid this to stack the room on one tweet.</p>
           </div>
           {posts.length === 0 ? (
-            <p className="muted">No recent posts yet — check back as KOLs mention this mint.</p>
+            <p className="muted">No recent posts yet — pick a Top 100 target above, or wait for mentions.</p>
           ) : (
             <div className="room-posts-list">
               {posts.map((post) => (
@@ -461,18 +594,17 @@ export default function CommunityRoomPage() {
                   </div>
                   {post.text ? <p className="room-x-body">{post.text}</p> : null}
                   <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-compact"
+                      disabled={postBusy === post.id}
+                      onClick={() => void raidPost(post)}
+                    >
+                      {postBusy === post.id ? "…" : "Raid this"}
+                    </button>
                     <a className="btn secondary btn-compact" href={post.url} target="_blank" rel="noreferrer">
                       Open on X
                     </a>
-                    {(typeof post.likeCount === "number" || typeof post.replyCount === "number") && (
-                      <span className="muted">
-                        {typeof post.likeCount === "number" ? `${post.likeCount} likes` : ""}
-                        {typeof post.likeCount === "number" && typeof post.replyCount === "number"
-                          ? " · "
-                          : ""}
-                        {typeof post.replyCount === "number" ? `${post.replyCount} replies` : ""}
-                      </span>
-                    )}
                   </div>
                 </article>
               ))}
@@ -481,11 +613,22 @@ export default function CommunityRoomPage() {
         </section>
       )}
 
+      {data?.member && focusLive && (
+        <p className="muted room-raid-lock">
+          Raid in progress — other posts are paused so the room stays on @{focus?.authorHandle}.
+          {canSteer ? " As lead you can retarget above." : ""}
+        </p>
+      )}
+
       {data?.member && (
         <section className="chat-shell room-chat" aria-label="Community chat">
           <div className="room-section-head room-chat-head">
             <h2>Community chat</h2>
-            <p className="muted">Talk with members of ${titleTicker}.</p>
+            <p className="muted">
+              {focusLive
+                ? `Coordinate the @${focus?.authorHandle} raid for $${titleTicker}.`
+                : `Talk with members of $${titleTicker}.`}
+            </p>
           </div>
           <div className="chat-stream">
             {data.messages.length === 0 && (
@@ -526,6 +669,12 @@ export default function CommunityRoomPage() {
             </button>
           </form>
         </section>
+      )}
+
+      {data?.member && (
+        <p className="muted room-feed-link">
+          Power ops: <Link href="/app/feed">full shill feed</Link>
+        </p>
       )}
 
       {status && <p className="muted" style={{ marginTop: 10 }}>{status}</p>}

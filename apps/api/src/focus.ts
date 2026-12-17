@@ -40,10 +40,15 @@ export function isFocusLive(
   return focusUntil(input.focusAt, windowMs).getTime() >= now;
 }
 
+/** Soft lead override: CTO lead or vacant seat can retarget/clear a live raid. */
 export function canSteerFocus(input: { isLead: boolean; seatVacant?: boolean }): boolean {
   return input.isLead || Boolean(input.seatVacant);
 }
 
+/**
+ * Soft start: any joined member may set focus when no raid is live.
+ * While live, only the lead (or vacant seat) may retarget or clear.
+ */
 export function focusChangeAllowed(input: {
   action: "set" | "clear";
   isLead: boolean;
@@ -58,10 +63,11 @@ export function focusChangeAllowed(input: {
     if (!steers) return { ok: false, error: "Only the CTO lead can clear the focus raid." };
     return { ok: true };
   }
+  // Idle room — any member can start ("Raid this").
   if (!input.live) return { ok: true };
   if (input.nextPostId && input.currentPostId === input.nextPostId) return { ok: true };
   if (!steers) {
-    return { ok: false, error: "Only the CTO lead can move the focus raid. Keep shilling the current tweet." };
+    return { ok: false, error: "Focus raid is live. Keep shilling that tweet — only the CTO lead can retarget." };
   }
   return { ok: true };
 }

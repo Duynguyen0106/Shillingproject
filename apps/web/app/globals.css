@@ -3508,9 +3508,55 @@ label {
 .room-join-card h3 {
   margin: 0;
 }
+.room-raid-strip,
+.room-raid-targets,
 .room-posts-section,
 .room-chat {
   margin-top: 22px;
+}
+.room-raid-strip {
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent-muted) 40%, var(--surface));
+}
+.room-raid-text {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.room-raid-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.room-targets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.room-target-row {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  min-width: 0;
+}
+.room-target-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+.room-raid-lock {
+  margin: 14px 0 0;
+  font-size: 0.9rem;
+}
+.room-feed-link {
+  margin-top: 14px;
+  font-size: 0.85rem;
 }
 .room-section-head {
   margin-bottom: 12px;
