@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import type { IncomingMessage } from "http";
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -1331,9 +1332,10 @@ export function createApp(prisma: PrismaClient) {
     express.json({
       limit: "512kb",
       verify: (req, _res, buf) => {
-        const path = req.originalUrl || req.url || "";
+        const incoming = req as IncomingMessage & { originalUrl?: string; rawBody?: Buffer };
+        const path = incoming.originalUrl || incoming.url || "";
         if (path.startsWith("/webhooks/")) {
-          (req as RawBodyRequest).rawBody = Buffer.from(buf);
+          incoming.rawBody = Buffer.from(buf);
         }
       }
     })
