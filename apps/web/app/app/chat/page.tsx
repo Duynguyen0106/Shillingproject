@@ -4,22 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
-import ProofPaste from "../../ProofPaste";
-import RaidScoreboard from "../../RaidScoreboard";
-import TokenPriceCard from "../../TokenPriceCard";
 import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
-import {
-  copyText,
-  FOCUS_EVENT,
-  PROOF_EVENT,
-  RAID_EVENT,
-  runShill,
-  SHILL_EVENT,
-  type FocusRaid
-} from "../../../lib/shillAction";
 import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
+import { copyText } from "../../../lib/shillAction";
 
 type ChatUser = {
   id: string;
@@ -55,10 +44,8 @@ type RoomPost = {
   authorHandle: string;
   text?: string | null;
   postedAt?: string;
-  youShilled?: boolean;
-  youProved?: boolean;
-  liveRaiderCount?: number;
-  heat?: number;
+  likeCount?: number | null;
+  replyCount?: number | null;
 };
 
 type RoomResponse = {
@@ -66,11 +53,17 @@ type RoomResponse = {
   member: boolean;
   memberCount?: number;
   messages: ChatMessage[];
-  focus?: FocusRaid | null;
-  talkTrack?: string | null;
-  shillCopy?: string | null;
   posts?: RoomPost[];
   note?: string;
+};
+
+type MarketData = {
+  priceUsd: string;
+  priceChange24h: number;
+  volume24h: string;
+  liquidity: string;
+  fdv: string;
+  dexUrl: string;
 };
 
 function labelFor(user: ChatUser, you: boolean): string {
@@ -86,18 +79,40 @@ function timeLabel(iso: string): string {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function formatCompact(n: number): string {
+  if (!n || Number.isNaN(n)) return "—";
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+function formatPrice(n: number): string {
+  if (!n || Number.isNaN(n)) return "—";
+  if (n >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (n >= 1) return n.toFixed(4);
+  if (n >= 0.0001) return n.toFixed(6);
+  return n.toExponential(2);
+}
+
+function kindLabel(kind?: string | null): string {
+  if (kind === "KOL_POST") return "KOL";
+  if (kind === "MENTION") return "Mention";
+  return kind || "Post";
+}
+
 export default function CommunityRoomPage() {
   const { connected } = useConnectedWallet();
   const [communityId, setCommunityId] = useState(getStoredCommunityId());
   const [data, setData] = useState<RoomResponse | null>(null);
+  const [market, setMarket] = useState<MarketData | null>(null);
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [shillBusy, setShillBusy] = useState(false);
   const [joining, setJoining] = useState(false);
   const [live, setLive] = useState(false);
+  const [copied, setCopied] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
   const seenIds = useRef(new Set<string>());
 
   const scrollToBottom = useCallback(() => {
@@ -109,7 +124,8 @@ export default function CommunityRoomPage() {
     setCommunityId(id);
     if (!id) {
       setData(null);
-      setStatus("Find a coin, join its community, then this room opens with coin info, chat, and shill.");
+      setMarket(null);
+      setStatus("Pick a trending coin on Home, or paste a CA in the top search.");
       return;
     }
     const res = await fetch(`${API_BASE}/communities/${id}/chat`, {
@@ -146,85 +162,26 @@ export default function CommunityRoomPage() {
   }, [load, connected]);
 
   useEffect(() => {
-    if (!data?.member || !communityId) return;
-    const onFocus = (message: Event) => {
-      const event = (message as CustomEvent<{ communityId?: string; focus?: FocusRaid | null }>).detail;
-      if (event?.communityId && event.communityId !== communityId) return;
-      setData((current) => (current ? { ...current, focus: event?.focus ?? null } : current));
-    };
-    const onShill = (message: Event) => {
-      const event = (message as CustomEvent<{
-        communityId?: string;
-        postId?: string;
-        liveRaiderCount?: number;
-      }>).detail;
-      if (event?.communityId && event.communityId !== communityId) return;
-      setData((current) => {
-        if (!current) return current;
-        const posts = (current.posts ?? []).map((post) =>
-          post.id === event.postId
-            ? { ...post, youShilled: true, liveRaiderCount: event.liveRaiderCount ?? post.liveRaiderCount }
-            : post
-        );
-        let focus = current.focus ?? null;
-        if (focus && focus.postId === event.postId) {
-          focus = {
-            ...focus,
-            youShilled: true,
-            liveRaiderCount: event.liveRaiderCount ?? focus.liveRaiderCount
-          };
-        }
-        return { ...current, posts, focus };
+    const ca = data?.community?.contractAddress;
+    const chain = data?.community?.chainId || "solana";
+    if (!ca) {
+      setMarket(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`${API_BASE}/price?contract=${encodeURIComponent(ca)}&chain=${encodeURIComponent(chain)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d) setMarket(d as MarketData);
+      })
+      .catch(() => {
+        if (!cancelled) setMarket(null);
       });
-    };
-    const onRaid = (message: Event) => {
-      const event = (message as CustomEvent<{
-        communityId?: string;
-        postId?: string;
-        liveRaiderCount?: number;
-      }>).detail;
-      if (event?.communityId && event.communityId !== communityId) return;
-      setData((current) => {
-        if (!current?.focus || current.focus.postId !== event.postId) return current;
-        return {
-          ...current,
-          focus: { ...current.focus, liveRaiderCount: event.liveRaiderCount ?? current.focus.liveRaiderCount }
-        };
-      });
-    };
-    const onProof = (message: Event) => {
-      const event = (message as CustomEvent<{
-        communityId?: string;
-        postId?: string;
-        provedCount?: number;
-        you?: boolean;
-      }>).detail;
-      if (event?.communityId && event.communityId !== communityId) return;
-      setData((current) => {
-        if (!current?.focus || current.focus.postId !== event.postId) return current;
-        return {
-          ...current,
-          focus: {
-            ...current.focus,
-            youProved: current.focus.youProved || Boolean(event.you),
-            provedCount: event.provedCount ?? current.focus.provedCount
-          }
-        };
-      });
-    };
-    window.addEventListener(FOCUS_EVENT, onFocus);
-    window.addEventListener(SHILL_EVENT, onShill);
-    window.addEventListener(RAID_EVENT, onRaid);
-    window.addEventListener(PROOF_EVENT, onProof);
     return () => {
-      window.removeEventListener(FOCUS_EVENT, onFocus);
-      window.removeEventListener(SHILL_EVENT, onShill);
-      window.removeEventListener(RAID_EVENT, onRaid);
-      window.removeEventListener(PROOF_EVENT, onProof);
+      cancelled = true;
     };
-  }, [communityId, data?.member]);
+  }, [data?.community?.contractAddress, data?.community?.chainId]);
 
-  // Live SSE + light poll fallback
   useEffect(() => {
     if (!data?.member || !communityId) {
       setLive(false);
@@ -237,19 +194,16 @@ export default function CommunityRoomPage() {
       source.addEventListener("hello", () => setLive(true));
       source.addEventListener("chat", (ev) => {
         try {
-          const payload = JSON.parse((ev as MessageEvent).data) as {
-            message?: ChatMessage;
-          };
+          const payload = JSON.parse((ev as MessageEvent).data) as { message?: ChatMessage };
           const msg = payload.message;
           if (!msg?.id || seenIds.current.has(msg.id)) return;
           seenIds.current.add(msg.id);
-          setData((current) => {
-            if (!current) return current;
-            return { ...current, messages: [...current.messages, msg].slice(-200) };
-          });
+          setData((current) =>
+            current ? { ...current, messages: [...current.messages, msg].slice(-200) } : current
+          );
           requestAnimationFrame(scrollToBottom);
         } catch {
-          /* ignore bad frames */
+          /* ignore */
         }
       });
       source.onerror = () => {
@@ -282,9 +236,6 @@ export default function CommunityRoomPage() {
               ...current,
               messages: next.slice(-200),
               memberCount: body.memberCount ?? current.memberCount,
-              focus: body.focus ?? current.focus,
-              shillCopy: body.shillCopy ?? current.shillCopy,
-              talkTrack: body.talkTrack ?? current.talkTrack,
               posts: body.posts ?? current.posts
             };
           });
@@ -316,7 +267,7 @@ export default function CommunityRoomPage() {
       setStatus(body.error || "Could not join.");
       return;
     }
-    setStatus("Joined — coin, chat, and shill are live in this room.");
+    setStatus("Joined — posts and chat are unlocked.");
     await load();
   }
 
@@ -347,113 +298,137 @@ export default function CommunityRoomPage() {
     requestAnimationFrame(scrollToBottom);
   }
 
-  async function shillPost(postId: string) {
-    if (!communityId) return;
-    setShillBusy(true);
-    const result = await runShill({ communityId, postId });
-    setShillBusy(false);
-    if (!result.ok) {
-      setStatus(result.error || "Could not claim this post.");
-      return;
-    }
-    setStatus(
-      result.alreadyShilled
-        ? "Already shilled — paste YOUR reply URL below."
-        : "Talk track copied. Reply on X, then paste YOUR status URL."
-    );
-    await load();
+  async function copyCa(ca: string) {
+    const ok = await copyText(ca);
+    setCopied(ok);
+    setStatus(ok ? "Contract copied." : "Copy failed.");
+    window.setTimeout(() => setCopied(false), 1600);
   }
 
   const stored = getStoredCommunity();
   const titleTicker = data?.community?.ticker || stored?.ticker || "community";
   const ca = data?.community?.contractAddress || stored?.contractAddress;
   const chainId = data?.community?.chainId || stored?.chainId;
-  const focus = data?.focus ?? null;
   const posts = data?.posts ?? [];
+  const up = (market?.priceChange24h ?? 0) >= 0;
+  const dexHref = market?.dexUrl || data?.community?.dexUrl || undefined;
 
   return (
     <main className="container chat-page room-page">
-      <header className="page-header">
-        <div className="kicker">community room</div>
-        <h1>${titleTicker}</h1>
-        <p className="muted page-lead">
-          One place after join: coin info, live chat with members, and shill without bouncing to another screen.
-        </p>
-      </header>
-
-      <div className="row feed-toolbar">
-        {data?.community && <span className="badge paid">${data.community.ticker}</span>}
-        {typeof data?.memberCount === "number" && (
-          <span className="badge">{data.memberCount} members</span>
-        )}
-        {data?.member && (
-          <span className={`badge ${live ? "ok" : "caution"}`}>{live ? "Live" : "Polling"}</span>
-        )}
-        <Link className="btn secondary btn-compact" href="/app/discover">
-          Find a coin
-        </Link>
-        {chainId && ca && (
-          <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
-            Token hub
-          </Link>
-        )}
-        {data?.community?.dexUrl && (
-          <a className="btn secondary btn-compact" href={data.community.dexUrl} target="_blank" rel="noreferrer">
-            DexScreener
-          </a>
-        )}
-      </div>
-
       {!communityId && (
         <div className="card" style={{ marginTop: 12 }}>
           <EmptyState
             icon="◇"
-            title="No community selected"
-            description="Search or pick a trending coin, join, then this room opens with price, chat, and shill."
-            actionHref="/app/discover"
-            actionLabel="Find a coin →"
+            title="Pick a coin"
+            description="Open Home for top trending, or paste a contract in the top bar."
+            actionHref="/app/leaderboard"
+            actionLabel="See trending →"
           />
         </div>
       )}
 
       {data?.community && (
-        <section className="room-coin" aria-label="Coin info">
-          <div className="room-coin-meta">
-            <div>
-              <strong>{data.community.name}</strong>
-              <span className="muted"> · ${data.community.ticker}</span>
-            </div>
-            {ca && (
-              <p className="muted mono-truncate" title={ca}>
-                {shortAddress(ca)}
-                {chainId ? ` · ${chainId}` : ""}
-              </p>
+        <section className="room-coin-header" aria-label="Coin info">
+          <div className="room-identity">
+            {data.community.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={data.community.imageUrl} alt="" className="room-avatar" />
+            ) : (
+              <div className="room-avatar room-avatar-fallback" aria-hidden>
+                $
+              </div>
             )}
-            {data.community.description && (
-              <p className="muted room-coin-desc">{data.community.description}</p>
+            <div className="room-identity-copy">
+              <div className="room-identity-top">
+                <h1 className="room-title">${data.community.ticker}</h1>
+                <span className="room-name">{data.community.name}</span>
+                {typeof data.memberCount === "number" && (
+                  <span className="badge">{data.memberCount} members</span>
+                )}
+                {data.member && (
+                  <span className={`badge ${live ? "ok" : "caution"}`}>
+                    {live ? "Live" : "Polling"}
+                  </span>
+                )}
+              </div>
+              {ca && (
+                <p className="room-ca muted">
+                  <button
+                    type="button"
+                    className="room-ca-btn"
+                    onClick={() => void copyCa(ca)}
+                    title={ca}
+                  >
+                    {shortAddress(ca)}
+                    {copied ? " · copied" : " · copy"}
+                  </button>
+                  {chainId ? <span> · {chainId}</span> : null}
+                </p>
+              )}
+              {data.community.description ? (
+                <p className="muted room-desc">{data.community.description}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="room-stats" aria-label="Market">
+            {market ? (
+              <>
+                <div className="room-stat room-stat-main">
+                  <span className="muted">Price</span>
+                  <strong>${formatPrice(parseFloat(market.priceUsd))}</strong>
+                  <span className={`room-chg ${up ? "up" : "down"}`}>
+                    {up ? "▲" : "▼"} {Math.abs(market.priceChange24h).toFixed(2)}%
+                  </span>
+                </div>
+                <div className="room-stat">
+                  <span className="muted">Vol 24h</span>
+                  <strong>{formatCompact(parseFloat(market.volume24h))}</strong>
+                </div>
+                <div className="room-stat">
+                  <span className="muted">Liq</span>
+                  <strong>{formatCompact(parseFloat(market.liquidity))}</strong>
+                </div>
+                <div className="room-stat">
+                  <span className="muted">FDV</span>
+                  <strong>{formatCompact(parseFloat(market.fdv))}</strong>
+                </div>
+              </>
+            ) : (
+              <p className="muted">{ca ? "Loading market…" : "No contract bound for market data."}</p>
             )}
           </div>
-          <TokenPriceCard
-            ticker={data.community.ticker}
-            contractAddress={ca}
-            chainId={chainId}
-            dexUrl={data.community.dexUrl}
-          />
+
+          <div className="room-actions row">
+            {dexHref && (
+              <a className="btn secondary btn-compact" href={dexHref} target="_blank" rel="noreferrer">
+                DexScreener
+              </a>
+            )}
+            {chainId && ca && (
+              <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
+                More details
+              </Link>
+            )}
+            <Link className="btn secondary btn-compact" href="/app/leaderboard">
+              Trending
+            </Link>
+          </div>
         </section>
       )}
 
       {!connected && communityId && (
-        <div className="card" style={{ marginTop: 12 }}>
-          <p className="muted">Connect a wallet to join, chat, and shill in this room.</p>
+        <div className="card room-join-card">
+          <p className="muted">Connect a wallet to join this community, read posts, and chat.</p>
           <ConnectWalletButton />
         </div>
       )}
 
       {connected && data && !data.member && (
-        <div className="card" style={{ marginTop: 12 }}>
+        <div className="card room-join-card">
           <h3>Join ${data.community.ticker}</h3>
           <p className="muted">
-            Membership unlocks member chat and one-tap shill on the focus raid and recent posts.
+            Membership unlocks recent X posts/mentions and member chat for this mint.
           </p>
           <button className="btn" type="button" disabled={joining} onClick={() => void join()}>
             {joining ? "Joining…" : `Join $${data.community.ticker}`}
@@ -462,115 +437,55 @@ export default function CommunityRoomPage() {
       )}
 
       {data?.member && (
-        <section className="room-shill" aria-label="Shill now">
-          <div className="kicker">shill now</div>
-          {data.shillCopy && (
-            <div className="feed-callout">
-              <div className="feed-callout-top">
-                <span className="callout-handle">talk track</span>
-                <button
-                  className="btn secondary btn-compact"
-                  type="button"
-                  onClick={() =>
-                    void copyText(data.shillCopy || "").then((ok) =>
-                      setStatus(ok ? "Talk track copied." : "Copy failed.")
-                    )
-                  }
-                >
-                  Copy
-                </button>
-              </div>
-              <p className="feed-callout-body mono-truncate">{data.shillCopy}</p>
-            </div>
-          )}
-
-          {focus ? (
-            <div className="feed-callout focus-raid">
-              <div className="kicker">Focus raid — everyone here</div>
-              <h3>Reply to @{focus.authorHandle}</h3>
-              {focus.text ? <p className="feed-callout-body">{focus.text}</p> : null}
-              <RaidScoreboard
-                provedCount={focus.provedCount}
-                liveRaiderCount={focus.liveRaiderCount}
-                until={focus.until}
-              />
-              <div className="row">
-                {!focus.youShilled && (
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={shillBusy}
-                    onClick={() => void shillPost(focus.postId)}
-                  >
-                    {shillBusy ? "…" : "Shill this tweet"}
-                  </button>
-                )}
-                <a className="btn secondary" href={focus.url} target="_blank" rel="noreferrer">
-                  Open on X
-                </a>
-              </div>
-              <ProofPaste
-                communityId={communityId}
-                postId={focus.postId}
-                youShilled={Boolean(focus.youShilled)}
-                youProved={Boolean(focus.youProved)}
-                onStatus={setStatus}
-              />
-            </div>
+        <section className="room-posts-section" aria-label="Recent X activity">
+          <div className="room-section-head">
+            <h2>Recent on X</h2>
+            <p className="muted">Posts and mentions about this coin from the community feed.</p>
+          </div>
+          {posts.length === 0 ? (
+            <p className="muted">No recent posts yet — check back as KOLs mention this mint.</p>
           ) : (
-            <p className="muted">No focus raid yet — pick a recent post below or open the full shill feed.</p>
-          )}
-
-          {posts.length > 0 && (
-            <div className="room-posts">
-              {posts.slice(0, 4).map((post) => (
-                <article key={post.id} className="room-post">
-                  <div className="feed-callout-top">
-                    <span className="callout-handle">@{post.authorHandle}</span>
-                    {post.youShilled && <span className="badge ok">shilled</span>}
-                  </div>
-                  {post.text ? <p className="feed-callout-body">{post.text.slice(0, 160)}</p> : null}
-                  <div className="row">
-                    {!post.youShilled ? (
-                      <button
-                        className="btn btn-compact"
-                        type="button"
-                        disabled={shillBusy}
-                        onClick={() => void shillPost(post.id)}
-                      >
-                        Shill
-                      </button>
-                    ) : (
-                      <ProofPaste
-                        compact
-                        communityId={communityId}
-                        postId={post.id}
-                        youShilled
-                        youProved={Boolean(post.youProved)}
-                        onStatus={setStatus}
-                      />
+            <div className="room-posts-list">
+              {posts.map((post) => (
+                <article key={post.id} className="room-x-post">
+                  <div className="room-x-meta">
+                    <span className="badge">{kindLabel(post.kind)}</span>
+                    <strong>@{post.authorHandle}</strong>
+                    {post.postedAt && (
+                      <span className="muted">{new Date(post.postedAt).toLocaleString()}</span>
                     )}
+                  </div>
+                  {post.text ? <p className="room-x-body">{post.text}</p> : null}
+                  <div className="row">
                     <a className="btn secondary btn-compact" href={post.url} target="_blank" rel="noreferrer">
-                      Open
+                      Open on X
                     </a>
+                    {(typeof post.likeCount === "number" || typeof post.replyCount === "number") && (
+                      <span className="muted">
+                        {typeof post.likeCount === "number" ? `${post.likeCount} likes` : ""}
+                        {typeof post.likeCount === "number" && typeof post.replyCount === "number"
+                          ? " · "
+                          : ""}
+                        {typeof post.replyCount === "number" ? `${post.replyCount} replies` : ""}
+                      </span>
+                    )}
                   </div>
                 </article>
               ))}
             </div>
           )}
-
-          <p className="muted">
-            Need filters or more posts?{" "}
-            <Link href="/app/feed">Open full shill feed →</Link>
-          </p>
         </section>
       )}
 
       {data?.member && (
-        <section className="chat-shell" aria-label="Community chat">
-          <div className="chat-stream" ref={listRef}>
+        <section className="chat-shell room-chat" aria-label="Community chat">
+          <div className="room-section-head room-chat-head">
+            <h2>Community chat</h2>
+            <p className="muted">Talk with members of ${titleTicker}.</p>
+          </div>
+          <div className="chat-stream">
             {data.messages.length === 0 && (
-              <p className="muted chat-empty">No messages yet — say gm and open the room.</p>
+              <p className="muted chat-empty">No messages yet — say gm.</p>
             )}
             {data.messages.map((msg) => (
               <article
@@ -610,12 +525,6 @@ export default function CommunityRoomPage() {
       )}
 
       {status && <p className="muted" style={{ marginTop: 10 }}>{status}</p>}
-
-      <nav className="ops-links" aria-label="Related">
-        <Link href="/app/discover">find</Link>
-        <Link href="/app/feed">full shill feed</Link>
-        <Link href="/app/leaderboard">board</Link>
-      </nav>
     </main>
   );
 }

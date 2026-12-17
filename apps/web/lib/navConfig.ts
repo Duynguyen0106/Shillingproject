@@ -6,25 +6,24 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations. Board = trending + legends. Room = coin + chat + shill. */
+/** Primary destinations. Home = trending; Room = coin community. */
 export const PRIMARY_NAV: NavLink[] = [
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/leaderboard", label: "Home", mark: "★" },
   { href: "/app/chat", label: "Room", mark: "◈" },
-  { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app/me", label: "Me", mark: "●" },
-  { href: "/app/leaderboard", label: "Board", mark: "★" }
+  { href: "/app/me", label: "Me", mark: "●" }
 ];
 
-/** Mobile bottom tabs — Find → Room → Shill → Board. */
+/** Mobile bottom tabs — Home → Room → Me. */
 export const BOTTOM_NAV: NavLink[] = [
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/leaderboard", label: "Home", mark: "★" },
   { href: "/app/chat", label: "Room", mark: "◈" },
-  { href: "/app/feed", label: "Shill", mark: "◆" },
-  { href: "/app/leaderboard", label: "Board", mark: "★" }
+  { href: "/app/me", label: "Me", mark: "●" }
 ];
 
 /** Desktop overflow + drawer secondary links. */
 export const MORE_NAV: NavLink[] = [
+  { href: "/app/feed", label: "Shill feed", mark: "shill" },
+  { href: "/app/discover", label: "Find", mark: "find" },
   { href: "/app/kols", label: "KOLs", mark: "kols" },
   { href: "/app", label: "Missions", mark: "missions" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "quest" },
@@ -37,9 +36,9 @@ export const MORE_NAV: NavLink[] = [
 ];
 
 export const DRAWER_SHILL: NavLink[] = [
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/leaderboard", label: "Home", mark: "★" },
   { href: "/app/chat", label: "Room", mark: "◈" },
-  { href: "/app/feed", label: "Shill", mark: "◆" },
+  { href: "/app/feed", label: "Shill feed", mark: "◆" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
   { href: "/app", label: "Missions", mark: "▲" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "⚡" },
@@ -55,10 +54,10 @@ export const DRAWER_YOU: NavLink[] = [
 ];
 
 export const DRAWER_EXPLORE: NavLink[] = [
-  { href: "/app/discover", label: "Find", mark: "◇" },
+  { href: "/app/leaderboard", label: "Home", mark: "★" },
   { href: "/app/chat", label: "Room", mark: "◈" },
+  { href: "/app/discover", label: "Find", mark: "◇" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/leaderboard", label: "Board", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
 ];
 
@@ -71,5 +70,5 @@ export const DRAWER_OPS: NavLink[] = [
   { href: "/app/proof-queue", label: "Proof Queue", mark: "queue" }
 ];
 
-/** After join, land in the community room (coin + chat + shill). */
-export const APP_HOME_HREF = "/app/chat";
+/** App brand home — top trending coins. */
+export const APP_HOME_HREF = "/app/leaderboard";

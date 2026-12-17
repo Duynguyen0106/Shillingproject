@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
 import CommunityBanner from "./CommunityBanner";
+import HeaderSearch from "./HeaderSearch";
 import LiveFeedToasts from "./LiveFeedToasts";
 import MobileNav from "./MobileNav";
 import NavMoreMenu from "./NavMoreMenu";
@@ -37,26 +38,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <nav className="nav desktop-only" aria-label="Main">
             <BrandMark href={APP_HOME_HREF} />
             <Link
-              href="/app/discover"
-              className={isNavActive("/app/discover", pathname ?? "") ? "nav-active" : undefined}
+              href="/app/leaderboard"
+              className={isNavActive("/app/leaderboard", pathname ?? "") ? "nav-active" : undefined}
             >
-              Find
+              Home
             </Link>
             <Link href="/app/chat" className={isNavActive("/app/chat", pathname ?? "") ? "nav-active" : undefined}>
               Room
             </Link>
-            <Link href="/app/feed" className={isNavActive("/app/feed", pathname ?? "") ? "nav-active" : undefined}>
-              Shill
-            </Link>
             <Link href="/app/me" className={isNavActive("/app/me", pathname ?? "") ? "nav-active" : undefined}>
               Me
             </Link>
-            <Link
-              href="/app/leaderboard"
-              className={isNavActive("/app/leaderboard", pathname ?? "") ? "nav-active" : undefined}
-            >
-              Board
-            </Link>
+            <HeaderSearch className="header-search-desktop" />
             <NavMoreMenu showOps={showOps} />
             <ConnectWalletButton />
           </nav>

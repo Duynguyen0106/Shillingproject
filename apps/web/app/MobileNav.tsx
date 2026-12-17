@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
+import HeaderSearch from "./HeaderSearch";
 import { isNavActive } from "../lib/navActive";
 import {
   APP_HOME_HREF,
@@ -61,6 +62,7 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
     <>
       <nav className="mobile-topbar">
         <BrandMark href={APP_HOME_HREF} showBuff={false} />
+        <HeaderSearch className="header-search-mobile" />
         <div className="mobile-topbar-actions">
           <ConnectWalletButton compact />
           <button
