@@ -13,6 +13,8 @@ export function startCron(prisma: PrismaClient) {
     { name: "end-expired-seasons",   intervalMs: 15 * 60 * 1000,      fn: () => endExpiredSeasons(prisma) },
     { name: "expire-redemptions",    intervalMs: 60 * 60 * 1000,      fn: () => expireRedemptionClaims(prisma) },
     { name: "expire-alliance-raids", intervalMs: 15 * 60 * 1000,      fn: () => expireAllianceRaids(prisma) },
+    // Weekly Top 100 refresh — check hourly; refreshWeeklyKolDirectory is idempotent per ISO week.
+    { name: "weekly-kol-directory",  intervalMs: 60 * 60 * 1000,      fn: () => refreshWeeklyKolDirectoryJob(prisma) },
   ];
 
   for (const job of jobs) {
@@ -113,4 +115,18 @@ async function expireAllianceRaids(prisma: PrismaClient) {
     data: { status: "ended" },
   });
   if (result.count > 0) console.log(`[cron] expire-alliance-raids: ended ${result.count} raids`); // eslint-disable-line
+}
+
+// ── Weekly Top 100 KOL directory (content + attention) ───────────
+async function refreshWeeklyKolDirectoryJob(prisma: PrismaClient) {
+  const { isoWeekKey, refreshWeeklyKolDirectory } = await import("./kolWeek");
+  const weekKey = isoWeekKey();
+  const sample = await prisma.globalKol.findFirst({
+    where: { active: true, rank: { not: null } },
+    select: { weekKey: true },
+    orderBy: { rank: "asc" }
+  });
+  if (sample?.weekKey === weekKey) return;
+  const result = await refreshWeeklyKolDirectory(prisma);
+  console.log(`[cron] weekly-kol-directory: ranked ${result.ranked} for ${result.weekKey} (${result.provider})`); // eslint-disable-line
 }
