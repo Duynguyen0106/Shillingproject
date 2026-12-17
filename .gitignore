@@ -1,0 +1,11 @@
+node_modules
+.next
+dist
+.env
+.env.*
+!.env.example
+coverage
+*.log
+pnpm-lock.yaml
+yarn.lock
+apps/api/prisma/dev.db
