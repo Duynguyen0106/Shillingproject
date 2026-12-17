@@ -5,7 +5,12 @@ import { createPortal } from "react-dom";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
 import { clearSession, getStoredWallet, getStoredWalletLabel, shortAddress, storeSession } from "../lib/session";
-import { FEATURED_WALLETS, matchFeatured } from "../lib/wallets";
+import {
+  FEATURED_WALLETS,
+  isLikelyMobile,
+  matchFeatured,
+  phantomBrowseUrl
+} from "../lib/wallets";
 
 type WalletProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -13,6 +18,7 @@ type WalletProvider = {
   accounts?: string[];
   session?: { peer?: { metadata?: { name?: string } } };
   chainId?: string | number;
+  isPhantom?: boolean;
 };
 
 type DiscoveredWallet = {
@@ -24,6 +30,11 @@ type DiscoveredWallet = {
 };
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
+
+/** WalletConnect explorer ids to pin in the QR modal (EVM-capable; skip Phantom). */
+const WC_RECOMMENDED = FEATURED_WALLETS.filter((w) => w.walletConnectId && !w.preferInjectedOrDeeplink).map(
+  (w) => w.walletConnectId as string
+);
 
 let walletConnectProvider: WalletProvider | null = null;
 
@@ -41,6 +52,37 @@ function providerChainId(provider: WalletProvider): number | undefined {
   return undefined;
 }
 
+function readPhantomEthereum(): WalletProvider | null {
+  if (typeof window === "undefined") return null;
+  const phantom = (window as Window & {
+    phantom?: { ethereum?: WalletProvider };
+    ethereum?: WalletProvider & { providers?: WalletProvider[] };
+  }).phantom?.ethereum;
+  if (phantom?.request) return phantom;
+  const ethereum = (window as Window & { ethereum?: WalletProvider & { providers?: WalletProvider[]; isPhantom?: boolean } }).ethereum;
+  if (ethereum?.isPhantom && ethereum.request) return ethereum;
+  const multi = ethereum?.providers?.find((p) => p?.isPhantom && typeof p.request === "function");
+  return multi ?? null;
+}
+
+function withPhantomFallback(discovered: DiscoveredWallet[]): DiscoveredWallet[] {
+  if (discovered.some((w) => matchFeatured(w.rdns, w.name)?.id === "phantom")) {
+    return discovered;
+  }
+  const provider = readPhantomEthereum();
+  if (!provider) return discovered;
+  return [
+    {
+      uuid: "phantom-injected",
+      name: "Phantom",
+      icon: "",
+      rdns: "app.phantom",
+      provider
+    },
+    ...discovered
+  ];
+}
+
 function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
   return new Promise((resolve) => {
     const wallets = new Map<string, DiscoveredWallet>();
@@ -54,10 +96,14 @@ function discoverInjectedWallets(): Promise<DiscoveredWallet[]> {
     };
     window.addEventListener("eip6963:announceProvider", onAnnounce);
     window.dispatchEvent(new Event("eip6963:requestProvider"));
+    // Phantom sometimes announces slightly later than MetaMask.
+    window.setTimeout(() => {
+      window.dispatchEvent(new Event("eip6963:requestProvider"));
+    }, 120);
     window.setTimeout(() => {
       window.removeEventListener("eip6963:announceProvider", onAnnounce);
-      resolve(Array.from(wallets.values()).sort((a, b) => a.name.localeCompare(b.name)));
-    }, 150);
+      resolve(withPhantomFallback(Array.from(wallets.values()).sort((a, b) => a.name.localeCompare(b.name))));
+    }, 450);
   });
 }
 
@@ -177,6 +223,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         chains: [1],
         optionalChains: [56, 137, 8453, 42161],
         showQrModal: true,
+        // Prefer EVM wallets in the QR list. Phantom WC is Solana-only.
+        qrModalOptions: WC_RECOMMENDED.length
+          ? { explorerRecommendedWalletIds: WC_RECOMMENDED }
+          : undefined,
         metadata: {
           name: "ShillBuff",
           description: "Buff the raid. Memecoin community missions.",
@@ -204,11 +254,29 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   async function connectFeatured(walletId: string) {
     const featured = FEATURED_WALLETS.find((item) => item.id === walletId);
     if (!featured) return;
-    const detected = injected.find((item) => matchFeatured(item.rdns, item.name)?.id === featured.id);
+
+    // Always re-probe right before connect — Phantom may inject after modal open.
+    const fresh = withPhantomFallback(await discoverInjectedWallets());
+    setInjected(fresh);
+    const detected = fresh.find((item) => matchFeatured(item.rdns, item.name)?.id === featured.id);
     if (detected) {
       await connectInjected(detected);
       return;
     }
+
+    // Phantom: WalletConnect is Solana-only — open in-app browser on mobile, else install.
+    if (featured.preferInjectedOrDeeplink) {
+      if (isLikelyMobile()) {
+        const target = phantomBrowseUrl(window.location.href, window.location.origin);
+        setStatus("Opening this page inside Phantom… then tap Connect again.");
+        window.location.href = target;
+        return;
+      }
+      window.open(featured.installUrl, "_blank", "noopener,noreferrer");
+      setStatus("Install the Phantom extension (enable Ethereum), then return and connect. Mobile: open this site in Phantom’s browser.");
+      return;
+    }
+
     if (PROJECT_ID && !PROJECT_ID.startsWith("placeholder")) {
       await connectWalletConnect(featured.name);
       return;
@@ -249,8 +317,8 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               <h3>Connect a wallet</h3>
               <p className="muted">
                 {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets."
-                  : "Installed extensions connect directly. Mobile WalletConnect QR is unavailable on this build."}
+                  ? "Phantom connects via extension or Phantom’s in-app browser. WalletConnect QR covers MetaMask, Trust, and other EVM mobile wallets."
+                  : "Phantom connects via extension or Phantom’s in-app browser. Mobile WalletConnect QR is unavailable on this build."}
               </p>
               {injected.length > 0 && (
                 <>
@@ -272,13 +340,20 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               <div className="wallet-grid">
                 {FEATURED_WALLETS.map((item) => {
                   const detected = injected.some((inj) => matchFeatured(inj.rdns, inj.name)?.id === item.id);
+                  const actionLabel = detected
+                    ? "Connect"
+                    : item.preferInjectedOrDeeplink
+                      ? isLikelyMobile()
+                        ? "Open in Phantom"
+                        : "Install / Extension"
+                      : "WalletConnect / Install";
                   return (
                     <button key={item.id} className="wallet-option" disabled={busy} onClick={() => void connectFeatured(item.id)}>
                       <span className="wallet-meta">
                         <span>{item.name}</span>
                         <small>{detected ? "Detected" : item.hint}</small>
                       </span>
-                      <small>{detected ? "Connect" : "WalletConnect / Install"}</small>
+                      <small>{actionLabel}</small>
                     </button>
                   );
                 })}
