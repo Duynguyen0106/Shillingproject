@@ -2773,6 +2773,25 @@ label {
   gap: 8px;
   margin-top: 8px;
 }
+.coin-mentions-blurb {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.9rem;
+}
+.coin-mentions-scope {
+  text-align: right;
+  max-width: 55%;
+  overflow-wrap: anywhere;
+}
+.coin-mentions-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+}
+.coin-mentions-more {
+  margin-top: 10px;
+}
 .coin-mention {
   display: block;
   padding: 10px 12px;
@@ -2780,18 +2799,89 @@ label {
   border-radius: 10px;
   color: inherit;
   text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
 }
 .coin-mention:hover {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
+.coin-mention:hover .coin-mention-open {
+  color: var(--accent);
+}
+.coin-mention-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.coin-mention-handle {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.coin-mention-meta {
+  flex: 1 1 140px;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.coin-mention-open {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.coin-mention-live {
+  font-size: 11px;
+  text-transform: lowercase;
+}
 .coin-mention p {
   margin: 6px 0 0;
   font-size: 13px;
+  line-height: 1.45;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.coin-mention-placeholder {
+  pointer-events: none;
+  min-height: 72px;
+}
+.coin-mention-skel-line {
+  height: 10px;
+  border-radius: 6px;
+  margin-top: 8px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  animation: coin-mention-pulse 1.2s ease-in-out infinite;
+}
+.coin-mention-skel-line.short { width: 42%; margin-top: 0; }
+.coin-mention-skel-line.mid { width: 68%; }
+@keyframes coin-mention-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
 }
 @media (max-width: 640px) {
   .holder-row {
     grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  .holder-row strong,
+  .holder-row span:last-child {
+    grid-column: 2;
+  }
+  .holder-row strong {
+    justify-self: start;
+  }
+  .coin-intel-head {
+    flex-wrap: wrap;
+  }
+  .coin-mentions-scope {
+    max-width: 100%;
+    text-align: left;
+  }
+  .coin-mention-open {
+    display: none;
   }
   .bubble-map-frame { height: 420px; }
 }

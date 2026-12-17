@@ -36,7 +36,7 @@ import { liveListenerCount, postsCreatedSince, publishLiveFocus, publishLiveProo
 import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
 import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
-import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
   extractRadarCandidates,
   ingestRadarPost,
@@ -1796,19 +1796,37 @@ export function createApp(prisma: PrismaClient) {
   app.get("/tokens/intel", asyncRoute(async (req, res) => {
     const chain = String(req.query.chain || "").trim().toLowerCase();
     const address = String(req.query.address || "").trim();
+    const queryTicker = String(req.query.ticker || "").trim().replace(/^\$/, "");
     if (!chain || !address) return res.status(400).json({ error: "Provide chain and address" });
     const normalized = normalizeContract(address);
     const community = await prisma.community.findFirst({
       where: { chainId: chain, contractAddress: normalized }
     });
+    const ticker = (community?.ticker || queryTicker || "").trim() || null;
 
     const [holders, liveMentions] = await Promise.all([
       fetchTopHolders(chain, normalized),
-      fetchMentionTweets(community?.ticker ?? null, normalized).catch(() => [])
+      fetchMentionTweets(ticker, normalized).catch(() => [])
     ]);
 
+    type IntelMention = {
+      id: string;
+      url: string;
+      authorHandle: string;
+      authorName?: string | null;
+      authorFollowers?: number | null;
+      text: string;
+      postedAt: Date | string;
+      likeCount?: number | null;
+      replyCount?: number | null;
+      retweetCount?: number | null;
+      kind?: string;
+      heat?: number;
+      live?: boolean;
+    };
+
     let kols: Array<Record<string, unknown>> = [];
-    let feedMentions: Array<Record<string, unknown>> = [];
+    let feedMentions: IntelMention[] = [];
     let holdingMembers: Array<Record<string, unknown>> = [];
 
     if (community) {
@@ -1859,28 +1877,31 @@ export function createApp(prisma: PrismaClient) {
       }));
     }
 
-    const live = liveMentions.map((post) => ({
-      id: post.id,
-      url: post.url,
-      authorHandle: post.authorHandle,
-      authorName: post.authorName,
-      authorFollowers: post.authorFollowers,
-      text: post.text,
-      postedAt: post.postedAt,
-      likeCount: post.likeCount,
-      replyCount: post.replyCount,
-      retweetCount: post.retweetCount,
-      kind: "MENTION",
-      heat: postHeat(post),
-      live: true
-    }));
+    const live: IntelMention[] = liveMentions
+      .filter((post) => mentionMatches(post.text, ticker, normalized))
+      .map((post) => ({
+        id: post.id,
+        url: post.url,
+        authorHandle: post.authorHandle,
+        authorName: post.authorName,
+        authorFollowers: post.authorFollowers,
+        text: post.text,
+        postedAt: post.postedAt,
+        likeCount: post.likeCount,
+        replyCount: post.replyCount,
+        retweetCount: post.retweetCount,
+        kind: "MENTION",
+        heat: postHeat(post),
+        live: true
+      }));
 
-    // Prefer stored feed mentions; fill with live search when sparse
-    const seen = new Set(feedMentions.map((p) => String(p.url)));
-    const mentions = [
+    // Prefer stored feed mentions; fill with live search when sparse; drop near-duplicate spam
+    const seen = new Set(feedMentions.map((p) => p.url));
+    const merged: IntelMention[] = [
       ...feedMentions,
       ...live.filter((p) => !seen.has(p.url))
-    ].slice(0, 24);
+    ];
+    const mentions = dedupeMentionPosts(merged, 16);
 
     const kolHandles = new Set(kols.map((k) => String(k.handle).toLowerCase()));
     const kolMentionPosts = mentions.filter((p) => kolHandles.has(String(p.authorHandle).toLowerCase()));
@@ -1889,7 +1910,7 @@ export function createApp(prisma: PrismaClient) {
       chainId: chain,
       address: normalized,
       communityId: community?.id ?? null,
-      ticker: community?.ticker ?? null,
+      ticker,
       bubbleMapUrl: bubblemapsUrl(chain, normalized),
       holders,
       kols,

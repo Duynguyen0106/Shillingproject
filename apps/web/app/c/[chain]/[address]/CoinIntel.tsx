@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "../../../../lib/config";
 import { shortAddress } from "../../../../lib/session";
 
@@ -67,11 +67,18 @@ type IntelResponse = {
   provider: string;
 };
 
+const MENTIONS_VISIBLE = 8;
+
 function formatCompact(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  const trim1 = (value: number, suffix: string) => {
+    const fixed = value.toFixed(1);
+    return `${fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed}${suffix}`;
+  };
+  if (n >= 1_000_000_000) return trim1(n / 1_000_000_000, "B");
+  if (n >= 1_000_000) return trim1(n / 1_000_000, "M");
+  if (n >= 1_000) return trim1(n / 1_000, "K");
+  if (Number.isInteger(n) || Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
   return n.toFixed(n >= 10 ? 0 : 2);
 }
 
@@ -84,6 +91,44 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
+function clipText(text: string, max = 160): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1).trimEnd()}…`;
+}
+
+function MentionCard({ post, showLive }: { post: Mention; showLive?: boolean }) {
+  const followers = post.authorFollowers;
+  const likes = post.likeCount;
+  const rts = post.retweetCount;
+  const metaBits = [
+    followers != null && followers > 0 ? `${formatCompact(followers)} followers` : null,
+    timeAgo(post.postedAt),
+    likes != null && likes > 0 ? `${formatCompact(likes)} likes` : null,
+    rts != null && rts > 0 ? `${formatCompact(rts)} rts` : null
+  ].filter(Boolean);
+
+  return (
+    <a
+      className="coin-mention"
+      href={post.url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`@${post.authorHandle} on X, opens in a new tab`}
+    >
+      <div className="coin-mention-head">
+        <strong className="coin-mention-handle">@{post.authorHandle}</strong>
+        {showLive && post.live ? <span className="badge coin-mention-live">live</span> : null}
+        <span className="muted coin-mention-meta">{metaBits.join(" · ")}</span>
+        <span className="muted coin-mention-open" aria-hidden>
+          Open ↗
+        </span>
+      </div>
+      <p>{clipText(post.text)}</p>
+    </a>
+  );
+}
+
 export default function CoinIntel({
   chain,
   address,
@@ -94,34 +139,44 @@ export default function CoinIntel({
   ticker?: string | null;
 }) {
   const [intel, setIntel] = useState<IntelResponse | null>(null);
-  const [status, setStatus] = useState("Loading holders, KOLs & X mentions…");
+  const [status, setStatus] = useState("loading");
+  const [error, setError] = useState("");
+  const [showAllMentions, setShowAllMentions] = useState(false);
+
+  const load = useCallback(async (signal?: { cancelled: boolean }) => {
+    setStatus("loading");
+    setError("");
+    setShowAllMentions(false);
+    try {
+      const params = new URLSearchParams({ chain, address });
+      if (ticker) params.set("ticker", ticker);
+      const res = await fetch(`${API_BASE}/tokens/intel?${params.toString()}`);
+      if (signal?.cancelled) return;
+      if (!res.ok) {
+        setIntel(null);
+        setError("Could not load coin intel.");
+        setStatus("error");
+        return;
+      }
+      const body = (await res.json()) as IntelResponse;
+      if (signal?.cancelled) return;
+      setIntel(body);
+      setStatus("ready");
+    } catch {
+      if (signal?.cancelled) return;
+      setIntel(null);
+      setError("Could not load coin intel.");
+      setStatus("error");
+    }
+  }, [chain, address, ticker]);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setStatus("Loading holders, KOLs & X mentions…");
-      try {
-        const res = await fetch(
-          `${API_BASE}/tokens/intel?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}`
-        );
-        if (!res.ok) {
-          if (!cancelled) setStatus("Could not load coin intel.");
-          return;
-        }
-        const body = (await res.json()) as IntelResponse;
-        if (!cancelled) {
-          setIntel(body);
-          setStatus("");
-        }
-      } catch {
-        if (!cancelled) setStatus("Could not load coin intel.");
-      }
-    };
-    void load();
+    const signal = { cancelled: false };
+    void load(signal);
     return () => {
-      cancelled = true;
+      signal.cancelled = true;
     };
-  }, [chain, address]);
+  }, [load]);
 
   const holders = intel?.holders.holders ?? [];
   const kols = intel?.kols ?? [];
@@ -132,6 +187,10 @@ export default function CoinIntel({
   const explorerUrl = intel?.holders.explorerUrl;
   const pctLabel = intel?.holders.pctBasis === "supply" ? "% of supply" : "% of top list";
   const topShare = holders.slice(0, 10).reduce((sum, h) => sum + (h.pct ?? 0), 0);
+  const displayTicker = (intel?.ticker || ticker || "").replace(/^\$/, "");
+  const visibleMentions = showAllMentions ? mentions : mentions.slice(0, MENTIONS_VISIBLE);
+  const hasLive = mentions.some((p) => p.live);
+  const loading = status === "loading";
 
   return (
     <section className="coin-intel" aria-label="Coin intelligence">
@@ -174,9 +233,10 @@ export default function CoinIntel({
         ) : (
           <>
             {intel?.holders.message && <p className="muted">{intel.holders.message}</p>}
-            {!intel?.holders.message && !status && (
+            {!intel?.holders.message && !loading && !error && (
               <p className="muted">No holder list for this chain yet — open the explorer link above.</p>
             )}
+            {loading && <p className="muted">Loading holders…</p>}
           </>
         )}
       </div>
@@ -187,9 +247,11 @@ export default function CoinIntel({
         </div>
         {kols.length === 0 ? (
           <p className="muted">
-            {intel?.communityId
-              ? "No KOLs watched on this mint yet. CTO lead can add handles from the feed."
-              : "Bind this contract to a ShillBuff community to watch KOLs on this mint."}
+            {loading
+              ? "Loading KOLs…"
+              : intel?.communityId
+                ? "No KOLs watched on this mint yet. CTO lead can add handles from the feed."
+                : "Bind this contract to a ShillBuff community to watch KOLs on this mint."}
           </p>
         ) : (
           <div className="coin-kol-grid">
@@ -253,57 +315,83 @@ export default function CoinIntel({
             <h4 className="coin-intel-sub">KOL posts about this coin</h4>
             <div className="coin-mention-list">
               {kolMentions.slice(0, 6).map((post) => (
-                <a key={post.id} className="coin-mention" href={post.url} target="_blank" rel="noreferrer">
-                  <div className="row">
-                    <strong>@{post.authorHandle}</strong>
-                    <span className="muted">
-                      {timeAgo(post.postedAt)}
-                      {post.likeCount != null ? ` · ${formatCompact(post.likeCount)} likes` : ""}
-                      {post.retweetCount != null ? ` · ${formatCompact(post.retweetCount)} rts` : ""}
-                    </span>
-                  </div>
-                  <p>{post.text.slice(0, 160)}</p>
-                </a>
+                <MentionCard key={post.id} post={post} />
               ))}
             </div>
           </>
         )}
       </div>
 
-      <div className="card coin-intel-card">
+      <div className="card coin-intel-card coin-mentions-card">
         <div className="row coin-intel-head">
           <h3>Recent X mentions</h3>
-          <span className="muted">
-            {ticker ? `$${ticker}` : "ticker"} · CA
-            {intel?.provider && intel.provider !== "none" ? "" : " · set X feed key for live search"}
+          <span className="muted coin-mentions-scope">
+            {displayTicker ? `$${displayTicker}` : "This mint"} · ticker or CA
           </span>
         </div>
-        {mentions.length === 0 ? (
-          <p className="muted">
-            {status ||
-              (intel?.provider === "none"
-                ? "No stored mentions yet. Configure TWITTERAPI_IO_KEY or X_BEARER_TOKEN to search live X posts."
-                : "No recent mentions of this ticker or contract found.")}
-          </p>
-        ) : (
-          <div className="coin-mention-list">
-            {mentions.map((post) => (
-              <a key={`${post.id}-${post.url}`} className="coin-mention" href={post.url} target="_blank" rel="noreferrer">
-                <div className="row">
-                  <strong>@{post.authorHandle}</strong>
-                  {post.live && <span className="badge">live</span>}
-                  <span className="muted">
-                    {formatCompact(post.authorFollowers)} · {timeAgo(post.postedAt)}
-                    {typeof post.heat === "number" ? ` · heat ${post.heat}` : ""}
-                  </span>
-                </div>
-                <p>{post.text.slice(0, 180)}</p>
-              </a>
+        <p className="muted coin-mentions-blurb">
+          Latest public posts that mention {displayTicker ? `$${displayTicker} or ` : ""}this contract. Tap a row to open on X.
+        </p>
+
+        {loading && (
+          <div className="coin-mention-list coin-mention-skeleton" aria-busy="true" aria-live="polite">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="coin-mention coin-mention-placeholder">
+                <div className="coin-mention-skel-line short" />
+                <div className="coin-mention-skel-line" />
+                <div className="coin-mention-skel-line mid" />
+              </div>
             ))}
           </div>
         )}
+
+        {!loading && error && (
+          <div className="coin-mentions-empty">
+            <p className="muted">{error}</p>
+            <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && mentions.length === 0 && (
+          <div className="coin-mentions-empty">
+            <p className="muted">
+              {intel?.provider === "none"
+                ? "Live X search isn’t configured on this server yet. Stored community mentions will show here when available."
+                : kolMentions.length > 0
+                  ? "No extra public mentions beyond the KOL posts above."
+                  : `No recent mentions of ${displayTicker ? `$${displayTicker} or ` : ""}this contract found.`}
+            </p>
+            <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+              Refresh
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && mentions.length > 0 && (
+          <>
+            <div className="coin-mention-list">
+              {visibleMentions.map((post) => (
+                <MentionCard key={`${post.id}-${post.url}`} post={post} showLive={hasLive} />
+              ))}
+            </div>
+            {mentions.length > MENTIONS_VISIBLE && (
+              <div className="coin-mentions-more">
+                <button
+                  type="button"
+                  className="btn secondary btn-compact"
+                  onClick={() => setShowAllMentions((v) => !v)}
+                >
+                  {showAllMentions
+                    ? "Show fewer"
+                    : `Show all ${mentions.length} mentions`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
-      {status && <p className="muted">{status}</p>}
     </section>
   );
 }
