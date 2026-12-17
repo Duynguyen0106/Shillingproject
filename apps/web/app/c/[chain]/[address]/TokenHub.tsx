@@ -9,6 +9,8 @@ import { authHeaders, getStoredWallet, shortAddress } from "../../../../lib/sess
 import { useConnectedWallet } from "../../../../lib/useConnectedWallet";
 import ConnectWalletButton from "../../../ConnectWalletButton";
 import FocusRaidCard from "../../../FocusRaidCard";
+import TokenPriceCard from "../../../TokenPriceCard";
+import CoinIntel from "./CoinIntel";
 import type { FocusRaid } from "../../../../lib/shillAction";
 
 function ShareCommunityBtn({ ticker, communityUrl }: { ticker: string; communityUrl: string }) {
@@ -71,6 +73,11 @@ type LookupResponse = {
     priceUsd: string | null;
     liquidityUsd: number;
     volume24hUsd?: number;
+    fdvUsd?: number | null;
+    marketCapUsd?: number | null;
+    priceChange24h?: number | null;
+    buys24h?: number | null;
+    sells24h?: number | null;
     pairCreatedAt?: number | null;
     dexUrl: string;
     chartUrl?: string | null;
@@ -289,14 +296,20 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const otherChains = (data?.listings ?? []).filter((listing) => listing.chainId !== chain);
   const isYouLead = Boolean(you?.isLead || (wallet && lead?.wallet && wallet.toLowerCase() === lead.wallet.toLowerCase()));
 
+  const change = token?.priceChange24h;
+  const changeUp = typeof change === "number" ? change >= 0 : null;
+
   return (
-    <main className="container">
-      <div className="kicker">Contract-verified community</div>
-      <h1>{token ? `${token.name} (${token.symbol})` : "Token lookup"}</h1>
+    <main className="container coin-hub">
+      <div className="kicker">Coin hub · contract-verified</div>
+      <h1>{token ? `${token.name} ($${token.symbol})` : "Token lookup"}</h1>
       {token && (
         <div className="card">
           <div className="row">
-            {token.imageUrl && <img src={token.imageUrl} alt="" width={40} height={40} style={{ borderRadius: 8 }} />}
+            {token.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={token.imageUrl} alt="" width={40} height={40} style={{ borderRadius: 8 }} />
+            )}
             <span className="badge">{token.chainId}</span>
             {proof?.communityTakeover && <span className="badge paid">Dex CTO</span>}
             {proof?.paidProfile && <span className="badge ok">Paid profile</span>}
@@ -310,23 +323,48 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           <p className="muted">
             Liquidity ${Math.round(token.liquidityUsd).toLocaleString()}
             {token.volume24hUsd ? ` · vol $${Math.round(token.volume24hUsd).toLocaleString()}` : ""}
+            {token.fdvUsd != null ? ` · FDV $${Math.round(token.fdvUsd).toLocaleString()}` : ""}
             {token.priceUsd ? ` · $${token.priceUsd}` : ""}
+            {typeof change === "number" ? (
+              <span className={changeUp ? "price-change up" : "price-change down"}>
+                {" "}
+                · {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
+              </span>
+            ) : null}
             {pairAge(token.pairCreatedAt) ? ` · ${pairAge(token.pairCreatedAt)}` : ""}
+            {token.buys24h != null || token.sells24h != null
+              ? ` · tx ${token.buys24h ?? 0}B/${token.sells24h ?? 0}S`
+              : ""}
           </p>
-          <p className="muted">{token.address}</p>
+          <p className="muted ca-full">{token.address}</p>
           <div className="row">
-            <a href={token.dexUrl} target="_blank" rel="noreferrer">Open DexScreener</a>
+            <a href={token.dexUrl} target="_blank" rel="noreferrer">
+              Open DexScreener
+            </a>
             {(token.websites ?? []).map((url) => (
-              <a key={url} href={url} target="_blank" rel="noreferrer">Website</a>
+              <a key={url} href={url} target="_blank" rel="noreferrer">
+                Website
+              </a>
             ))}
             {(token.socials ?? []).map((social) => (
-              <a key={social.url} href={social.url} target="_blank" rel="noreferrer">{social.type}</a>
+              <a key={social.url} href={social.url} target="_blank" rel="noreferrer">
+                {social.type}
+              </a>
             ))}
           </div>
         </div>
       )}
+      {token && (
+        <TokenPriceCard
+          contractAddress={token.address}
+          chainId={token.chainId}
+          ticker={token.symbol}
+          dexUrl={token.dexUrl}
+        />
+      )}
       {token?.chartUrl && (
         <div className="card">
+          <h3>Chart</h3>
           <iframe
             className="dex-chart"
             src={token.chartUrl}
@@ -335,6 +373,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           />
         </div>
       )}
+      {token && <CoinIntel chain={token.chainId} address={token.address} ticker={token.symbol} />}
       {trust && (
         <div className="card">
           <h3>Trust checks</h3>
@@ -432,9 +471,15 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </div>
           )}
           <div className="row">
-            <Link className="btn" href="/app/feed">Open raid feed</Link>
-            <Link className="btn secondary" href="/app">Missions</Link>
-            <Link className="btn secondary" href="/app/admin/signals">Ingest signal</Link>
+            <Link className="btn" href="/app/feed">
+              Open shill feed
+            </Link>
+            <Link className="btn secondary" href="/app">
+              Missions
+            </Link>
+            <Link className="btn secondary" href="/app/admin/signals">
+              Ingest signal
+            </Link>
           </div>
         </div>
       ) : (

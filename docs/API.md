@@ -6,7 +6,8 @@
 - GET `/me` with `Authorization: Bearer <token>` or `?wallet=` — includes points, rank, claims, submissions, personal tracked links, `shills` (this wallet’s coin shill history), `nextPlay` (the next unsubmitted task on a claimed active mission, shuffled per wallet) for `?communityId=`, and `focus` (the live focus raid plus scored-reply / live-raider counts)
 
 ## Community
-- GET `/tokens/lookup?q=` or `?chain=&address=&wallet=` — DexScreener lookup, trust signals, paid/CTO proof, other-chain listings, the community bound to that contract, the CTO lead seat, and the live `focus` raid when one is locked
+- GET `/tokens/lookup?q=` or `?chain=&address=&wallet=` — DexScreener lookup (price, FDV, 24h change, txns), trust signals, paid/CTO proof, other-chain listings, the community bound to that contract, the CTO lead seat, and the live `focus` raid when one is locked
+- GET `/tokens/intel?chain=&address=` — coin hub intel: Bubblemaps iframe URL, top holders (Solana RPC / Helius), watched KOLs + holder-tier members, recent X mentions of ticker/CA (stored feed + live search when `TWITTERAPI_IO_KEY` / `X_BEARER_TOKEN` is set)
 - POST `/communities/from-token` `{ chainId, contractAddress, wallet? }` — first wallet binds the only community for that mint and becomes lead
 - POST `/communities`
 - GET `/communities/:id` — includes `lead` (`vacant`, `reason`, wallet, remaining inactivity window) and `focus` (locked tweet, `remainingMs`, `provedCount`, `liveProvedCount`, `liveRaiderCount`, `raiderCount`; pass `?wallet=` for `youShilled` / `youProved`)

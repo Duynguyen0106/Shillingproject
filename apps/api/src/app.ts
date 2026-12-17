@@ -36,7 +36,7 @@ import { liveListenerCount, postsCreatedSince, publishLiveFocus, publishLiveProo
 import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
 import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus } from "./focus";
-import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
   extractRadarCandidates,
   ingestRadarPost,
@@ -44,6 +44,7 @@ import {
   verifyTwittrApiSignature,
   verifyWeirSignature
 } from "./xradar";
+import { bubblemapsUrl, fetchTopHolders } from "./holders";
 import {
   deleteSession,
   deleteSessionsForWallet,
@@ -1303,24 +1304,31 @@ export function createApp(prisma: PrismaClient) {
   const app = express();
   app.set("trust proxy", 1);
 
-  // Security headers
+  // Security headers — CORP must be cross-origin so the web app on another host can fetch the API
   app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'unsafe-inline'"], // Next.js needs this for RSC
         connectSrc: ["'self'", "https:"],
         imgSrc: ["'self'", "data:", "https:"],
-        frameSrc: ["'self'", "https://dexscreener.com"]
+        frameSrc: ["'self'", "https://dexscreener.com", "https://iframe.bubblemaps.io"]
       }
     }
   }));
 
-  // Restrict CORS to the known frontend origin
+  // Restrict CORS to the known frontend origin (+ optional extras / local dev)
   const allowedOrigin = process.env.APP_URL || "http://localhost:3000";
+  const extraOrigins = (process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const localDevOrigins = ["http://localhost:3000", "http://127.0.0.1:3000"];
   app.use(cors({
     origin: (origin, cb) => {
       if (!origin || origin === allowedOrigin || allowedOrigin === "*") return cb(null, true);
+      if (extraOrigins.includes(origin) || localDevOrigins.includes(origin)) return cb(null, true);
       cb(null, false);
     },
     credentials: true
@@ -1364,7 +1372,13 @@ export function createApp(prisma: PrismaClient) {
   // Webhook limiter — providers retry; keep room for bursts
   const webhookLimiter = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
 
-  app.get("/health", (_req, res) => res.json({ ok: true, waking: false }));
+  app.get("/health", (_req, res) =>
+    res.json({
+      ok: true,
+      waking: false,
+      feedProvider: configuredFeedProvider()
+    })
+  );
 
   async function handleRadarIngest(
     req: Request,
@@ -1774,6 +1788,114 @@ export function createApp(prisma: PrismaClient) {
       focus: await loadCommunityFocus(prisma, community, viewer?.id),
       ambiguous: parsedQuery.kind === "search",
       warning: "Communities are uniquely bound to a chain + contract. Ignore Telegram/Discord names that do not match this address."
+    });
+  }));
+
+  /** Coin hub intel: holders + bubble map URL + watched KOLs + recent X mentions of ticker/CA. */
+  app.get("/tokens/intel", asyncRoute(async (req, res) => {
+    const chain = String(req.query.chain || "").trim().toLowerCase();
+    const address = String(req.query.address || "").trim();
+    if (!chain || !address) return res.status(400).json({ error: "Provide chain and address" });
+    const normalized = normalizeContract(address);
+    const community = await prisma.community.findFirst({
+      where: { chainId: chain, contractAddress: normalized }
+    });
+
+    const [holders, liveMentions] = await Promise.all([
+      fetchTopHolders(chain, normalized),
+      fetchMentionTweets(community?.ticker ?? null, normalized).catch(() => [])
+    ]);
+
+    let kols: Array<Record<string, unknown>> = [];
+    let feedMentions: Array<Record<string, unknown>> = [];
+    let holdingMembers: Array<Record<string, unknown>> = [];
+
+    if (community) {
+      const [rawKols, rawPosts, members] = await Promise.all([
+        prisma.kolWatch.findMany({ where: { communityId: community.id }, orderBy: { followers: "desc" } }),
+        prisma.feedPost.findMany({
+          where: { communityId: community.id, kind: FeedPostKind.MENTION },
+          orderBy: { postedAt: "desc" },
+          take: 24
+        }),
+        prisma.communityMember.findMany({
+          where: { communityId: community.id, user: { holderMultiplier: { gt: 1 } } },
+          include: { user: { select: { wallet: true, displayName: true, xHandle: true, holderMultiplier: true } } },
+          take: 40
+        }).catch(() => [])
+      ]);
+      kols = attachKolStats(rawKols, rawPosts).map((kol) => ({
+        id: kol.id,
+        handle: kol.handle,
+        displayName: kol.displayName,
+        profileImageUrl: kol.profileImageUrl,
+        followers: kol.followers,
+        following: kol.following,
+        verified: kol.verified,
+        bio: kol.bio,
+        postCount: kol.stats.posts,
+        engagement: kol.stats.heat
+      }));
+      feedMentions = rawPosts.map((post) => ({
+        id: post.id,
+        url: post.url,
+        authorHandle: post.authorHandle,
+        authorName: post.authorName,
+        authorFollowers: post.authorFollowers,
+        text: post.text,
+        postedAt: post.postedAt,
+        likeCount: post.likeCount,
+        replyCount: post.replyCount,
+        retweetCount: post.retweetCount,
+        kind: post.kind,
+        heat: postHeat(post)
+      }));
+      holdingMembers = (members as Array<{ user: { wallet: string; displayName: string | null; xHandle: string | null; holderMultiplier: number } }>).map((row) => ({
+        wallet: row.user.wallet,
+        displayName: row.user.displayName,
+        xHandle: row.user.xHandle,
+        holderMultiplier: row.user.holderMultiplier
+      }));
+    }
+
+    const live = liveMentions.map((post) => ({
+      id: post.id,
+      url: post.url,
+      authorHandle: post.authorHandle,
+      authorName: post.authorName,
+      authorFollowers: post.authorFollowers,
+      text: post.text,
+      postedAt: post.postedAt,
+      likeCount: post.likeCount,
+      replyCount: post.replyCount,
+      retweetCount: post.retweetCount,
+      kind: "MENTION",
+      heat: postHeat(post),
+      live: true
+    }));
+
+    // Prefer stored feed mentions; fill with live search when sparse
+    const seen = new Set(feedMentions.map((p) => String(p.url)));
+    const mentions = [
+      ...feedMentions,
+      ...live.filter((p) => !seen.has(p.url))
+    ].slice(0, 24);
+
+    const kolHandles = new Set(kols.map((k) => String(k.handle).toLowerCase()));
+    const kolMentionPosts = mentions.filter((p) => kolHandles.has(String(p.authorHandle).toLowerCase()));
+
+    res.json({
+      chainId: chain,
+      address: normalized,
+      communityId: community?.id ?? null,
+      ticker: community?.ticker ?? null,
+      bubbleMapUrl: bubblemapsUrl(chain, normalized),
+      holders,
+      kols,
+      holdingMembers,
+      mentions,
+      kolMentions: kolMentionPosts,
+      provider: configuredFeedProvider()
     });
   }));
 

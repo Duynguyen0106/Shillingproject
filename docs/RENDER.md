@@ -85,8 +85,9 @@ On **shillops-api** → **Environment**:
 | Problem | Fix |
 | --- | --- |
 | API deploy fails on migrate | Check **shillops-api** logs; confirm `shillops-db` is provisioned |
-| CORS error in browser | Confirm `APP_URL` on API matches web URL exactly (`https://…`, no trailing slash) |
-| API offline banner on web | Open API `/health` directly; cold-start the API by visiting it first |
+| CORS error in browser | Confirm `APP_URL` on API matches web URL exactly (`https://…`, no trailing slash). Localhost + `CORS_ORIGINS` are also allowed. |
+| API offline banner on web | Banner stays on “Waking…” for ~90s during free-tier cold start. Open API `/health` directly; if `feedProvider` is `none`, set an X key (below) — that is separate from offline. |
+| Feed shows only demo / no live X | Set `TWITTERAPI_IO_KEY`, `X_BEARER_TOKEN`, or radar webhook secrets on **shillops-api**, then redeploy |
 | Wallet connect broken | Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` and **redeploy web** |
 | Build fails (web) | Check build logs; ensure branch has `output: "standalone"` in `next.config.js` |
 
