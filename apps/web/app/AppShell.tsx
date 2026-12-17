@@ -8,7 +8,6 @@ import ConnectWalletButton from "./ConnectWalletButton";
 import CommunityBanner from "./CommunityBanner";
 import LiveFeedToasts from "./LiveFeedToasts";
 import MobileNav from "./MobileNav";
-import NavFeedLink from "./NavFeedLink";
 import NavMoreMenu from "./NavMoreMenu";
 import PushOptIn from "./PushOptIn";
 import ApiStatusBanner from "./ApiStatusBanner";
@@ -37,18 +36,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <>
           <nav className="nav desktop-only" aria-label="Main">
             <BrandMark href={APP_HOME_HREF} />
-            <NavFeedLink />
-            <Link href="/app" className={isNavActive("/app", pathname ?? "") ? "nav-active" : undefined}>
-              Missions
-            </Link>
-            <Link href="/app/me" className={isNavActive("/app/me", pathname ?? "") ? "nav-active" : undefined}>
-              Me
-            </Link>
             <Link
               href="/app/discover"
               className={isNavActive("/app/discover", pathname ?? "") ? "nav-active" : undefined}
             >
-              Trend
+              Find
+            </Link>
+            <Link href="/app/chat" className={isNavActive("/app/chat", pathname ?? "") ? "nav-active" : undefined}>
+              Chat
+            </Link>
+            <Link href="/app/feed" className={isNavActive("/app/feed", pathname ?? "") ? "nav-active" : undefined}>
+              Shill
+            </Link>
+            <Link href="/app/me" className={isNavActive("/app/me", pathname ?? "") ? "nav-active" : undefined}>
+              Me
             </Link>
             <Link
               href="/app/leaderboard"

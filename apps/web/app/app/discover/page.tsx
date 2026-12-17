@@ -177,8 +177,8 @@ export default function DiscoverPage() {
         return;
       }
       storeCommunity({ id: row.communityId, ticker: row.ticker, name: row.name });
-      setJoinStatus(`Joined $${row.ticker}. Opening raid feed…`);
-      window.location.href = "/app/feed";
+      setJoinStatus(`Joined $${row.ticker}. Opening community chat…`);
+      window.location.href = "/app/chat";
     } catch {
       setJoinStatus("Join failed. Is the API running?");
     } finally {
@@ -190,12 +190,10 @@ export default function DiscoverPage() {
     <main className="container trend-page">
       <div className="trend-header">
         <div>
-          <div className="kicker">Community heat</div>
-          <h1>Trending communities</h1>
+          <div className="kicker">Find a coin</div>
+          <h1>Join a community</h1>
           <p className="muted trend-sub">
-            {dexMode
-              ? "Bootstrapped from DexScreener top trending coins until enough Shill Ops communities clear the heat gates."
-              : "Ranked by new joins, raid activity, and X mentions — not price."}
+            Pick a trending coin or paste a mint above — join and talk with the room in chat.
           </p>
         </div>
         <ContractSearch variant="compact" />

@@ -223,8 +223,15 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       lead: body.lead ?? current?.lead,
       you: body.you ?? current?.you
     }));
-    setStatus(body.created ? "Community created and you are the CTO lead." : "Joined the existing community for this contract.");
+    setStatus(
+      body.created
+        ? "Community created — open chat to talk with the room."
+        : "Joined — open chat to talk with the community."
+    );
     setBusy(false);
+    window.setTimeout(() => {
+      window.location.href = "/app/chat";
+    }, 400);
   }
 
   async function claimLead() {
@@ -485,6 +492,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             {connected && isYouLead && lead && lead.reason !== "resigned" && (
               <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>Resign CTO</button>
             )}
+            <Link className="btn" href="/app/chat">Community chat</Link>
             <Link className="btn secondary" href="/app/feed">Shill feed</Link>
             <Link className="btn secondary" href="/app">Missions</Link>
           </div>

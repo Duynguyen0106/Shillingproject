@@ -124,6 +124,10 @@ const joinCommunitySchema = z.object({
   displayName: z.string().optional()
 });
 
+const chatPostSchema = z.object({
+  body: z.string().min(1).max(500)
+});
+
 const ingestSignalSchema = z.object({
   communityId: z.string().min(3).optional(),
   chainId: z.string().min(2).optional(),
@@ -1149,6 +1153,7 @@ async function checkAndAwardAchievements(
 // ── Rate-limit store (in-process, per wallet) ─────────────────
 const shillRateLimit = new Map<string, { count: number; resetAt: number }>();
 const proofRateLimit = new Map<string, { count: number; resetAt: number }>();
+const chatRateLimit = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(store: Map<string, { count: number; resetAt: number }>, key: string, maxPerWindow: number, windowMs: number): boolean {
   const now = Date.now();
@@ -2167,6 +2172,91 @@ export function createApp(prisma: PrismaClient) {
     res.json({ ...member, lead: await loadLeadSeat(prisma, req.params.id) });
   }));
 
+  // ── Community chat (members only) ─────────────────────────────
+  app.get("/communities/:id/chat", asyncRoute(async (req, res) => {
+    const community = await prisma.community.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, name: true, ticker: true, chainId: true, contractAddress: true, imageUrl: true }
+    });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+
+    const wallet = walletFromAuth(req);
+    let viewerUserId: string | null = null;
+    let isMember = false;
+    if (wallet) {
+      const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+      viewerUserId = user?.id ?? null;
+      if (user) {
+        const membership = await prisma.communityMember.findUnique({
+          where: { userId_communityId: { userId: user.id, communityId: community.id } },
+          select: { id: true }
+        });
+        isMember = Boolean(membership);
+      }
+    }
+
+    // History is readable once joined; guests see empty + join CTA.
+    if (!isMember) {
+      return res.json({
+        community,
+        member: false,
+        messages: [],
+        note: "Join this community to read and send chat."
+      });
+    }
+
+    const { listChatMessages } = await import("./communityChat");
+    const limit = Number(req.query.limit) || undefined;
+    const before = typeof req.query.before === "string" ? req.query.before : undefined;
+    const messages = await listChatMessages(prisma, community.id, {
+      limit,
+      before,
+      viewerUserId
+    });
+    const memberCount = await prisma.communityMember.count({ where: { communityId: community.id } });
+    res.json({ community, member: true, memberCount, messages });
+  }));
+
+  app.post("/communities/:id/chat", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in to chat with the community" });
+    if (!checkRateLimit(chatRateLimit, wallet, 40, 60_000)) {
+      return res.status(429).json({ error: "Slow down — too many messages." });
+    }
+    const { body } = chatPostSchema.parse(req.body ?? {});
+    const community = await prisma.community.findUnique({
+      where: { id: req.params.id },
+      select: { id: true }
+    });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+
+    let user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) user = await prisma.user.create({ data: { wallet } });
+    const membership = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: user.id, communityId: community.id } }
+    });
+    if (!membership) return res.status(403).json({ error: "Join this community before chatting" });
+
+    const { postChatMessage, sanitizeChatBody } = await import("./communityChat");
+    const cleaned = sanitizeChatBody(body);
+    if (!cleaned) return res.status(400).json({ error: "Message cannot be empty" });
+
+    try {
+      const message = await postChatMessage(prisma, {
+        communityId: community.id,
+        userId: user.id,
+        body: cleaned
+      });
+      await touchMemberActivity(prisma, user.id, community.id).catch(() => undefined);
+      res.status(201).json({ message });
+    } catch (err) {
+      if (err instanceof Error && err.message === "empty") {
+        return res.status(400).json({ error: "Message cannot be empty" });
+      }
+      throw err;
+    }
+  }));
+
   app.post("/communities/:id/lead/resign", writeLimiter, asyncRoute(async (req, res) => {
     const {} = claimSchema.parse(req.body ?? {});
     const wallet = resolveActorWallet(req);
@@ -2371,6 +2461,74 @@ export function createApp(prisma: PrismaClient) {
   // Track SSE connections per IP to prevent DoS (MED-14)
   const sseConnections = new Map<string, number>();
   const SSE_MAX_PER_IP = 5;
+
+  app.get("/communities/:id/chat/live", (req, res) => {
+    const clientIp = req.ip || "unknown";
+    const current = sseConnections.get(clientIp) ?? 0;
+    if (current >= SSE_MAX_PER_IP) {
+      res.status(429).json({ error: "Too many live connections from this IP" });
+      return;
+    }
+    sseConnections.set(clientIp, current + 1);
+    req.on("close", () => {
+      const n = (sseConnections.get(clientIp) ?? 1) - 1;
+      if (n <= 0) sseConnections.delete(clientIp);
+      else sseConnections.set(clientIp, n);
+    });
+    void (async () => {
+      const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+      if (!community) {
+        res.status(404).json({ error: "Community not found" });
+        return;
+      }
+      const wallet = walletFromAuth(req);
+      if (!wallet) {
+        res.status(401).json({ error: "Sign in to join live chat" });
+        return;
+      }
+      const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+      if (!user) {
+        res.status(401).json({ error: "Sign in to join live chat" });
+        return;
+      }
+      const membership = await prisma.communityMember.findUnique({
+        where: { userId_communityId: { userId: user.id, communityId: community.id } },
+        select: { id: true }
+      });
+      if (!membership) {
+        res.status(403).json({ error: "Join this community before chatting" });
+        return;
+      }
+
+      const { subscribeChat, chatListenerCount } = await import("./communityChat");
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      if (typeof res.flushHeaders === "function") res.flushHeaders();
+      res.write(
+        `event: hello\ndata: ${JSON.stringify({
+          ok: true,
+          communityId: community.id,
+          listeners: chatListenerCount(community.id) + 1
+        })}\n\n`
+      );
+      const send = (event: { type: string }) => {
+        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      };
+      const unsub = subscribeChat(community.id, send);
+      const ping = setInterval(() => {
+        res.write(`: ping\n\n`);
+      }, 20_000);
+      req.on("close", () => {
+        clearInterval(ping);
+        unsub();
+      });
+    })().catch(() => {
+      if (!res.headersSent) res.status(500).json({ error: "Live chat failed" });
+    });
+  });
 
   app.get("/communities/:id/feed/live", (req, res) => {
     const clientIp = req.ip || "unknown";

@@ -577,6 +577,93 @@ describe("attribution tracking", () => {
   });
 });
 
+describe("community chat", () => {
+  it("hides messages until the wallet has joined", async () => {
+    const app = createApp({
+      community: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "demo-community",
+          name: "Pepe",
+          ticker: "PEPE",
+          chainId: "solana",
+          contractAddress: "So111",
+          imageUrl: null
+        })
+      },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityMember: { findUnique: vi.fn().mockResolvedValue(null) }
+    } as never);
+
+    const res = await request(app)
+      .get("/communities/demo-community/chat")
+      .set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(res.body.member).toBe(false);
+    expect(res.body.messages).toEqual([]);
+  });
+
+  it("lists chat for members and accepts a new message", async () => {
+    const createMessage = vi.fn().mockResolvedValue({
+      id: "m1",
+      communityId: "demo-community",
+      body: "gm raiders",
+      createdAt: new Date("2026-12-17T12:00:00Z"),
+      user: { id: "u1", wallet: TEST_WALLET, displayName: "Ada", xHandle: null }
+    });
+    const app = createApp({
+      community: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "demo-community",
+          name: "Pepe",
+          ticker: "PEPE",
+          chainId: "solana",
+          contractAddress: "So111",
+          imageUrl: null
+        })
+      },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityMember: {
+        findUnique: vi.fn().mockResolvedValue({ id: "mem1" }),
+        count: vi.fn().mockResolvedValue(3),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 })
+      },
+      communityChatMessage: {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: createMessage
+      }
+    } as never);
+
+    const list = await request(app)
+      .get("/communities/demo-community/chat")
+      .set("authorization", AUTH_HEADER);
+    expect(list.status).toBe(200);
+    expect(list.body.member).toBe(true);
+
+    const post = await request(app)
+      .post("/communities/demo-community/chat")
+      .set("authorization", AUTH_HEADER)
+      .send({ body: "gm raiders" });
+    expect(post.status).toBe(201);
+    expect(post.body.message.body).toBe("gm raiders");
+    expect(post.body.message.you).toBe(true);
+    expect(createMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects chat from non-members", async () => {
+    const app = createApp({
+      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community" }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityMember: { findUnique: vi.fn().mockResolvedValue(null) }
+    } as never);
+
+    const res = await request(app)
+      .post("/communities/demo-community/chat")
+      .set("authorization", AUTH_HEADER)
+      .send({ body: "hello" });
+    expect(res.status).toBe(403);
+  });
+});
+
 describe("submissions", () => {
   it("queues manual proof for lead review without awarding points yet", async () => {
     const findUser = vi.fn().mockResolvedValue(null);

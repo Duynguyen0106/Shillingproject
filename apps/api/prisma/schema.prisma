@@ -75,6 +75,7 @@ model User {
   seasonSnapshots SeasonSnapshot[]
   dailyQuestCompletions DailyQuestCompletion[]
   redemptionClaims RedemptionClaim[]
+  chatMessages CommunityChatMessage[]
 }
 
 model Community {
@@ -114,8 +115,23 @@ model Community {
   seasonSnapshots    SeasonSnapshot[]
   dailyQuests        DailyQuest[]
   redemptionClaims   RedemptionClaim[]
+  chatMessages       CommunityChatMessage[]
 
   @@unique([chainId, contractAddress])
+}
+
+/// Member chat inside a coin community — join first, then talk with the room.
+model CommunityChatMessage {
+  id          String   @id @default(cuid())
+  communityId String
+  userId      String
+  body        String
+  createdAt   DateTime @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([communityId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model KolWatch {
