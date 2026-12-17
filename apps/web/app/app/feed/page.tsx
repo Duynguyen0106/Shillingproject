@@ -811,7 +811,7 @@ export default function RaidFeedPage() {
       <nav className="ops-links" aria-label="Related">
         <Link href="/app/kols">top 100 kols</Link>
         <Link href="/app">missions</Link>
-        <Link href="/app/leaderboard">legends</Link>
+        <Link href="/app/leaderboard">board</Link>
         <Link href="/app/alliances">alliances</Link>
         <Link href="/app/proof-gallery">gallery</Link>
       </nav>

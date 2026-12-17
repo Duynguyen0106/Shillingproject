@@ -9,7 +9,7 @@ export default function LandingPage() {
         <div className="landing-nav-inner">
           <BrandMark />
           <div className="landing-nav-links">
-            <Link href="/app/leaderboard">legends</Link>
+            <Link href="/app/leaderboard">board</Link>
             <Link href="/app/chat">room</Link>
             <Link href="/app/discover" className="btn landing-nav-cta">
               find a mint
@@ -135,7 +135,7 @@ export default function LandingPage() {
               enter onboarding
             </Link>
             <Link href="/app/leaderboard" className="btn landing-btn-secondary">
-              view legends
+              view board
             </Link>
           </div>
         </div>
@@ -147,8 +147,8 @@ export default function LandingPage() {
           <div className="landing-footer-links">
             <Link href="/app/chat">room</Link>
             <Link href="/app/discover">find</Link>
+            <Link href="/app/leaderboard">board</Link>
             <Link href="/app">missions</Link>
-            <Link href="/app/leaderboard">legends</Link>
             <Link href="/app/me">me</Link>
           </div>
           <div className="landing-footer-copy">© 2026 ShillBuff. Buff the raid. DYOR. Not financial advice.</div>

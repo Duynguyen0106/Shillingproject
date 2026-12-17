@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { authHeaders, getStoredWallet } from "../../../lib/session";
+import { useRouter, useSearchParams } from "next/navigation";
+import { API_BASE } from "../../../lib/config";
+import { storeCommunity } from "../../../lib/community";
+import {
+  authHeaders,
+  getStoredDisplayName,
+  getStoredToken,
+  getStoredWallet
+} from "../../../lib/session";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
-
+type BoardTab = "trending" | "legends";
 type SortKey = "shills" | "members" | "points" | "missions";
+type TrendWindow = "1h" | "6h" | "24h";
+type TrendSource = "dexscreener" | "community";
 
 type CommunityRow = {
   rank: number;
@@ -23,6 +32,25 @@ type CommunityRow = {
   totalPoints: number;
   focusRaidLive: boolean;
   createdAt: string;
+};
+
+type TrendRow = {
+  rank: number;
+  communityId: string | null;
+  name: string;
+  ticker: string;
+  chainId: string;
+  contractAddress: string;
+  imageUrl: string | null;
+  memberCount: number;
+  joinsDelta: number;
+  activityCount: number;
+  mentionCount: number;
+  trendScore: number;
+  velocity: number;
+  href: string;
+  source?: TrendSource;
+  boostAmount?: number | null;
 };
 
 type LeaderboardEvent = {
@@ -49,26 +77,29 @@ type ActivityItem = {
 };
 
 const SORT_OPTIONS: { key: SortKey; label: string; desc: string }[] = [
-  { key: "shills",   label: "Hottest",     desc: "Shills in 24h" },
-  { key: "members",  label: "Biggest",     desc: "Most members"  },
-  { key: "points",   label: "Most earned", desc: "Total points"  },
-  { key: "missions", label: "Most active", desc: "Missions 48h"  }
+  { key: "shills", label: "Hottest", desc: "Shills in 24h" },
+  { key: "members", label: "Biggest", desc: "Most members" },
+  { key: "points", label: "Most earned", desc: "Total points" },
+  { key: "missions", label: "Most active", desc: "Missions 48h" }
 ];
+
+const TREND_WINDOWS: TrendWindow[] = ["1h", "6h", "24h"];
 
 const EVENT_ICONS: Record<LeaderboardEvent["type"], string> = {
   shill: "SHL",
   proof: "PRF",
   focus: "FOC",
-  join:  "IN",
-  tick:  "TIK"
+  join: "IN",
+  tick: "TIK"
 };
 
 const EVENT_LABELS: Record<LeaderboardEvent["type"], (e: ActivityItem) => string> = {
   shill: (e) => `${e.actor || "Someone"} shilled $${e.ticker}`,
-  proof: (e) => `${e.actor || "Someone"} proved a $${e.ticker} shill${e.pointsAwarded ? ` (+${e.pointsAwarded} pts)` : ""}`,
+  proof: (e) =>
+    `${e.actor || "Someone"} proved a $${e.ticker} shill${e.pointsAwarded ? ` (+${e.pointsAwarded} pts)` : ""}`,
   focus: (e) => `Focus raid called in $${e.ticker}`,
-  join:  (e) => `${e.actor || "Someone"} joined $${e.ticker}`,
-  tick:  (e) => `$${e.ticker} tick`
+  join: (e) => `${e.actor || "Someone"} joined $${e.ticker}`,
+  tick: (e) => `$${e.ticker} tick`
 };
 
 function timeAgo(ts: number) {
@@ -103,7 +134,10 @@ function ActivityTicker({ items }: { items: ActivityItem[] }) {
 
 function LiveDot({ active }: { active: boolean }) {
   return (
-    <span className={`cl-live-dot${active ? " cl-live-dot-on" : ""}`} title={active ? "Live" : "Connecting…"} />
+    <span
+      className={`cl-live-dot${active ? " cl-live-dot-on" : ""}`}
+      title={active ? "Live" : "Connecting…"}
+    />
   );
 }
 
@@ -123,68 +157,103 @@ function ActivityBar({ value, max }: { value: number; max: number }) {
   );
 }
 
-function JoinButton({ communityId, onJoined }: { communityId: string; onJoined: (id: string) => void }) {
-  const [loading, setLoading] = useState(false);
-  const handleJoin = async () => {
-    if (!getStoredWallet()) { alert("Connect your wallet first (top right)."); return; }
-    setLoading(true);
-    try {
-      await fetch(`${API_BASE}/communities/${communityId}/join`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({})
-      });
-      localStorage.setItem("shillops.communityId", communityId);
-      onJoined(communityId);
-    } catch { alert("Failed to join. Make sure you're signed in."); }
-    setLoading(false);
-  };
-  return (
-    <button className="btn cl-join-btn" onClick={handleJoin} disabled={loading}>
-      {loading ? "Joining…" : "Join & Raid"}
-    </button>
-  );
+function parseTab(raw: string | null): BoardTab {
+  return raw === "legends" ? "legends" : "trending";
 }
 
-export default function CommunityLeaderboardPage() {
+function CommunityBoardInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = parseTab(searchParams.get("tab"));
+
   const [rows, setRows] = useState<CommunityRow[]>([]);
   const [sort, setSort] = useState<SortKey>("shills");
-  const [loading, setLoading] = useState(true);
+  const [loadingLegends, setLoadingLegends] = useState(true);
   const [connected, setConnected] = useState(false);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
   const [joined, setJoined] = useState<string | null>(null);
+
+  const [trendRows, setTrendRows] = useState<TrendRow[]>([]);
+  const [trendWindow, setTrendWindow] = useState<TrendWindow>("6h");
+  const [trendChain, setTrendChain] = useState("all");
+  const [trendChains, setTrendChains] = useState<string[]>(["all", "solana", "ethereum", "base", "bsc"]);
+  const [trendSource, setTrendSource] = useState<TrendSource>("dexscreener");
+  const [loadingTrend, setLoadingTrend] = useState(true);
+  const [trendError, setTrendError] = useState<string | null>(null);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [joinStatus, setJoinStatus] = useState<string | null>(null);
+
   const actIdCounter = useRef(0);
   const sseRef = useRef<EventSource | null>(null);
 
-  // Initial full load
+  const setTab = useCallback(
+    (next: BoardTab) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next === "trending") params.delete("tab");
+      else params.set("tab", next);
+      const qs = params.toString();
+      router.replace(qs ? `/app/leaderboard?${qs}` : "/app/leaderboard", { scroll: false });
+    },
+    [router, searchParams]
+  );
+
   const loadFull = useCallback(async (s: SortKey) => {
-    setLoading(true);
+    setLoadingLegends(true);
     try {
       const res = await fetch(`${API_BASE}/communities/leaderboard?sort=${s}&limit=20`);
       if (res.ok) setRows(await res.json());
-    } catch { /* ignore */ }
-    setLoading(false);
+    } catch {
+      /* ignore */
+    }
+    setLoadingLegends(false);
   }, []);
 
-  // Apply a leaderboard event to the rows in-place
-  const applyEvent = useCallback((evt: LeaderboardEvent) => {
-    setRows((prev) => {
-      const updated = prev.map((r) => {
-        if (r.id !== evt.communityId) return r;
-        return {
-          ...r,
-          shills24h: evt.shills24h,
-          memberCount: evt.memberCount,
-          activeMissions24h: evt.activeMissions24h,
-          totalPoints: evt.totalPoints,
-          focusRaidLive: evt.focusRaidLive
-        };
-      });
-      return updated;
-    });
+  const loadTrend = useCallback(async (window: TrendWindow, chain: string) => {
+    setLoadingTrend(true);
+    setTrendError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE}/communities/trending?window=${window}&chain=${encodeURIComponent(chain)}&limit=24`
+      );
+      if (!res.ok) throw new Error("Failed to load trending");
+      const data = (await res.json()) as {
+        source?: TrendSource;
+        chains?: string[];
+        activeChains?: string[];
+        rows?: TrendRow[];
+      };
+      setTrendRows(Array.isArray(data.rows) ? data.rows : []);
+      setTrendSource(data.source === "community" ? "community" : "dexscreener");
+      const chains = data.activeChains?.length
+        ? ["all", ...data.activeChains.filter((c) => c !== "all")]
+        : data.chains?.length
+          ? data.chains
+          : ["all", "solana", "ethereum", "base", "bsc"];
+      setTrendChains(chains);
+    } catch {
+      setTrendRows([]);
+      setTrendError("Could not load trending coins.");
+    } finally {
+      setLoadingTrend(false);
+    }
+  }, []);
 
-    // Flash the updated row
+  const applyEvent = useCallback((evt: LeaderboardEvent) => {
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id !== evt.communityId
+          ? r
+          : {
+              ...r,
+              shills24h: evt.shills24h,
+              memberCount: evt.memberCount,
+              activeMissions24h: evt.activeMissions24h,
+              totalPoints: evt.totalPoints,
+              focusRaidLive: evt.focusRaidLive
+            }
+      )
+    );
     setFlashIds((prev) => {
       const next = new Set(prev);
       next.add(evt.communityId);
@@ -197,15 +266,15 @@ export default function CommunityLeaderboardPage() {
         return next;
       });
     }, 1200);
-
-    // Prepend to activity ticker
     if (evt.type !== "tick") {
       const item: ActivityItem = {
         id: `${Date.now()}-${actIdCounter.current++}`,
         type: evt.type,
         communityId: evt.communityId,
         ticker: evt.ticker,
-        actor: evt.actor?.displayName || (evt.actor?.wallet ? evt.actor.wallet.slice(0, 6) + "…" : null),
+        actor:
+          evt.actor?.displayName ||
+          (evt.actor?.wallet ? `${evt.actor.wallet.slice(0, 6)}…` : null),
         pointsAwarded: evt.pointsAwarded,
         ts: Date.now()
       };
@@ -213,23 +282,30 @@ export default function CommunityLeaderboardPage() {
     }
   }, []);
 
-  // Connect SSE
   const connectSSE = useCallback(() => {
-    if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+    if (sseRef.current) {
+      sseRef.current.close();
+      sseRef.current = null;
+    }
     const es = new EventSource(`${API_BASE}/communities/leaderboard/live`);
     sseRef.current = es;
-
     es.addEventListener("hello", () => setConnected(true));
     es.addEventListener("lb", (e) => {
-      try { applyEvent(JSON.parse((e as MessageEvent).data)); } catch { /* ignore */ }
+      try {
+        applyEvent(JSON.parse((e as MessageEvent).data));
+      } catch {
+        /* ignore */
+      }
     });
     es.onerror = () => {
       setConnected(false);
       es.close();
-      // Reconnect after 3s
       setTimeout(() => connectSSE(), 3_000);
     };
-    return () => { es.close(); sseRef.current = null; };
+    return () => {
+      es.close();
+      sseRef.current = null;
+    };
   }, [applyEvent]);
 
   useEffect(() => {
@@ -237,183 +313,534 @@ export default function CommunityLeaderboardPage() {
   }, [sort, loadFull]);
 
   useEffect(() => {
+    void loadTrend(trendWindow, trendChain);
+  }, [trendWindow, trendChain, loadTrend]);
+
+  useEffect(() => {
+    if (tab !== "legends") return;
     const cleanup = connectSSE();
     return cleanup;
-  }, [connectSSE]);
+  }, [tab, connectSSE]);
 
-  // Re-sort rows whenever sort changes
-  const sortedRows = [...rows].sort((a, b) => {
-    const val = (r: CommunityRow) =>
-      sort === "members"  ? r.memberCount :
-      sort === "points"   ? r.totalPoints :
-      sort === "missions" ? r.activeMissions24h :
-      r.shills24h;
-    return val(b) - val(a) || b.shillCount - a.shillCount;
-  }).map((r, i) => ({ ...r, rank: i + 1 }));
+  const sortedRows = useMemo(
+    () =>
+      [...rows]
+        .sort((a, b) => {
+          const val = (r: CommunityRow) =>
+            sort === "members"
+              ? r.memberCount
+              : sort === "points"
+                ? r.totalPoints
+                : sort === "missions"
+                  ? r.activeMissions24h
+                  : r.shills24h;
+          return val(b) - val(a) || b.shillCount - a.shillCount;
+        })
+        .map((r, i) => ({ ...r, rank: i + 1 })),
+    [rows, sort]
+  );
 
   const maxVal = sortedRows.reduce((m, r) => {
-    const v = sort === "members" ? r.memberCount
-      : sort === "points" ? r.totalPoints
-      : sort === "missions" ? r.activeMissions24h
-      : r.shills24h;
+    const v =
+      sort === "members"
+        ? r.memberCount
+        : sort === "points"
+          ? r.totalPoints
+          : sort === "missions"
+            ? r.activeMissions24h
+            : r.shills24h;
     return Math.max(m, v);
   }, 1);
 
-  const activeCommunity = typeof window !== "undefined"
-    ? localStorage.getItem("shillops.communityId") : null;
-
+  const activeCommunity =
+    typeof window !== "undefined" ? localStorage.getItem("shillops.communityId") : null;
   const totalShills24h = rows.reduce((s, r) => s + r.shills24h, 0);
   const liveRaids = rows.filter((r) => r.focusRaidLive).length;
+  const isDex = trendSource === "dexscreener";
+
+  async function joinCommunity(input: {
+    communityId: string;
+    ticker: string;
+    name: string;
+    chainId?: string | null;
+    contractAddress?: string | null;
+  }) {
+    const wallet = getStoredWallet();
+    const token = getStoredToken();
+    if (!wallet || !token) {
+      setJoinStatus("Connect a wallet and sign in first, then Join.");
+      return;
+    }
+    setJoiningId(input.communityId);
+    setJoinStatus(null);
+    try {
+      const res = await fetch(`${API_BASE}/communities/${input.communityId}/join`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ wallet, displayName: getStoredDisplayName() })
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setJoinStatus(body?.error || "Join failed.");
+        return;
+      }
+      storeCommunity({
+        id: input.communityId,
+        ticker: input.ticker,
+        name: input.name,
+        chainId: input.chainId,
+        contractAddress: input.contractAddress
+      });
+      setJoined(input.communityId);
+      setJoinStatus(`Joined $${input.ticker}. Opening community room…`);
+      window.setTimeout(() => {
+        window.location.href = "/app/chat";
+      }, 350);
+    } catch {
+      setJoinStatus("Join failed. Is the API running?");
+    } finally {
+      setJoiningId(null);
+    }
+  }
+
+  async function joinTrend(row: TrendRow, e?: MouseEvent) {
+    e?.stopPropagation();
+    if (!row.communityId) {
+      router.push(row.href);
+      return;
+    }
+    await joinCommunity({
+      communityId: row.communityId,
+      ticker: row.ticker,
+      name: row.name,
+      chainId: row.chainId,
+      contractAddress: row.contractAddress
+    });
+  }
 
   return (
-    <main className="container">
-      {/* Header */}
+    <main className="container board-page">
       <div className="cl-header">
         <div>
-          <div className="kicker">legends board</div>
+          <div className="kicker">community board</div>
           <h1 className="cl-h1">
-            become a legend
-            <LiveDot active={connected} />
+            trending & legends
+            {tab === "legends" ? <LiveDot active={connected} /> : null}
           </h1>
           <p className="muted cl-sub">
-            Live shills and focus raids update this board instantly. Join the loudest mint — prove replies, climb, redeem.
+            One board for hot coins and live raid ranks. Pick a mint, join, then open the room to chat and shill.
           </p>
         </div>
-        <div className="cl-stats-strip">
-          <div className="cl-stat">
-            <span className="cl-stat-num">{rows.length}</span>
-            <span className="cl-stat-label">Communities</span>
-          </div>
-          <div className="cl-stat">
-            <span className="cl-stat-num">{rows.reduce((s, r) => s + r.memberCount, 0).toLocaleString()}</span>
-            <span className="cl-stat-label">Raiders</span>
-          </div>
-          <div className="cl-stat">
-            <span className="cl-stat-num cl-stat-orange">{totalShills24h.toLocaleString()}</span>
-            <span className="cl-stat-label">Shills today</span>
-          </div>
-          <div className="cl-stat">
-            <span className={`cl-stat-num${liveRaids > 0 ? " cl-stat-red" : ""}`}>{liveRaids}</span>
-            <span className="cl-stat-label">Live raids</span>
-          </div>
-          <div className="cl-stat">
-            <span className={`cl-stat-num cl-stat-live ${connected ? "cl-connected" : "cl-disconnected"}`}>
-              {connected ? "LIVE" : "…"}
-            </span>
-            <span className="cl-stat-label">Updates</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Live activity ticker */}
-      <ActivityTicker items={activity} />
-
-      {/* Sort tabs */}
-      <div className="cl-sort-tabs">
-        {SORT_OPTIONS.map((opt) => (
-          <button
-            key={opt.key}
-            className={`cl-tab${sort === opt.key ? " active" : ""}`}
-            onClick={() => setSort(opt.key)}
-          >
-            {opt.label}
-            <span className="cl-tab-desc">{opt.desc}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Community rows */}
-      {loading && sortedRows.length === 0 ? (
-        <div className="cl-loading">Loading communities…</div>
-      ) : sortedRows.length === 0 ? (
-        <div className="card">
-          <p>No communities yet. <Link href="/app">Be the first to create one.</Link></p>
-        </div>
-      ) : (
-        <div className="cl-list">
-          {sortedRows.map((row) => {
-            const metricVal =
-              sort === "members"  ? row.memberCount :
-              sort === "points"   ? row.totalPoints :
-              sort === "missions" ? row.activeMissions24h :
-              row.shills24h;
-            const isCurrent = row.id === activeCommunity;
-            const isJoined  = row.id === joined;
-            const isFlashing = flashIds.has(row.id);
-
-            return (
-              <div
-                key={row.id}
-                className={[
-                  "cl-row",
-                  isCurrent ? "cl-row-current" : "",
-                  isFlashing ? "cl-row-flash" : ""
-                ].filter(Boolean).join(" ")}
+        {tab === "legends" ? (
+          <div className="cl-stats-strip">
+            <div className="cl-stat">
+              <span className="cl-stat-num">{rows.length}</span>
+              <span className="cl-stat-label">Communities</span>
+            </div>
+            <div className="cl-stat">
+              <span className="cl-stat-num">
+                {rows.reduce((s, r) => s + r.memberCount, 0).toLocaleString()}
+              </span>
+              <span className="cl-stat-label">Raiders</span>
+            </div>
+            <div className="cl-stat">
+              <span className="cl-stat-num cl-stat-orange">{totalShills24h.toLocaleString()}</span>
+              <span className="cl-stat-label">Shills today</span>
+            </div>
+            <div className="cl-stat">
+              <span className={`cl-stat-num${liveRaids > 0 ? " cl-stat-red" : ""}`}>{liveRaids}</span>
+              <span className="cl-stat-label">Live raids</span>
+            </div>
+            <div className="cl-stat">
+              <span
+                className={`cl-stat-num cl-stat-live ${connected ? "cl-connected" : "cl-disconnected"}`}
               >
-                <div className="cl-row-rank"><RankBadge rank={row.rank} /></div>
+                {connected ? "LIVE" : "…"}
+              </span>
+              <span className="cl-stat-label">Updates</span>
+            </div>
+          </div>
+        ) : (
+          <div className="cl-stats-strip">
+            <div className="cl-stat">
+              <span className="cl-stat-num">{trendRows.length}</span>
+              <span className="cl-stat-label">Trending</span>
+            </div>
+            <div className="cl-stat">
+              <span className="cl-stat-num">{trendWindow}</span>
+              <span className="cl-stat-label">Window</span>
+            </div>
+            <div className="cl-stat">
+              <span className="cl-stat-num">{isDex ? "DEX" : "COM"}</span>
+              <span className="cl-stat-label">Source</span>
+            </div>
+          </div>
+        )}
+      </div>
 
-                <div className="cl-row-identity">
-                  <div className="cl-row-top">
-                    <span className="cl-ticker">${row.ticker}</span>
-                    <span className="cl-name">{row.name}</span>
-                    {row.focusRaidLive && <span className="cl-live-badge">🔴 LIVE RAID</span>}
-                    {isCurrent && <span className="cl-current-badge">✓ Your community</span>}
-                  </div>
-                  {row.description && (
-                    <div className="cl-description">{row.description}</div>
-                  )}
-                  <div className="cl-row-meta">
-                    <span>{row.memberCount.toLocaleString()} raiders</span>
-                    <span>{row.activeMissions24h} missions</span>
-                    <span className="cl-meta-shills">{row.shills24h} shills today</span>
-                    <span>{row.totalPoints.toLocaleString()} pts</span>
-                    {row.dexUrl && (
-                      <a href={row.dexUrl} target="_blank" rel="noopener noreferrer" className="cl-dex-link">
-                        DexScreener ↗
-                      </a>
-                    )}
-                  </div>
-                </div>
+      <div className="cl-sort-tabs board-mode-tabs" role="tablist" aria-label="Board mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "trending"}
+          className={`cl-tab${tab === "trending" ? " active" : ""}`}
+          onClick={() => setTab("trending")}
+        >
+          Trending
+          <span className="cl-tab-desc">Hot coins to join</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "legends"}
+          className={`cl-tab${tab === "legends" ? " active" : ""}`}
+          onClick={() => setTab("legends")}
+        >
+          Legends
+          <span className="cl-tab-desc">Live raid ranks</span>
+        </button>
+      </div>
 
-                <div className="cl-row-metric">
-                  <div className="cl-metric-val">{metricVal.toLocaleString()}</div>
-                  <div className="cl-metric-label">
-                    {sort === "members"  ? "members"   :
-                     sort === "points"   ? "total pts" :
-                     sort === "missions" ? "missions"  : "shills 24h"}
-                  </div>
-                  <ActivityBar value={metricVal} max={maxVal} />
-                </div>
+      {joinStatus && <p className="trend-join-status muted">{joinStatus}</p>}
 
-                <div className="cl-row-actions">
-                  {isJoined || isCurrent ? (
-                    <div className="cl-joined-actions">
-                      <Link
-                        href="/app/feed"
-                        className="btn cl-join-btn"
-                        onClick={() => localStorage.setItem("shillops.communityId", row.id)}
-                      >Open Raid Feed</Link>
-                      <Link href="/app" className="btn secondary cl-missions-btn">Missions</Link>
-                    </div>
-                  ) : (
-                    <JoinButton communityId={row.id} onJoined={setJoined} />
-                  )}
-                </div>
+      {tab === "trending" && (
+        <section aria-label="Trending coins">
+          <div className="trend-controls">
+            <div className="trend-window-tabs cl-sort-tabs" role="group" aria-label="Trend window">
+              {TREND_WINDOWS.map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  className={`cl-tab${trendWindow === w ? " active" : ""}`}
+                  onClick={() => setTrendWindow(w)}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+            <div className="trend-chain-tabs cl-sort-tabs" role="group" aria-label="Chain filter">
+              {trendChains.map((chain) => (
+                <button
+                  key={chain}
+                  type="button"
+                  className={`cl-tab${trendChain === chain ? " active" : ""}`}
+                  onClick={() => setTrendChain(chain)}
+                >
+                  {chain}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="muted" style={{ marginBottom: 12 }}>
+            {isDex
+              ? "Bootstrapped from DexScreener top boosts — join when a community exists, or open the hub to start one."
+              : "Ranked by joins, activity, and mentions across communities."}
+          </p>
+
+          {loadingTrend && trendRows.length === 0 ? (
+            <div className="cl-loading">Loading trending…</div>
+          ) : trendError ? (
+            <div className="card">
+              <p className="muted">{trendError}</p>
+            </div>
+          ) : trendRows.length === 0 ? (
+            <div className="card">
+              <p>
+                No trending coins yet. <Link href="/app/discover">Search a mint on Find</Link>.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div
+                className={`trend-table-head${isDex ? " trend-table-head-dex" : ""} desktop-only`}
+                aria-hidden
+              >
+                <span>#</span>
+                <span>Coin</span>
+                {isDex ? (
+                  <>
+                    <span>Members</span>
+                    <span>Boost</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Score</span>
+                    <span>Joins</span>
+                    <span>Activity</span>
+                    <span>Mentions</span>
+                    <span>Velocity</span>
+                  </>
+                )}
+                <span>Action</span>
               </div>
-            );
-          })}
-        </div>
+              <div className="cl-list trend-list">
+                {trendRows.map((row) => (
+                  <div
+                    key={`${row.chainId}-${row.contractAddress}-${row.rank}`}
+                    className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}`}
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => router.push(row.href)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        router.push(row.href);
+                      }
+                    }}
+                  >
+                    <div className="cl-row-rank">
+                      <RankBadge rank={row.rank} />
+                    </div>
+                    <div className="cl-row-identity">
+                      <div className="cl-row-top">
+                        {row.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={row.imageUrl} alt="" className="trend-avatar" />
+                        ) : null}
+                        <span className="cl-ticker">${row.ticker}</span>
+                        <span className="cl-name">{row.name}</span>
+                        <span className="trend-chain-badge">{row.chainId}</span>
+                        {!row.communityId && <span className="trend-unbound-badge">New</span>}
+                      </div>
+                      <div className="cl-row-meta">
+                        <span>
+                          {row.contractAddress.slice(0, 6)}…{row.contractAddress.slice(-4)}
+                        </span>
+                        <span>{row.memberCount.toLocaleString()} members</span>
+                      </div>
+                    </div>
+                    {isDex ? (
+                      <>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">{row.memberCount.toLocaleString()}</div>
+                          <div className="cl-metric-label">members</div>
+                        </div>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">
+                            {typeof row.boostAmount === "number" ? row.boostAmount.toLocaleString() : "—"}
+                          </div>
+                          <div className="cl-metric-label">boost</div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">{Math.round(row.trendScore)}</div>
+                          <div className="cl-metric-label">score</div>
+                        </div>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">{row.joinsDelta}</div>
+                          <div className="cl-metric-label">joins</div>
+                        </div>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">{row.activityCount}</div>
+                          <div className="cl-metric-label">activity</div>
+                        </div>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val">{row.mentionCount}</div>
+                          <div className="cl-metric-label">mentions</div>
+                        </div>
+                        <div className="cl-row-metric desktop-only">
+                          <div className="cl-metric-val trend-velocity">
+                            {row.velocity > 0 ? `▲${row.velocity.toFixed(1)}` : "—"}
+                          </div>
+                          <div className="cl-metric-label">velocity</div>
+                        </div>
+                      </>
+                    )}
+                    <div className="cl-row-actions" onClick={(e) => e.stopPropagation()}>
+                      <Link className="btn secondary cl-missions-btn" href={row.href}>
+                        Open
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn cl-join-btn"
+                        disabled={Boolean(row.communityId && joiningId === row.communityId)}
+                        onClick={(e) => void joinTrend(row, e)}
+                      >
+                        {row.communityId
+                          ? joiningId === row.communityId
+                            ? "Joining…"
+                            : "Join"
+                          : "Start"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       )}
 
-      {/* Bottom CTA */}
+      {tab === "legends" && (
+        <section aria-label="Legends ranks">
+          <ActivityTicker items={activity} />
+
+          <div className="cl-sort-tabs">
+            {SORT_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`cl-tab${sort === opt.key ? " active" : ""}`}
+                onClick={() => setSort(opt.key)}
+              >
+                {opt.label}
+                <span className="cl-tab-desc">{opt.desc}</span>
+              </button>
+            ))}
+          </div>
+
+          {loadingLegends && sortedRows.length === 0 ? (
+            <div className="cl-loading">Loading communities…</div>
+          ) : sortedRows.length === 0 ? (
+            <div className="card">
+              <p>
+                No communities yet. <Link href="/app/discover">Find a coin</Link> to start one.
+              </p>
+            </div>
+          ) : (
+            <div className="cl-list">
+              {sortedRows.map((row) => {
+                const metricVal =
+                  sort === "members"
+                    ? row.memberCount
+                    : sort === "points"
+                      ? row.totalPoints
+                      : sort === "missions"
+                        ? row.activeMissions24h
+                        : row.shills24h;
+                const isCurrent = row.id === activeCommunity;
+                const isJoined = row.id === joined;
+                const isFlashing = flashIds.has(row.id);
+
+                return (
+                  <div
+                    key={row.id}
+                    className={[
+                      "cl-row",
+                      isCurrent ? "cl-row-current" : "",
+                      isFlashing ? "cl-row-flash" : ""
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    <div className="cl-row-rank">
+                      <RankBadge rank={row.rank} />
+                    </div>
+
+                    <div className="cl-row-identity">
+                      <div className="cl-row-top">
+                        <span className="cl-ticker">${row.ticker}</span>
+                        <span className="cl-name">{row.name}</span>
+                        {row.focusRaidLive && <span className="cl-live-badge">LIVE RAID</span>}
+                        {isCurrent && <span className="cl-current-badge">Your community</span>}
+                      </div>
+                      {row.description && <div className="cl-description">{row.description}</div>}
+                      <div className="cl-row-meta">
+                        <span>{row.memberCount.toLocaleString()} raiders</span>
+                        <span>{row.activeMissions24h} missions</span>
+                        <span className="cl-meta-shills">{row.shills24h} shills today</span>
+                        <span>{row.totalPoints.toLocaleString()} pts</span>
+                        {row.dexUrl && (
+                          <a
+                            href={row.dexUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="cl-dex-link"
+                          >
+                            DexScreener ↗
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="cl-row-metric">
+                      <div className="cl-metric-val">{metricVal.toLocaleString()}</div>
+                      <div className="cl-metric-label">
+                        {sort === "members"
+                          ? "members"
+                          : sort === "points"
+                            ? "total pts"
+                            : sort === "missions"
+                              ? "missions"
+                              : "shills 24h"}
+                      </div>
+                      <ActivityBar value={metricVal} max={maxVal} />
+                    </div>
+
+                    <div className="cl-row-actions">
+                      {isJoined || isCurrent ? (
+                        <div className="cl-joined-actions">
+                          <Link
+                            href="/app/chat"
+                            className="btn cl-join-btn"
+                            onClick={() =>
+                              storeCommunity({
+                                id: row.id,
+                                ticker: row.ticker,
+                                name: row.name
+                              })
+                            }
+                          >
+                            Open room
+                          </Link>
+                          <Link href="/app/feed" className="btn secondary cl-missions-btn">
+                            Shill feed
+                          </Link>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn cl-join-btn"
+                          disabled={joiningId === row.id}
+                          onClick={() =>
+                            void joinCommunity({
+                              communityId: row.id,
+                              ticker: row.ticker,
+                              name: row.name
+                            })
+                          }
+                        >
+                          {joiningId === row.id ? "Joining…" : "Join & raid"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       <div className="cl-cta-box">
-        <div className="cl-cta-icon">NEW</div>
+        <div className="cl-cta-icon">FIND</div>
         <div>
-          <div className="cl-cta-title">Don't see your coin?</div>
-          <div className="cl-cta-sub">Search by contract address or ticker to find or create a community for any token.</div>
+          <div className="cl-cta-title">Looking for a specific mint?</div>
+          <div className="cl-cta-sub">
+            Search by ticker, name, or contract on Find — then join and land in the community room.
+          </div>
         </div>
-        <Link href="/" className="btn cl-cta-btn">Search by contract</Link>
+        <Link href="/app/discover" className="btn cl-cta-btn">
+          Find a coin
+        </Link>
       </div>
     </main>
+  );
+}
+
+export default function CommunityBoardPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="container">
+          <div className="cl-loading">Loading board…</div>
+        </main>
+      }
+    >
+      <CommunityBoardInner />
+    </Suspense>
   );
 }

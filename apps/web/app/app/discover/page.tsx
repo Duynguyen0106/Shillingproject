@@ -14,7 +14,6 @@ import {
 import EmptyState from "../../EmptyState";
 import ContractSearch from "../../ContractSearch";
 
-type TrendWindow = "1h" | "6h" | "24h";
 type TrendSource = "dexscreener" | "community";
 
 type TrendRow = {
@@ -26,25 +25,12 @@ type TrendRow = {
   contractAddress: string;
   imageUrl: string | null;
   memberCount: number;
-  joinsDelta: number;
-  activityCount: number;
-  mentionCount: number;
-  trendScore: number;
-  velocity: number;
   href: string;
   source?: TrendSource;
-  boostAmount?: number | null;
 };
 
 type TrendingResponse = {
-  window: TrendWindow;
-  chain: string;
   source?: TrendSource;
-  communityEligibleCount?: number;
-  switchMin?: number;
-  windows: TrendWindow[];
-  chains: string[];
-  activeChains?: string[];
   rows: TrendRow[];
 };
 
@@ -68,7 +54,7 @@ export default function DiscoverPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch(`${API_BASE}/communities/trending?window=6h&chain=all&limit=24`)
+    fetch(`${API_BASE}/communities/trending?window=6h&chain=all&limit=8`)
       .then(async (r) => {
         if (!r.ok) throw new Error("Failed to load trending");
         return r.json() as Promise<TrendingResponse>;
@@ -92,7 +78,7 @@ export default function DiscoverPage() {
     };
   }, []);
 
-  const suggestions = useMemo(() => rows.slice(0, 12), [rows]);
+  const suggestions = useMemo(() => rows.slice(0, 5), [rows]);
 
   const openHub = (row: TrendRow) => {
     if (row.communityId) {
@@ -144,7 +130,7 @@ export default function DiscoverPage() {
         <div className="kicker">find a coin</div>
         <h1>search & join</h1>
         <p className="muted page-lead">
-          Search any coin by ticker, name, or contract. Join and open the room with coin info, chat, and shill.
+          Search any coin by ticker, name, or contract. Join and open the room — trending lives on the board with legends.
         </p>
       </header>
 
@@ -154,24 +140,27 @@ export default function DiscoverPage() {
 
       {joinStatus && <p className="trend-join-status muted">{joinStatus}</p>}
 
-      <section className="find-suggestions" aria-label="Suggested coins">
+      <section className="find-suggestions" aria-label="Quick picks">
         <div className="find-suggestions-head">
-          <h2>Suggested to join</h2>
+          <h2>Quick picks</h2>
           <p className="muted">
             {source === "dexscreener"
-              ? "Hot coins from DexScreener — join when a community exists, or open the hub to start one."
-              : "Communities heating up from joins and activity."}
+              ? "A few hot coins from DexScreener — full trending + legends are on the board."
+              : "A few heating communities — open the board for full trending and legends."}{" "}
+            <Link href="/app/leaderboard">Open board →</Link>
           </p>
         </div>
 
-        {loading && <p className="muted">Loading suggestions…</p>}
+        {loading && <p className="muted">Loading picks…</p>}
         {error && !loading && <p className="muted">{error}</p>}
 
         {!loading && !error && suggestions.length === 0 && (
           <EmptyState
             icon="find"
-            title="No suggestions yet"
-            description="Search a ticker or paste a contract above to find a community."
+            title="No picks yet"
+            description="Search a ticker or paste a contract above, or open the board for trending."
+            actionHref="/app/leaderboard"
+            actionLabel="Open board →"
           />
         )}
 
@@ -223,9 +212,9 @@ export default function DiscoverPage() {
       </section>
 
       <nav className="ops-links" aria-label="Related">
+        <Link href="/app/leaderboard">board</Link>
         <Link href="/app/chat">room</Link>
         <Link href="/app/feed">shill</Link>
-        <Link href="/app/leaderboard">legends</Link>
       </nav>
     </main>
   );

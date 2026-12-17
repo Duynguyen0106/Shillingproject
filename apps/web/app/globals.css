@@ -2597,6 +2597,9 @@ label {
   margin-bottom: 0.75rem;
 }
 .trend-chain-tabs,
+.board-mode-tabs {
+  margin-bottom: 14px;
+}
 .trend-window-tabs {
   margin-bottom: 0;
 }
