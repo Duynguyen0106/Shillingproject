@@ -249,8 +249,8 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               <h3>Connect a wallet</h3>
               <p className="muted">
                 {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets when configured."
-                  : "Installed extensions connect directly. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable mobile WalletConnect QR."}
+                  ? "Installed extensions connect directly. WalletConnect QR covers mobile wallets."
+                  : "Installed extensions connect directly. Mobile WalletConnect QR is unavailable on this build."}
               </p>
               {injected.length > 0 && (
                 <>

@@ -25,6 +25,9 @@
 * {
   box-sizing: border-box;
 }
+html {
+  overflow-x: clip;
+}
 body {
   margin: 0;
   font-family: var(--font-body), "Sora", "Segoe UI", sans-serif;
@@ -36,6 +39,7 @@ body {
   color: var(--text);
   min-height: 100vh;
   letter-spacing: -0.01em;
+  overflow-x: clip;
 }
 h1, h2, h3, .landing-h1, .landing-h2, .cl-h1, .brand, .brand-mark-text {
   font-family: var(--font-display), "Bricolage Grotesque", "Segoe UI", sans-serif;
@@ -1765,15 +1769,16 @@ label {
   position: fixed;
   top: 0; left: 0; right: 0;
   z-index: 200;
-  height: 56px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(0.75rem, env(safe-area-inset-right, 0px)) 0 max(0.75rem, env(safe-area-inset-left, 0px));
   background: var(--ink);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 1rem;
+  box-sizing: border-box;
 }
-.mobile-body-offset { height: 56px; }
+.mobile-body-offset { height: calc(56px + env(safe-area-inset-top, 0px)); }
 
 /* ──────────────────────────────────────────────────────────────────
    HAMBURGER BUTTON
@@ -1799,18 +1804,19 @@ label {
   background: rgba(0,0,0,.5);
 }
 .mobile-drawer {
-  position: fixed; top: 0; right: -280px; bottom: 0;
-  width: 280px; z-index: 300;
+  position: fixed; top: 0; right: -min(86vw, 300px); bottom: 0;
+  width: min(86vw, 300px); z-index: 300;
   background: var(--surface);
   border-left: 1px solid var(--border);
   display: flex; flex-direction: column;
   transition: right 0.25s ease;
   overflow-y: auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .mobile-drawer.open { right: 0; }
 .drawer-header {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 1rem 1.25rem;
+  padding: calc(0.85rem + env(safe-area-inset-top, 0px)) 1.25rem 1rem;
   border-bottom: 1px solid var(--border);
 }
 .drawer-close {
@@ -1858,18 +1864,26 @@ label {
 ───────────────────────────────────────────────────────────────────*/
 .mobile-bottom-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
-  height: 60px;
+  min-height: 60px;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
   background: var(--ink);
   border-top: 1px solid var(--border);
   display: flex; align-items: stretch;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding: 0 max(2px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(2px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  overflow: hidden;
 }
 .bottom-nav-item {
-  flex: 1; display: flex; flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 20%;
+  display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2px;
   color: #64748b; text-decoration: none; font-size: 0.65rem;
   background: none; border: none; cursor: pointer;
   transition: color 0.1s;
+  padding: 6px 2px;
+  -webkit-tap-highlight-color: transparent;
 }
 .bottom-nav-item.active, .bottom-nav-item:hover { color: var(--accent); }
 .bottom-nav-icon {
@@ -1877,7 +1891,13 @@ label {
   line-height: 1;
   font-weight: 700;
 }
-.bottom-nav-label { font-size: 0.6rem; }
+.bottom-nav-label {
+  font-size: 0.58rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ─── FEED CALLOUTS (pump-inspired) ─────────── */
 .feed-stream {
@@ -1922,6 +1942,11 @@ label {
   font-size: 0.95rem;
   line-height: 1.45;
   color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.feed-callout .row {
+  gap: 8px;
 }
 .feed-toolbar {
   display: flex;
@@ -1983,7 +2008,70 @@ label {
   margin: 0;
   max-width: none;
 }
-.bottom-nav-spacer { height: 60px; }
+.bottom-nav-spacer { height: calc(60px + env(safe-area-inset-bottom, 0px)); }
+
+/* Mobile polish — prevent overflow, stack CTAs, tighten chrome */
+@media (max-width: 768px) {
+  .container {
+    padding: 16px max(14px, env(safe-area-inset-right, 0px)) 20px max(14px, env(safe-area-inset-left, 0px));
+  }
+  .community-banner {
+    padding: 8px max(12px, env(safe-area-inset-left, 0px));
+    gap: 8px;
+    font-size: 12px;
+  }
+  .community-banner .mono-truncate,
+  .community-banner code {
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .feed-toolbar {
+    gap: 6px;
+  }
+  .feed-toolbar .btn-compact {
+    padding: 8px 10px;
+  }
+  .feed-callout {
+    padding: 12px;
+  }
+  .feed-callout .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .feed-callout .row > .btn,
+  .feed-callout .row > a.btn {
+    width: 100%;
+    text-align: center;
+  }
+  .feed-callout-meta {
+    gap: 0.65rem 0.85rem;
+  }
+  .card.feed-x-setup {
+    padding: 12px;
+  }
+  .feed-x-setup-list {
+    padding-left: 1.1rem;
+  }
+  .api-status-banner-inner {
+    gap: 0.5rem;
+  }
+  .api-status-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .hamburger-btn {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .drawer-link {
+    min-height: 44px;
+    padding: 0.75rem 1.25rem;
+  }
+  .wallet-badge {
+    max-width: 96px;
+  }
+}
 
 /* ──────────────────────────────────────────────────────────────────
    DISCOVER PAGE
