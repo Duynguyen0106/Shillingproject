@@ -7,6 +7,5 @@ dist
 coverage
 *.log
 pnpm-lock.yaml
-package-lock.json
 yarn.lock
 apps/api/prisma/dev.db

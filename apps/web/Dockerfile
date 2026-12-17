@@ -7,14 +7,14 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY apps/web/package.json apps/web/
 COPY apps/api/package.json apps/api/
 COPY packages/scoring-engine/package.json packages/scoring-engine/
 COPY packages/types/package.json packages/types/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/ui/package.json packages/ui/
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 FROM deps AS build
 ARG NEXT_PUBLIC_API_BASE=http://localhost:4000
