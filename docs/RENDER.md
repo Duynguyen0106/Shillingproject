@@ -52,17 +52,19 @@ On the web app:
 - No amber “API offline” banner (if API is up)
 - **Connect wallet** opens WalletConnect modal
 
-## 4. Optional: live X feed
+## 4. Optional: live X feed (top-100 KOL poll)
 
 On **shillops-api** → **Environment**, add one of:
 
-- `TWITTERAPI_IO_KEY` — TwitterAPI.io key
-- `X_BEARER_TOKEN` — X API v2 bearer token
+- `TWITTERAPI_IO_KEY` — TwitterAPI.io key (polls the curated top 100 crypto KOLs every `FEED_POLL_MS`, default **120000**)
+- `X_BEARER_TOKEN` — X API v2 bearer token (same poll path)
 - `TWITTRAPI_WEBHOOK_SECRET` — TwittrAPI monitor webhook (`whsec_…`) → `POST /webhooks/twittrapi`
 - `WEIR_WEBHOOK_SECRET` — Weir monitor webhook secret → `POST /webhooks/weir`
 - `X_RADAR_WEBHOOK_SECRET` — optional generic signed radar → `POST /webhooks/x-radar`
 
-Redeploy API. Without poll keys, the feed still works with seeded/demo data; radar webhooks alone can push new KOL posts into the live feed.
+Cost model: one global poll of ~100 timelines per tick (not `communities × watches`). Mentions of a community ticker/CA fan into that mint’s feed. Joined members can still share any X status URL without live watches.
+
+Redeploy API. Without poll keys, the feed still works with seeded/demo data + member shares; radar webhooks alone can push matching KOL posts into the live feed.
 
 ## 5. After first successful deploy
 

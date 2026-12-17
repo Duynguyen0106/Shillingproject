@@ -2,12 +2,43 @@
  * Prisma seed — creates demo data for local dev & fresh deployments.
  * Run: npx tsx prisma/seed.ts   OR   npx prisma db seed
  */
+import { readFileSync } from "fs";
+import { join } from "path";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+function loadTopKols(): { handle: string; displayName?: string }[] {
+  const paths = [
+    join(__dirname, "../data/top-crypto-kols.json"),
+    join(process.cwd(), "data/top-crypto-kols.json"),
+    join(process.cwd(), "apps/api/data/top-crypto-kols.json")
+  ];
+  for (const p of paths) {
+    try {
+      return JSON.parse(readFileSync(p, "utf8"));
+    } catch {
+      /* next */
+    }
+  }
+  return [];
+}
+
 async function main() {
   console.log("🌱 Seeding database…");
+
+  // ── Global top-100 crypto KOLs (live poll set) ───────────────────
+  const topKols = loadTopKols().slice(0, 100);
+  for (const k of topKols) {
+    const handle = k.handle.trim().replace(/^@/, "").toLowerCase();
+    if (!handle) continue;
+    await (prisma as any).globalKol.upsert({
+      where: { handle },
+      create: { handle, displayName: k.displayName || null, active: true },
+      update: { displayName: k.displayName || undefined, active: true }
+    });
+  }
+  console.log(`  ✓ Global KOLs: ${topKols.length}`);
 
   // ── Demo community ───────────────────────────────────────────────
   const community = await prisma.community.upsert({
@@ -40,7 +71,7 @@ async function main() {
     });
     kolRecords.push({ id: row.id, handle: row.handle });
   }
-  console.log(`  ✓ KOL watches: ${kols.length}`);
+  console.log(`  ✓ Demo KOL watches (bookmarks only): ${kols.length}`);
 
   // ── Demo missions ────────────────────────────────────────────────
   const missions = [

@@ -1541,18 +1541,30 @@ describe("raid feed", () => {
     expect(upsert.mock.calls[0][0].create.handle).toBe("kol");
   });
 
-  it("refuses live refresh when no X provider key is configured", async () => {
+  it("merges global KOL mentions on refresh without per-community X pulls", async () => {
     const app = createApp({
-      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", kolWatches: [] }) },
-      user: { findUnique: vi.fn().mockResolvedValue({ id: "user-1", wallet: "0xraid" }) },
+      community: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "demo-community",
+          ticker: "PEPE",
+          chainId: "base",
+          contractAddress: "0xpepe"
+        })
+      },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "user-1", wallet: TEST_WALLET }) },
       communityMember: {
         findUnique: vi.fn().mockResolvedValue({ id: "m1", userId: "user-1", communityId: "demo-community" }),
         updateMany: vi.fn()
+      },
+      globalKolPost: {
+        findMany: vi.fn().mockResolvedValue([])
       }
     } as never);
-    const res = await request(app).post("/communities/demo-community/feed/refresh").set("authorization", AUTH_HEADER).send({ wallet: "0xraid" });
+    const res = await request(app).post("/communities/demo-community/feed/refresh").set("authorization", AUTH_HEADER).send({});
     expect(res.status).toBe(200);
     expect(res.body.provider).toBe("none");
+    expect(res.body.added).toBe(0);
+    expect(String(res.body.message || "")).toMatch(/global/i);
   });
 
   it("returns only posts ingested after since so clients can poll without reload", async () => {
@@ -1588,11 +1600,17 @@ describe("raid feed", () => {
       viewCount: 0,
       authorFollowers: 90000
     };
+    const create = vi.fn().mockResolvedValue(created);
     const app = createApp({
       community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", contractAddress: null }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "user-admin", wallet: TEST_WALLET }) },
+      communityMember: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        findUnique: vi.fn().mockResolvedValue({ id: "m-admin", role: "member" })
+      },
       feedPost: {
         findUnique: vi.fn().mockResolvedValue(null),
-        create: vi.fn().mockResolvedValue(created)
+        create
       },
       kolWatch: {
         findUnique: vi.fn(),
@@ -1603,7 +1621,8 @@ describe("raid feed", () => {
           verified: true,
           profileImageUrl: "https://img/whale.jpg"
         })
-      }
+      },
+      globalKol: { findFirst: vi.fn().mockResolvedValue(null) }
     } as never);
     const seen: Array<{ id: string; followers?: number | null }> = [];
     const stop = subscribeLiveFeed("demo-community", (event) => {
@@ -1616,7 +1635,60 @@ describe("raid feed", () => {
     });
     stop();
     expect(res.status).toBe(200);
+    expect(create.mock.calls[0][0].data.sharedByWallet).toBe(TEST_WALLET);
     expect(seen).toEqual([{ id: "p-live", followers: 90000 }]);
+  });
+
+  it("lets a joined member share an X status URL into the feed", async () => {
+    const create = vi.fn().mockResolvedValue({
+      id: "p-share",
+      communityId: "demo-community",
+      url: "https://x.com/random/status/7",
+      authorHandle: "random",
+      text: "Shared post by @random",
+      kind: "KOL_POST",
+      postedAt: new Date(),
+      sharedByWallet: "0xmember",
+      shillCount: 0,
+      provedCount: 0
+    });
+    const app = createApp({
+      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", contractAddress: null }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u-member", wallet: "0xmember" }) },
+      communityMember: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        findUnique: vi.fn().mockResolvedValue({ id: "m1", role: "member" })
+      },
+      feedPost: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create
+      },
+      kolWatch: { findUnique: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
+      globalKol: { findFirst: vi.fn().mockResolvedValue(null) }
+    } as never);
+    const res = await request(app)
+      .post("/communities/demo-community/feed/posts")
+      .set("authorization", "Bearer test-0xmember-token")
+      .send({ url: "https://x.com/random/status/7" });
+    expect(res.status).toBe(200);
+    expect(res.body.created).toBe(true);
+    expect(create.mock.calls[0][0].data.sharedByWallet).toBe("0xmember");
+  });
+
+  it("rejects feed shares from wallets that have not joined", async () => {
+    const app = createApp({
+      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community", ticker: "PEPE", contractAddress: null }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u-new", wallet: "0xnew" }) },
+      communityMember: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        findUnique: vi.fn().mockResolvedValue(null)
+      }
+    } as never);
+    const res = await request(app)
+      .post("/communities/demo-community/feed/posts")
+      .set("authorization", "Bearer test-0xnew-token")
+      .send({ url: "https://x.com/random/status/7", text: "hi" });
+    expect(res.status).toBe(403);
   });
 
   it("marks posts a member already shilled", async () => {
