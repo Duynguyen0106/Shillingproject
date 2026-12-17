@@ -653,7 +653,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       )}
 
       {token?.chartUrl && (
-        <details className="card coin-hub-chart" open>
+        <details className="card coin-hub-chart">
           <summary>Chart</summary>
           <iframe
             className="dex-chart"
