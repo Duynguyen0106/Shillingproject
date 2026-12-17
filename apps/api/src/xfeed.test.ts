@@ -3,6 +3,7 @@ import {
   applyFeedFilters,
   applyKolFilters,
   attachKolStats,
+  dedupeMentionPosts,
   mentionMatches,
   mentionSearchQuery,
   normalizeKolProfile,
@@ -36,6 +37,32 @@ describe("raid feed targeting", () => {
   it("builds a mention search from ticker and CA", () => {
     expect(mentionSearchQuery("PEPE", "0xabc")).toContain("$PEPE");
     expect(mentionSearchQuery("PEPE", "0x6982508145454ce325ddbe47a25d4ec3d2311933")).toContain("0x6982508145454ce325ddbe47a25d4ec3d2311933");
+  });
+
+  it("dedupes near-identical spam mentions from the same author", () => {
+    const posts = dedupeMentionPosts([
+      {
+        authorHandle: "bot",
+        text: "Check $BONK rewards https://t.co/aaaa",
+        heat: 1,
+        postedAt: "2026-12-17T12:00:00.000Z"
+      },
+      {
+        authorHandle: "bot",
+        text: "Check $BONK rewards https://t.co/bbbb",
+        heat: 4,
+        postedAt: "2026-12-17T13:00:00.000Z"
+      },
+      {
+        authorHandle: "human",
+        text: "I like $BONK",
+        heat: 2,
+        postedAt: "2026-12-17T14:00:00.000Z"
+      }
+    ]);
+    expect(posts).toHaveLength(2);
+    expect(posts.map((p) => p.authorHandle).sort()).toEqual(["bot", "human"]);
+    expect(posts.find((p) => p.authorHandle === "bot")?.heat).toBe(4);
   });
 
   it("normalizes twitterapi.io tweets into clickable posts", () => {

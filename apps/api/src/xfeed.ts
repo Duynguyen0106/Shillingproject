@@ -369,21 +369,53 @@ export async function fetchReplyByHandle(
   return null;
 }
 
+/** Collapse near-duplicate spam (same author + same text skeleton). Keeps the hottest/newest. */
+export function dedupeMentionPosts<T extends { authorHandle: string; text: string; heat?: number | null; postedAt?: Date | string | null }>(
+  posts: T[],
+  limit = 24
+): T[] {
+  const seen = new Set<string>();
+  const ranked = [...posts].sort((a, b) => {
+    const heatDelta = (b.heat ?? 0) - (a.heat ?? 0);
+    if (heatDelta !== 0) return heatDelta;
+    const aTime = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+    const bTime = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+    return bTime - aTime;
+  });
+  const out: T[] = [];
+  for (const post of ranked) {
+    const skeleton = `${post.authorHandle.toLowerCase()}|${post.text
+      .toLowerCase()
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 96)}`;
+    if (seen.has(skeleton)) continue;
+    seen.add(skeleton);
+    out.push(post);
+    if (out.length >= limit) break;
+  }
+  return out.sort((a, b) => {
+    const aTime = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+    const bTime = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+    return bTime - aTime;
+  });
+}
+
 export async function fetchMentionTweets(ticker?: string | null, contractAddress?: string | null): Promise<NormalizedPost[]> {
   const query = mentionSearchQuery(ticker, contractAddress);
   if (!query) return [];
   const provider = configuredFeedProvider();
+  let posts: NormalizedPost[] = [];
   if (provider === "twitterapi.io") {
     const body = await getJson(
       `https://api.twitterapi.io/twitter/tweet/advanced_search?query=${encodeURIComponent(query)}&queryType=Latest`,
       { "X-API-Key": process.env.TWITTERAPI_IO_KEY as string }
     );
-    return tweetsFromBody(body)
+    posts = tweetsFromBody(body)
       .map((tweet) => normalizeProviderTweet(tweet))
-      .filter((post): post is NormalizedPost => Boolean(post))
-      .slice(0, 20);
-  }
-  if (provider === "x") {
+      .filter((post): post is NormalizedPost => Boolean(post));
+  } else if (provider === "x") {
     const body = await getJson(
       `https://api.twitter.com/2/tweets/search/recent?query=${encodeURIComponent(query)}&max_results=20&tweet.fields=created_at,author_id,public_metrics&expansions=author_id&user.fields=username,name,public_metrics`,
       { Authorization: `Bearer ${process.env.X_BEARER_TOKEN}` }
@@ -392,7 +424,7 @@ export async function fetchMentionTweets(ticker?: string | null, contractAddress
       includes?: { users?: { id: string; username: string; name?: string; public_metrics?: { followers_count?: number } }[] };
     };
     const users = new Map((body.includes?.users ?? []).map((user) => [user.id, user]));
-    return (body.data ?? []).map((tweet) => {
+    posts = (body.data ?? []).map((tweet) => {
       const author = tweet.author_id ? users.get(tweet.author_id) : undefined;
       const handle = author?.username?.toLowerCase() ?? "i";
       return {
@@ -412,5 +444,7 @@ export async function fetchMentionTweets(ticker?: string | null, contractAddress
       };
     });
   }
-  return [];
+  return posts
+    .filter((post) => mentionMatches(post.text, ticker, contractAddress))
+    .slice(0, 20);
 }
