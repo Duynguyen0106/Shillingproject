@@ -1013,7 +1013,7 @@ async function setFocusRaid(
     { wallet: user.wallet, displayName: user.displayName ?? null });
   if (opts?.announce !== false) {
     await dispatchAlert(
-      `🎯 Focus raid for ${community.ticker}\nEveryone reply to @${post.authorHandle}\n${post.url}\nFeed: ${appUrl}/app/feed`
+      `🎯 Focus raid for ${community.ticker}\nEveryone reply to @${post.authorHandle}\n${post.url}\nRoom: ${appUrl}/app/chat`
     );
   }
   return focus;
@@ -2172,11 +2172,21 @@ export function createApp(prisma: PrismaClient) {
     res.json({ ...member, lead: await loadLeadSeat(prisma, req.params.id) });
   }));
 
-  // ── Community chat (members only) ─────────────────────────────
+  // ── Community room: coin + chat + shill (members only for chat/shill) ──
   app.get("/communities/:id/chat", asyncRoute(async (req, res) => {
     const community = await prisma.community.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, ticker: true, chainId: true, contractAddress: true, imageUrl: true }
+      select: {
+        id: true,
+        name: true,
+        ticker: true,
+        chainId: true,
+        contractAddress: true,
+        imageUrl: true,
+        dexUrl: true,
+        description: true,
+        focusPostId: true
+      }
     });
     if (!community) return res.status(404).json({ error: "Community not found" });
 
@@ -2195,26 +2205,85 @@ export function createApp(prisma: PrismaClient) {
       }
     }
 
-    // History is readable once joined; guests see empty + join CTA.
+    const [memberCount, focus, pinned] = await Promise.all([
+      prisma.communityMember?.count?.({ where: { communityId: community.id } }) ?? 0,
+      loadCommunityFocus(prisma, community, viewerUserId),
+      prisma.mission?.findFirst?.({
+        where: { communityId: community.id, pinText: { not: null } },
+        orderBy: { pinnedAt: "desc" },
+        select: { pinText: true }
+      }) ?? null
+    ]);
+    const talkTrack = pinned?.pinText ?? null;
+    const shillCopy = buildShillCopy({
+      ticker: community.ticker,
+      contractAddress: community.contractAddress,
+      pinText: talkTrack
+    });
+
+    // Guests can see coin strip; chat/shill unlock after join.
     if (!isMember) {
       return res.json({
         community,
         member: false,
+        memberCount,
         messages: [],
-        note: "Join this community to read and send chat."
+        focus,
+        talkTrack,
+        shillCopy,
+        posts: [],
+        note: "Join this community to chat and shill with the room."
       });
     }
 
     const { listChatMessages } = await import("./communityChat");
     const limit = Number(req.query.limit) || undefined;
     const before = typeof req.query.before === "string" ? req.query.before : undefined;
-    const messages = await listChatMessages(prisma, community.id, {
-      limit,
-      before,
+    const [messages, rawPosts, shills] = await Promise.all([
+      listChatMessages(prisma, community.id, { limit, before, viewerUserId }),
+      prisma.feedPost?.findMany?.({
+        where: { communityId: community.id },
+        orderBy: { postedAt: "desc" },
+        take: 8,
+        select: {
+          id: true,
+          kind: true,
+          url: true,
+          authorHandle: true,
+          text: true,
+          postedAt: true,
+          likeCount: true,
+          replyCount: true,
+          viewCount: true,
+          missionId: true
+        }
+      }) ?? [],
+      prisma.feedShill?.findMany?.({
+        where: { communityId: community.id },
+        include: {
+          user: { select: { wallet: true, displayName: true } },
+          feedPost: { select: { id: true, url: true, authorHandle: true, text: true, kind: true } }
+        },
+        orderBy: { createdAt: "desc" },
+        take: 200
+      }) ?? []
+    ]);
+    const posts = attachShillState(
+      rawPosts.map((post) => ({ ...post, heat: postHeat(post) })),
+      shills,
       viewerUserId
+    ).slice(0, 6);
+
+    res.json({
+      community,
+      member: true,
+      memberCount,
+      messages,
+      focus,
+      talkTrack,
+      shillCopy,
+      posts
     });
-    const memberCount = await prisma.communityMember.count({ where: { communityId: community.id } });
-    res.json({ community, member: true, memberCount, messages });
   }));
 
   app.post("/communities/:id/chat", writeLimiter, asyncRoute(async (req, res) => {

@@ -578,7 +578,7 @@ describe("attribution tracking", () => {
 });
 
 describe("community chat", () => {
-  it("hides messages until the wallet has joined", async () => {
+  it("hides messages until the wallet has joined but still returns coin room payload", async () => {
     const app = createApp({
       community: {
         findUnique: vi.fn().mockResolvedValue({
@@ -587,11 +587,18 @@ describe("community chat", () => {
           ticker: "PEPE",
           chainId: "solana",
           contractAddress: "So111",
-          imageUrl: null
+          imageUrl: null,
+          dexUrl: null,
+          description: null,
+          focusPostId: null
         })
       },
       user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
-      communityMember: { findUnique: vi.fn().mockResolvedValue(null) }
+      communityMember: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        count: vi.fn().mockResolvedValue(12)
+      },
+      mission: { findFirst: vi.fn().mockResolvedValue({ pinText: "buy the dip $PEPE" }) }
     } as never);
 
     const res = await request(app)
@@ -600,9 +607,13 @@ describe("community chat", () => {
     expect(res.status).toBe(200);
     expect(res.body.member).toBe(false);
     expect(res.body.messages).toEqual([]);
+    expect(res.body.memberCount).toBe(12);
+    expect(res.body.posts).toEqual([]);
+    expect(res.body.shillCopy).toContain("PEPE");
+    expect(res.body.talkTrack).toBe("buy the dip $PEPE");
   });
 
-  it("lists chat for members and accepts a new message", async () => {
+  it("lists chat for members with shill posts and accepts a new message", async () => {
     const createMessage = vi.fn().mockResolvedValue({
       id: "m1",
       communityId: "demo-community",
@@ -618,7 +629,10 @@ describe("community chat", () => {
           ticker: "PEPE",
           chainId: "solana",
           contractAddress: "So111",
-          imageUrl: null
+          imageUrl: null,
+          dexUrl: null,
+          description: null,
+          focusPostId: null
         })
       },
       user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
@@ -627,6 +641,24 @@ describe("community chat", () => {
         count: vi.fn().mockResolvedValue(3),
         updateMany: vi.fn().mockResolvedValue({ count: 1 })
       },
+      mission: { findFirst: vi.fn().mockResolvedValue(null) },
+      feedPost: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "fp1",
+            kind: "KOL_POST",
+            url: "https://x.com/kol/status/1",
+            authorHandle: "kol",
+            text: "$PEPE soon",
+            postedAt: new Date("2026-12-17T11:00:00Z"),
+            likeCount: 10,
+            replyCount: 2,
+            viewCount: 100,
+            missionId: null
+          }
+        ])
+      },
+      feedShill: { findMany: vi.fn().mockResolvedValue([]) },
       communityChatMessage: {
         findMany: vi.fn().mockResolvedValue([]),
         create: createMessage
@@ -638,6 +670,9 @@ describe("community chat", () => {
       .set("authorization", AUTH_HEADER);
     expect(list.status).toBe(200);
     expect(list.body.member).toBe(true);
+    expect(list.body.posts).toHaveLength(1);
+    expect(list.body.posts[0].authorHandle).toBe("kol");
+    expect(typeof list.body.shillCopy).toBe("string");
 
     const post = await request(app)
       .post("/communities/demo-community/chat")

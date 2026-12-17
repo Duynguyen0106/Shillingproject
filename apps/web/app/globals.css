@@ -3082,6 +3082,47 @@ label {
   .bubble-map-frame { height: 420px; }
 }
 
+/* Community room (coin + shill + chat) */
+.room-page .room-coin {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 840px) {
+  .room-page .room-coin {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: start;
+  }
+}
+.room-coin-meta {
+  padding: 4px 2px;
+}
+.room-coin-desc {
+  margin: 8px 0 0;
+  max-width: 42rem;
+}
+.room-shill {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.room-posts {
+  display: grid;
+  gap: 10px;
+}
+.room-post {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface, #12121a) 90%, transparent);
+}
+@media (min-width: 720px) {
+  .room-posts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Community chat */
 .chat-page .chat-shell {
   margin-top: 14px;
@@ -3090,8 +3131,8 @@ label {
   background: color-mix(in srgb, var(--surface, #12121a) 92%, transparent);
   display: flex;
   flex-direction: column;
-  min-height: min(62vh, 560px);
-  max-height: min(70vh, 640px);
+  min-height: min(48vh, 480px);
+  max-height: min(58vh, 560px);
   overflow: hidden;
 }
 .chat-stream {

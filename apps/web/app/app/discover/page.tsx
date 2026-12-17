@@ -177,7 +177,7 @@ export default function DiscoverPage() {
         return;
       }
       storeCommunity({ id: row.communityId, ticker: row.ticker, name: row.name });
-      setJoinStatus(`Joined $${row.ticker}. Opening community chat…`);
+      setJoinStatus(`Joined $${row.ticker}. Opening community room…`);
       window.location.href = "/app/chat";
     } catch {
       setJoinStatus("Join failed. Is the API running?");
@@ -193,7 +193,7 @@ export default function DiscoverPage() {
           <div className="kicker">Find a coin</div>
           <h1>Join a community</h1>
           <p className="muted trend-sub">
-            Pick a trending coin or paste a mint above — join and talk with the room in chat.
+            Pick a trending coin or paste a mint above — join and open the room with coin info, chat, and shill.
           </p>
         </div>
         <ContractSearch variant="compact" />

@@ -6,19 +6,19 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations. Chat = community room after join. */
+/** Primary destinations. Room = coin + chat + shill after join. */
 export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
-  { href: "/app/chat", label: "Chat", mark: "◈" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/me", label: "Me", mark: "●" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
 
-/** Mobile bottom tabs — Find → Chat → Shill → Legends. */
+/** Mobile bottom tabs — Find → Room → Shill → Legends. */
 export const BOTTOM_NAV: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
-  { href: "/app/chat", label: "Chat", mark: "◈" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" }
 ];
@@ -37,7 +37,7 @@ export const MORE_NAV: NavLink[] = [
 
 export const DRAWER_SHILL: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
-  { href: "/app/chat", label: "Chat", mark: "◈" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/feed", label: "Shill", mark: "◆" },
   { href: "/app", label: "Missions", mark: "▲" },
   { href: "/app/daily-quest", label: "Daily Quest", mark: "⚡" },
@@ -54,7 +54,7 @@ export const DRAWER_YOU: NavLink[] = [
 
 export const DRAWER_EXPLORE: NavLink[] = [
   { href: "/app/discover", label: "Find", mark: "◇" },
-  { href: "/app/chat", label: "Chat", mark: "◈" },
+  { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/leaderboard", label: "Legends", mark: "★" },
   { href: "/app/seasons", label: "Seasons", mark: "◷" }
 ];
@@ -68,5 +68,5 @@ export const DRAWER_OPS: NavLink[] = [
   { href: "/app/proof-queue", label: "Proof Queue", mark: "queue" }
 ];
 
-/** After join, land in the community chat room. */
+/** After join, land in the community room (coin + chat + shill). */
 export const APP_HOME_HREF = "/app/chat";

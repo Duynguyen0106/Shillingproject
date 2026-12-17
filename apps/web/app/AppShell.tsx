@@ -43,7 +43,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               Find
             </Link>
             <Link href="/app/chat" className={isNavActive("/app/chat", pathname ?? "") ? "nav-active" : undefined}>
-              Chat
+              Room
             </Link>
             <Link href="/app/feed" className={isNavActive("/app/feed", pathname ?? "") ? "nav-active" : undefined}>
               Shill

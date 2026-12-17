@@ -10,9 +10,9 @@ export default function LandingPage() {
           <BrandMark />
           <div className="landing-nav-links">
             <Link href="/app/leaderboard">legends</Link>
-            <Link href="/app/feed">shill</Link>
-            <Link href="/app/feed" className="btn landing-nav-cta">
-              start shilling
+            <Link href="/app/chat">room</Link>
+            <Link href="/app/discover" className="btn landing-nav-cta">
+              find a mint
             </Link>
           </div>
         </div>
@@ -55,8 +55,8 @@ export default function LandingPage() {
             <a href="#find-mint" className="btn landing-btn-primary">
               find your mint
             </a>
-            <Link href="/app/feed" className="btn landing-btn-secondary">
-              open shill feed
+            <Link href="/app/chat" className="btn landing-btn-secondary">
+              open community room
             </Link>
           </div>
         </div>
@@ -145,7 +145,8 @@ export default function LandingPage() {
         <div className="landing-footer-inner">
           <BrandMark href="/" />
           <div className="landing-footer-links">
-            <Link href="/app/feed">shill</Link>
+            <Link href="/app/chat">room</Link>
+            <Link href="/app/discover">find</Link>
             <Link href="/app">missions</Link>
             <Link href="/app/leaderboard">legends</Link>
             <Link href="/app/me">me</Link>

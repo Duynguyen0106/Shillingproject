@@ -225,8 +225,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     }));
     setStatus(
       body.created
-        ? "Community created — open chat to talk with the room."
-        : "Joined — open chat to talk with the community."
+        ? "Community created — opening the room."
+        : "Joined — opening the community room."
     );
     setBusy(false);
     window.setTimeout(() => {
@@ -492,8 +492,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             {connected && isYouLead && lead && lead.reason !== "resigned" && (
               <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>Resign CTO</button>
             )}
-            <Link className="btn" href="/app/chat">Community chat</Link>
-            <Link className="btn secondary" href="/app/feed">Shill feed</Link>
+            <Link className="btn" href="/app/chat">Open community room</Link>
+            <Link className="btn secondary" href="/app/feed">Full shill feed</Link>
             <Link className="btn secondary" href="/app">Missions</Link>
           </div>
         </div>

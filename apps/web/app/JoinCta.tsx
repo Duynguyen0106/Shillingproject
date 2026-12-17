@@ -34,7 +34,10 @@ export default function JoinCta() {
     });
     if (res.ok) {
       storeSession(wallet, displayName);
-      setStatus("Joined the contract-bound community. Open the mission board.");
+      setStatus("Joined — opening the community room…");
+      window.setTimeout(() => {
+        window.location.href = "/app/chat";
+      }, 350);
     } else {
       setStatus("Join failed. Is the API running?");
     }
@@ -45,7 +48,7 @@ export default function JoinCta() {
       <h3>Connect any wallet and join</h3>
       <p className="muted">
         Paste the DexScreener contract first so you join the community bound to that mint, not a cloned CTO chat.
-        Then connect Phantom (Solana), MetaMask / Trust (Ethereum), or WalletConnect.
+        After join you land in the room: coin info, chat, and shill.
       </p>
       <ConnectWalletButton />
       <br />

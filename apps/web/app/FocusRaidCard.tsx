@@ -25,7 +25,7 @@ export default function FocusRaidCard({
         until={focus.until}
       />
       <div className="row">
-        <Link className="btn" href="/app/feed">Open raid feed</Link>
+        <Link className="btn" href="/app/chat">Open community room</Link>
         <a className="btn secondary" href={focus.url} target="_blank" rel="noreferrer">Open on X</a>
       </div>
       {focus.postId && communityId && (
