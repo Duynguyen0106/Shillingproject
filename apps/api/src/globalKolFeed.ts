@@ -11,7 +11,7 @@ import {
 } from "./xfeed";
 
 const PROFILE_REFRESH_MS = 6 * 60 * 60 * 1000; // 6h
-const GLOBAL_KOL_CAP = 100;
+export const GLOBAL_KOL_CAP = 100;
 
 type SeedKol = { handle: string; displayName?: string };
 
