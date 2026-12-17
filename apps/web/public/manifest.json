@@ -1,11 +1,11 @@
 {
   "name": "ShillOps",
   "short_name": "ShillOps",
-  "description": "Coordinate memecoin raids. Earn points. Redeem your coin.",
+  "description": "Where raiders become legends. Live KOL raids, proved shills, redeemable points.",
   "start_url": "/app/feed",
   "display": "standalone",
-  "background_color": "#0a0a0f",
-  "theme_color": "#6c47ff",
+  "background_color": "#060b08",
+  "theme_color": "#c6ff3d",
   "orientation": "portrait-primary",
   "icons": [
     {

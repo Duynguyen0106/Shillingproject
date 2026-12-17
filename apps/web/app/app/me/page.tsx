@@ -21,10 +21,12 @@ export default function MyOpsPage() {
   if (!connected) {
     return (
       <main className="container">
-        <div className="kicker">Impact measured</div>
-        <h1>My Ops</h1>
-        <div className="card">
-          <p className="muted">Connect a wallet to see claims, submissions, and points.</p>
+        <header className="page-header">
+          <div className="kicker">your legend</div>
+          <h1>my ops</h1>
+        </header>
+        <div className="card connect-gate">
+          <p className="muted connect-gate-desc">Connect a wallet to see claims, submissions, and points.</p>
           <ConnectWalletButton />
         </div>
       </main>
@@ -33,13 +35,15 @@ export default function MyOpsPage() {
 
   return (
     <main className="container">
-      <div className="kicker">Impact measured</div>
-      <h1>My Ops</h1>
-      <p className="muted">
-        {label ? `${label} · ` : ""}
-        {wallet ? shortAddress(wallet) : ""}
-        {profile?.displayName ? ` · ${profile.displayName}` : ""}
-      </p>
+      <header className="page-header">
+        <div className="kicker">your legend</div>
+        <h1>my ops</h1>
+        <p className="muted">
+          {label ? `${label} · ` : ""}
+          {wallet ? shortAddress(wallet) : ""}
+          {profile?.displayName ? ` · ${profile.displayName}` : ""}
+        </p>
+      </header>
       {loading && !profile && <p className="muted">Loading your ops...</p>}
       {profile?.focus && <FocusRaidCard focus={profile.focus} compact />}
       <StreakCounter />
@@ -138,19 +142,16 @@ export default function MyOpsPage() {
       ))}
       <RedeemPoints />
       <BotIntegrationCard communityId={getStoredCommunityId()} />
-      <div style={{ marginTop: "1rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-        <Link href="/app/referral" className="btn secondary">🔗 Referrals</Link>
-        <Link href="/app/proof-gallery" className="btn secondary">🖼 Proof Gallery</Link>
-        <Link href="/app/alliances" className="btn secondary">⚔️ Alliance Raids</Link>
-        <Link href="/app/admin/holder-tiers" className="btn secondary">💎 Holder Tiers</Link>
-        <Link href="/app/proof-queue" className="btn secondary">📋 Proof Queue</Link>
-        <Link href="/app/daily-quest" className="btn secondary">⚡ Daily Quest</Link>
-        <Link href="/app/seasons" className="btn secondary">🏆 Seasons</Link>
-        <Link href="/app/redeem" className="btn secondary">🪙 Redeem Tokens</Link>
-        <Link href="/app/admin/mission-builder" className="btn secondary">🛠 Mission Builder</Link>
-        <Link href="/app/admin/kol-manager" className="btn secondary">🎯 KOL Manager</Link>
-        <Link href="/app/admin/announcements" className="btn secondary">📢 Announcements</Link>
-      </div>
+      <nav className="ops-links" aria-label="Shortcuts">
+        <Link href="/app/referral">referrals</Link>
+        <Link href="/app/proof-gallery">gallery</Link>
+        <Link href="/app/alliances">alliances</Link>
+        <Link href="/app/proof-queue">proof queue</Link>
+        <Link href="/app/daily-quest">daily quest</Link>
+        <Link href="/app/seasons">seasons</Link>
+        <Link href="/app/redeem">redeem</Link>
+        <Link href="/app/admin/dashboard">admin</Link>
+      </nav>
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (
         <div className="card">

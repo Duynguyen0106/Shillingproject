@@ -270,14 +270,13 @@ export default function CommunityLeaderboardPage() {
       {/* Header */}
       <div className="cl-header">
         <div>
-          <div className="kicker">Community Leaderboard</div>
+          <div className="kicker">legends board</div>
           <h1 className="cl-h1">
-            Find your raid community
+            become a legend
             <LiveDot active={connected} />
           </h1>
           <p className="muted cl-sub">
-            Every shill, proof, and focus raid updates this board instantly.
-            Join the most active community — raid their coin, earn points, redeem your bag.
+            Live shills and focus raids update this board instantly. Join the loudest mint — prove replies, climb, redeem.
           </p>
         </div>
         <div className="cl-stats-strip">

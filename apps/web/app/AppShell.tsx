@@ -28,15 +28,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {showChrome && (
         <>
           <nav className="nav desktop-only" aria-label="Main">
-            <Link href="/" className="brand">Shill Ops</Link>
+            <Link href="/" className="brand-mark">
+              <span className="brand-mark-glyph" aria-hidden />
+              <span className="brand-mark-text">
+                shill<span className="brand-mark-accent">ops</span>
+              </span>
+            </Link>
             <NavFeedLink />
             <Link href="/app" className={pathname === "/app" ? "nav-active" : undefined}>Missions</Link>
             <Link href="/app/me" className={pathname?.startsWith("/app/me") ? "nav-active" : undefined}>My Ops</Link>
             <Link href="/app/discover" className={pathname?.startsWith("/app/discover") ? "nav-active" : undefined}>Discover</Link>
-            <Link href="/app/leaderboard" className={pathname?.startsWith("/app/leaderboard") ? "nav-active" : undefined}>Communities</Link>
+            <Link href="/app/leaderboard" className={pathname?.startsWith("/app/leaderboard") ? "nav-active" : undefined}>Legends</Link>
             <Link href="/app/daily-quest" className={pathname?.startsWith("/app/daily-quest") ? "nav-active" : undefined}>Quest</Link>
             <Link href="/app/seasons" className={pathname?.startsWith("/app/seasons") ? "nav-active" : undefined}>Seasons</Link>
-            <Link href="/app/notifications" className={pathname?.startsWith("/app/notifications") ? "nav-active" : undefined} aria-label="Notifications">🔔</Link>
+            <Link href="/app/notifications" className={pathname?.startsWith("/app/notifications") ? "nav-active" : undefined}>Alerts</Link>
             <Link href="/app/admin/dashboard" className={pathname?.startsWith("/app/admin") ? "nav-active" : undefined}>Admin</Link>
             <ConnectWalletButton />
           </nav>
