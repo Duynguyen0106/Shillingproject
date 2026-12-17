@@ -3053,7 +3053,7 @@ label {
   font-size: 0.85rem;
 }
 
-/* Coin hub intel */
+/* Coin hub */
 .coin-hub-sub {
   margin-top: -0.35rem;
   margin-bottom: 1rem;
@@ -3070,6 +3070,10 @@ label {
   min-width: 0;
   flex: 1 1 auto;
 }
+.coin-hub-badges {
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .coin-hub-price-line {
   display: flex;
   align-items: baseline;
@@ -3082,7 +3086,7 @@ label {
 }
 .coin-hub-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 14px;
   margin: 14px 0;
 }
@@ -3106,7 +3110,6 @@ label {
   flex: 1 1 220px;
   margin: 0;
 }
-.coin-hub-pair,
 .coin-hub-warning {
   margin: 6px 0 0;
 }
@@ -3115,9 +3118,41 @@ label {
   gap: 12px;
   flex-wrap: wrap;
 }
-.coin-hub-community h3,
+.coin-hub-community h3 {
+  margin: 0;
+}
+.coin-hub-community-name {
+  margin: 2px 0 0;
+}
+.coin-hub-member-count {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+.coin-hub-cta-row {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.coin-hub-cta-hint {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
+.coin-hub-mission-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.coin-hub-mission-list li {
+  margin: 10px 0;
+}
+.coin-hub-mission-desc {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+}
 .coin-hub-trust summary,
-.coin-hub-chart summary {
+.coin-hub-chart summary,
+.coin-hub-other summary {
   cursor: pointer;
 }
 .coin-hub-xbind {
@@ -3138,6 +3173,43 @@ label {
 }
 .coin-hub-other-chains li {
   margin: 6px 0;
+}
+.coin-hub-status {
+  margin-top: 12px;
+}
+.coin-hub-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 140px;
+}
+.coin-hub-skel-line {
+  height: 12px;
+  width: 55%;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted, #888) 22%, transparent);
+  animation: coin-hub-pulse 1.2s ease-in-out infinite;
+}
+.coin-hub-skel-line.wide {
+  width: 78%;
+  height: 18px;
+}
+.coin-hub-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.coin-hub-skel-grid .coin-hub-skel-line {
+  width: 100%;
+}
+@keyframes coin-hub-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
 }
 @media (max-width: 640px) {
   .coin-hub-stats {

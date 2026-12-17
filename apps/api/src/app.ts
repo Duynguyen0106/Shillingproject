@@ -1834,12 +1834,15 @@ export function createApp(prisma: PrismaClient) {
     const lead = community ? await loadLeadSeat(prisma, community.id) : null;
     const you = community ? await loadMembership(prisma, community.id, actorWallet) : null;
     const viewer = actorWallet ? await prisma.user?.findUnique?.({ where: { wallet: actorWallet } }) : null;
+    const memberCount = community
+      ? await prisma.communityMember.count({ where: { communityId: community.id } }).catch(() => 0)
+      : 0;
     res.json({
       token,
       listings: lookup?.listings ?? [],
       proof: token ? proof : null,
       trust: token ? tokenTrustSignals(token, parsedQuery.kind === "search", proof) : null,
-      community,
+      community: community ? { ...community, memberCount } : null,
       lead,
       you,
       focus: await loadCommunityFocus(prisma, community, viewer?.id),
