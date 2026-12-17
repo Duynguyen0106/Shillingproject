@@ -28,8 +28,9 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https: blob:",
               "font-src 'self' data: https://fonts.gstatic.com https://fonts.reown.com",
-              "connect-src 'self' https: wss:",
-              "frame-src 'self' https://verify.walletconnect.com https://verify.walletconnect.org https://secure.walletconnect.com https://secure.walletconnect.org https://dexscreener.com",
+              // http localhost for local API during dev; https:/wss: cover prod + WalletConnect
+              "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*",
+              "frame-src 'self' https://verify.walletconnect.com https://verify.walletconnect.org https://secure.walletconnect.com https://secure.walletconnect.org https://dexscreener.com https://iframe.bubblemaps.io",
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'"
