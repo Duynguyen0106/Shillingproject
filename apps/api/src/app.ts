@@ -1809,8 +1809,24 @@ export function createApp(prisma: PrismaClient) {
       fetchMentionTweets(ticker, normalized).catch(() => [])
     ]);
 
+    type IntelMention = {
+      id: string;
+      url: string;
+      authorHandle: string;
+      authorName?: string | null;
+      authorFollowers?: number | null;
+      text: string;
+      postedAt: Date | string;
+      likeCount?: number | null;
+      replyCount?: number | null;
+      retweetCount?: number | null;
+      kind?: string;
+      heat?: number;
+      live?: boolean;
+    };
+
     let kols: Array<Record<string, unknown>> = [];
-    let feedMentions: Array<Record<string, unknown>> = [];
+    let feedMentions: IntelMention[] = [];
     let holdingMembers: Array<Record<string, unknown>> = [];
 
     if (community) {
@@ -1861,7 +1877,7 @@ export function createApp(prisma: PrismaClient) {
       }));
     }
 
-    const live = liveMentions
+    const live: IntelMention[] = liveMentions
       .filter((post) => mentionMatches(post.text, ticker, normalized))
       .map((post) => ({
         id: post.id,
@@ -1880,8 +1896,8 @@ export function createApp(prisma: PrismaClient) {
       }));
 
     // Prefer stored feed mentions; fill with live search when sparse; drop near-duplicate spam
-    const seen = new Set(feedMentions.map((p) => String(p.url)));
-    const merged = [
+    const seen = new Set(feedMentions.map((p) => p.url));
+    const merged: IntelMention[] = [
       ...feedMentions,
       ...live.filter((p) => !seen.has(p.url))
     ];
