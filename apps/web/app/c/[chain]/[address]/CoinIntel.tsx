@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 import { API_BASE } from "../../../../lib/config";
 import { shortAddress } from "../../../../lib/session";
 
@@ -85,34 +84,6 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-function HolderBubbles({ holders }: { holders: Holder[] }) {
-  const sized = useMemo(() => {
-    const max = Math.max(...holders.map((h) => h.pct ?? 0), 1);
-    return holders.slice(0, 12).map((h) => ({
-      ...h,
-      size: 36 + ((h.pct ?? 0) / max) * 72
-    }));
-  }, [holders]);
-
-  if (sized.length === 0) return null;
-
-  return (
-    <div className="holder-bubbles" aria-label="Top holder share bubbles">
-      {sized.map((h) => (
-        <div
-          key={`${h.rank}-${h.address}`}
-          className="holder-bubble"
-          style={{ width: h.size, height: h.size }}
-          title={`${shortAddress(h.address)} · ${h.pct?.toFixed(1) ?? "—"}%`}
-        >
-          <span className="holder-bubble-rank">#{h.rank}</span>
-          <span className="holder-bubble-pct">{h.pct != null ? `${h.pct.toFixed(0)}%` : "—"}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function CoinIntel({
   chain,
   address,
@@ -154,11 +125,13 @@ export default function CoinIntel({
 
   const holders = intel?.holders.holders ?? [];
   const kols = intel?.kols ?? [];
-  const mentions = intel?.mentions ?? [];
   const kolMentions = intel?.kolMentions ?? [];
+  const kolMentionUrls = new Set(kolMentions.map((p) => p.url));
+  const mentions = (intel?.mentions ?? []).filter((p) => !kolMentionUrls.has(p.url));
   const holdingMembers = intel?.holdingMembers ?? [];
   const explorerUrl = intel?.holders.explorerUrl;
   const pctLabel = intel?.holders.pctBasis === "supply" ? "% of supply" : "% of top list";
+  const topShare = holders.slice(0, 10).reduce((sum, h) => sum + (h.pct ?? 0), 0);
 
   return (
     <section className="coin-intel" aria-label="Coin intelligence">
@@ -181,11 +154,11 @@ export default function CoinIntel({
         <p className="muted">
           Ranked wallets for this mint
           {intel?.holders.source && intel.holders.source !== "none" ? ` · via ${intel.holders.source}` : ""}.
-          {holders.length > 0 ? ` Columns show ${pctLabel}.` : ""}
+          {holders.length > 0 ? ` ${pctLabel}.` : ""}
+          {holders.length > 0 && topShare > 0 ? ` Top ${Math.min(10, holders.length)} ≈ ${topShare.toFixed(0)}%.` : ""}
         </p>
         {holders.length > 0 ? (
           <>
-            <HolderBubbles holders={holders} />
             <div className="holder-table">
               {holders.slice(0, 10).map((h) => (
                 <div key={`${h.rank}-${h.address}`} className="holder-row">
@@ -211,9 +184,6 @@ export default function CoinIntel({
       <div className="card coin-intel-card">
         <div className="row coin-intel-head">
           <h3>KOL watchlist</h3>
-          {intel?.communityId && (
-            <Link href="/app/feed">Open shill feed</Link>
-          )}
         </div>
         {kols.length === 0 ? (
           <p className="muted">
@@ -247,6 +217,7 @@ export default function CoinIntel({
                   <div className="muted">
                     {formatCompact(kol.followers)} followers
                     {typeof kol.postCount === "number" ? ` · ${kol.postCount} posts` : ""}
+                    {typeof kol.engagement === "number" && kol.engagement > 0 ? ` · heat ${formatCompact(kol.engagement)}` : ""}
                   </div>
                   {kol.bio && <p className="coin-kol-bio">{kol.bio.slice(0, 96)}</p>}
                 </div>
@@ -285,7 +256,11 @@ export default function CoinIntel({
                 <a key={post.id} className="coin-mention" href={post.url} target="_blank" rel="noreferrer">
                   <div className="row">
                     <strong>@{post.authorHandle}</strong>
-                    <span className="muted">{timeAgo(post.postedAt)}</span>
+                    <span className="muted">
+                      {timeAgo(post.postedAt)}
+                      {post.likeCount != null ? ` · ${formatCompact(post.likeCount)} likes` : ""}
+                      {post.retweetCount != null ? ` · ${formatCompact(post.retweetCount)} rts` : ""}
+                    </span>
                   </div>
                   <p>{post.text.slice(0, 160)}</p>
                 </a>

@@ -2561,6 +2561,96 @@ label {
 }
 
 /* Coin hub intel */
+.coin-hub-sub {
+  margin-top: -0.35rem;
+  margin-bottom: 1rem;
+}
+.coin-hub-identity-top {
+  align-items: center;
+  gap: 12px;
+}
+.coin-hub-logo {
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+.coin-hub-identity-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.coin-hub-price-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 6px;
+}
+.coin-hub-price {
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+.coin-hub-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 14px 0;
+}
+.coin-hub-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.coin-hub-stat strong {
+  font-size: 0.95rem;
+}
+.coin-hub-ca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.coin-hub-ca .ca-full {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.coin-hub-pair,
+.coin-hub-warning {
+  margin: 6px 0 0;
+}
+.coin-hub-links {
+  margin-top: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.coin-hub-community h3,
+.coin-hub-trust summary,
+.coin-hub-chart summary {
+  cursor: pointer;
+}
+.coin-hub-xbind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 10px 0;
+}
+.coin-hub-xbind label {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.coin-hub-other-chains {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.coin-hub-other-chains li {
+  margin: 6px 0;
+}
+@media (max-width: 640px) {
+  .coin-hub-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .coin-hub .ca-full {
   word-break: break-all;
   font-family: var(--font-mono), monospace;
