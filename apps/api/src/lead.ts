@@ -54,7 +54,15 @@ export function evaluateLeadSeat(lead: LeadMember | null, now = Date.now()): Lea
   };
 }
 
+function looksLikeEvmAddress(value: string): boolean {
+  return /^0x[a-fA-F0-9]{40}$/.test(value);
+}
+
+/** EVM addresses compare case-insensitively; Solana base58 is case-sensitive. */
 export function sameWallet(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
-  return a.toLowerCase() === b.toLowerCase();
+  if (looksLikeEvmAddress(a) && looksLikeEvmAddress(b)) {
+    return a.toLowerCase() === b.toLowerCase();
+  }
+  return a === b;
 }

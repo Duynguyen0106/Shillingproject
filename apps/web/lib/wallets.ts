@@ -18,11 +18,11 @@ export const FEATURED_WALLETS: FeaturedWallet[] = [
   {
     id: "phantom",
     name: "Phantom",
-    hint: "Extension or Phantom in-app browser",
+    hint: "Solana sign-in (Phantom browser / extension)",
     rdnsHints: ["app.phantom"],
     nameHints: ["phantom"],
     installUrl: "https://phantom.app/download",
-    // Explorer id exists, but Phantom WC is Solana-only — do not use for EVM SIWE.
+    // WC explorer id exists, but Phantom WC pairing is Solana — we use injected SIWS instead.
     walletConnectId: "a797aa35c0fadbfc1a53e7f675162ed5226968b44a19ee3d24385c64d1d3c393",
     preferInjectedOrDeeplink: true
   },
@@ -88,4 +88,52 @@ export function phantomBrowseUrl(pageUrl: string, refOrigin: string): string {
 export function isLikelyMobile(): boolean {
   if (typeof navigator === "undefined") return false;
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+export type SolanaProvider = {
+  isPhantom?: boolean;
+  publicKey?: { toString: () => string } | null;
+  connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: { toString: () => string } }>;
+  disconnect?: () => Promise<void>;
+  signMessage: (message: Uint8Array, display?: "utf8" | "hex") => Promise<{ signature: Uint8Array } | Uint8Array>;
+};
+
+export function readPhantomSolana(): SolanaProvider | null {
+  if (typeof window === "undefined") return null;
+  const w = window as Window & {
+    phantom?: { solana?: SolanaProvider };
+    solana?: SolanaProvider;
+  };
+  const phantom = w.phantom?.solana;
+  if (phantom && typeof phantom.connect === "function" && typeof phantom.signMessage === "function") {
+    return phantom;
+  }
+  const generic = w.solana;
+  if (generic?.isPhantom && typeof generic.connect === "function" && typeof generic.signMessage === "function") {
+    return generic;
+  }
+  return null;
+}
+
+export function bytesToBase58(bytes: Uint8Array): string {
+  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros += 1;
+  const digits = [0];
+  for (let i = zeros; i < bytes.length; i += 1) {
+    let carry = bytes[i];
+    for (let j = 0; j < digits.length; j += 1) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let out = "";
+  for (let i = 0; i < zeros; i += 1) out += "1";
+  for (let i = digits.length - 1; i >= 0; i -= 1) out += ALPHABET[digits[i]];
+  return out;
 }
