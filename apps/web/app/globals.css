@@ -185,6 +185,23 @@ a.btn,
 .card.next-play {
   border-color: var(--hot);
 }
+.card.feed-share-box {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  margin-bottom: 14px;
+}
+.card.feed-share-box h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.feed-share-row {
+  margin-top: 10px;
+  align-items: stretch;
+}
+.feed-share-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+}
 .card.feed-x-setup {
   border-color: color-mix(in srgb, var(--caution, #f59e0b) 55%, var(--border));
   margin-top: 12px;

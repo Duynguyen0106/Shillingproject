@@ -35,7 +35,7 @@ services:
       - key: RUN_SEED
         value: "false"
       - key: FEED_POLL_MS
-        value: "60000"
+        value: "120000"
       - key: ADMIN_WALLETS
         sync: false
       - key: CLAIM_SIGNER_KEY

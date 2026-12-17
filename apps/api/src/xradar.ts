@@ -357,8 +357,63 @@ export async function ingestRadarPost(
     };
   }
 
+  // Prefer curated GlobalKol handles when no community KolWatch matched
   if (watches.length === 0) {
-    return { ok: true, event: "tweet", handle, url: post.url, communities: [], skipped: "no_kol_watch" };
+    const globalKol = await prisma.globalKol?.findFirst?.({
+      where: {
+        active: true,
+        OR: [
+          { handle },
+          ...(post.authorId || options.monitoredUserId
+            ? [{ xUserId: post.authorId || options.monitoredUserId }]
+            : [])
+        ]
+      }
+    });
+    if (!globalKol) {
+      return { ok: true, event: "tweet", handle, url: post.url, communities: [], skipped: "no_kol_watch" };
+    }
+
+    if (post.authorId && !globalKol.xUserId) {
+      await prisma.globalKol.update({ where: { id: globalKol.id }, data: { xUserId: post.authorId } }).catch(() => undefined);
+    }
+
+    const existingGlobal = await prisma.globalKolPost?.findUnique?.({ where: { url: post.url } });
+    if (!existingGlobal) {
+      await prisma.globalKolPost?.create?.({
+        data: {
+          globalKolId: globalKol.id,
+          xPostId: post.id,
+          url: post.url,
+          authorHandle: handle,
+          authorName: post.authorName ?? null,
+          authorFollowers: post.authorFollowers ?? 0,
+          text: post.text.slice(0, 2000),
+          likeCount: post.likeCount ?? 0,
+          replyCount: post.replyCount ?? 0,
+          retweetCount: post.retweetCount ?? 0,
+          quoteCount: post.quoteCount ?? 0,
+          viewCount: post.viewCount ?? 0,
+          postedAt: post.postedAt
+        }
+      }).catch(() => undefined);
+    }
+
+    const targets = await prisma.community.findMany({
+      select: { id: true, ticker: true, contractAddress: true }
+    });
+    const communities: RadarIngestResult["communities"] = [];
+    for (const community of targets) {
+      if (!mentionMatches(post.text, community.ticker, community.contractAddress)) continue;
+      const result = await ingestNormalizedPost(prisma, community, post, FeedPostKind.MENTION);
+      communities.push({
+        communityId: community.id,
+        created: result.created,
+        postId: result.post.id,
+        kind: FeedPostKind.MENTION
+      });
+    }
+    return { ok: true, event: "tweet", handle, url: post.url, communities };
   }
 
   const communities: RadarIngestResult["communities"] = [];

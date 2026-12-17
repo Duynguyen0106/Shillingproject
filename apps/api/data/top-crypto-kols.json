@@ -1,0 +1,402 @@
+[
+  {
+    "handle": "VitalikButerin",
+    "displayName": "Vitalik Buterin"
+  },
+  {
+    "handle": "cz_binance",
+    "displayName": "CZ"
+  },
+  {
+    "handle": "elonmusk",
+    "displayName": "Elon Musk"
+  },
+  {
+    "handle": "aantonop",
+    "displayName": "Andreas Antonopoulos"
+  },
+  {
+    "handle": "naval",
+    "displayName": "Naval"
+  },
+  {
+    "handle": "balajis",
+    "displayName": "Balaji"
+  },
+  {
+    "handle": "cdixon",
+    "displayName": "Chris Dixon"
+  },
+  {
+    "handle": "pmarca",
+    "displayName": "Marc Andreessen"
+  },
+  {
+    "handle": "brian_armstrong",
+    "displayName": "Brian Armstrong"
+  },
+  {
+    "handle": "jessepollak",
+    "displayName": "Jesse Pollak"
+  },
+  {
+    "handle": "saylor",
+    "displayName": "Michael Saylor"
+  },
+  {
+    "handle": "APompliano",
+    "displayName": "Anthony Pompliano"
+  },
+  {
+    "handle": "DocumentingBTC",
+    "displayName": "Documenting Bitcoin"
+  },
+  {
+    "handle": "WhalePanda",
+    "displayName": "WhalePanda"
+  },
+  {
+    "handle": "CryptoCred",
+    "displayName": "Crypto Cred"
+  },
+  {
+    "handle": "CryptoHayes",
+    "displayName": "Arthur Hayes"
+  },
+  {
+    "handle": "tyler",
+    "displayName": "Tyler Winklevoss"
+  },
+  {
+    "handle": "cameron",
+    "displayName": "Cameron Winklevoss"
+  },
+  {
+    "handle": "BarrySilbert",
+    "displayName": "Barry Silbert"
+  },
+  {
+    "handle": "RaoulGMI",
+    "displayName": "Raoul Pal"
+  },
+  {
+    "handle": "CryptoCobain",
+    "displayName": "CryptoCobain"
+  },
+  {
+    "handle": "HsakaTrades",
+    "displayName": "Hsaka"
+  },
+  {
+    "handle": "CryptoKaleo",
+    "displayName": "Kaleo"
+  },
+  {
+    "handle": "TheCryptoDog",
+    "displayName": "The Crypto Dog"
+  },
+  {
+    "handle": "AltcoinGordon",
+    "displayName": "Gordon"
+  },
+  {
+    "handle": "CryptoCapo_",
+    "displayName": "Crypto Capo"
+  },
+  {
+    "handle": "Pentosh1",
+    "displayName": "Pentoshi"
+  },
+  {
+    "handle": "smartcontracter",
+    "displayName": "Smart Contracter"
+  },
+  {
+    "handle": "loomdart",
+    "displayName": "Loomdart"
+  },
+  {
+    "handle": "inversebrah",
+    "displayName": "inversebrah"
+  },
+  {
+    "handle": "blknoiz06",
+    "displayName": "Ansem"
+  },
+  {
+    "handle": "0xMert_",
+    "displayName": "Mert"
+  },
+  {
+    "handle": "solana",
+    "displayName": "Solana"
+  },
+  {
+    "handle": "aeyakovenko",
+    "displayName": "Anatoly Yakovenko"
+  },
+  {
+    "handle": "rajgokal",
+    "displayName": "Raj Gokal"
+  },
+  {
+    "handle": "tomhschmidt",
+    "displayName": "Tom Schmidt"
+  },
+  {
+    "handle": "cobie",
+    "displayName": "Cobie"
+  },
+  {
+    "handle": "Hasufl",
+    "displayName": "Hasu"
+  },
+  {
+    "handle": "StaniKulechov",
+    "displayName": "Stani Kulechov"
+  },
+  {
+    "handle": "haydenzadams",
+    "displayName": "Hayden Adams"
+  },
+  {
+    "handle": "kaiynne",
+    "displayName": "Kain Warwick"
+  },
+  {
+    "handle": "bantg",
+    "displayName": "banteg"
+  },
+  {
+    "handle": "punk6529",
+    "displayName": "punk6529"
+  },
+  {
+    "handle": "pranksy",
+    "displayName": "Pranksy"
+  },
+  {
+    "handle": "garyvee",
+    "displayName": "Gary Vaynerchuk"
+  },
+  {
+    "handle": "SatoshiLite",
+    "displayName": "Charlie Lee"
+  },
+  {
+    "handle": "justinsuntron",
+    "displayName": "Justin Sun"
+  },
+  {
+    "handle": "IOHK_Charles",
+    "displayName": "Charles Hoskinson"
+  },
+  {
+    "handle": "gavofyork",
+    "displayName": "Gavin Wood"
+  },
+  {
+    "handle": "ethereumJoseph",
+    "displayName": "Joseph Lubin"
+  },
+  {
+    "handle": "evan_van_ness",
+    "displayName": "Evan Van Ness"
+  },
+  {
+    "handle": "lopp",
+    "displayName": "Jameson Lopp"
+  },
+  {
+    "handle": "nic__carter",
+    "displayName": "Nic Carter"
+  },
+  {
+    "handle": "danheld",
+    "displayName": "Dan Held"
+  },
+  {
+    "handle": "adam3us",
+    "displayName": "Adam Back"
+  },
+  {
+    "handle": "jack",
+    "displayName": "Jack Dorsey"
+  },
+  {
+    "handle": "CathieDWood",
+    "displayName": "Cathie Wood"
+  },
+  {
+    "handle": "MikeNovogratz",
+    "displayName": "Mike Novogratz"
+  },
+  {
+    "handle": "fredwilson",
+    "displayName": "Fred Wilson"
+  },
+  {
+    "handle": "ErikVoorhees",
+    "displayName": "Erik Voorhees"
+  },
+  {
+    "handle": "ToneVays",
+    "displayName": "Tone Vays"
+  },
+  {
+    "handle": "CryptoDonAlt",
+    "displayName": "DonAlt"
+  },
+  {
+    "handle": "Trader_XO",
+    "displayName": "Trader XO"
+  },
+  {
+    "handle": "CryptoMichNL",
+    "displayName": "Michael van de Poppe"
+  },
+  {
+    "handle": "Rewkang",
+    "displayName": "Rewkang"
+  },
+  {
+    "handle": "MuroCrypto",
+    "displayName": "Muro"
+  },
+  {
+    "handle": "IncomeSharks",
+    "displayName": "IncomeSharks"
+  },
+  {
+    "handle": "CryptoTony__",
+    "displayName": "Crypto Tony"
+  },
+  {
+    "handle": "Ashcryptoreal",
+    "displayName": "Ashley"
+  },
+  {
+    "handle": "CoinBureau",
+    "displayName": "Coin Bureau"
+  },
+  {
+    "handle": "WatcherGuru",
+    "displayName": "Watcher.Guru"
+  },
+  {
+    "handle": "whale_alert",
+    "displayName": "Whale Alert"
+  },
+  {
+    "handle": "lookonchain",
+    "displayName": "Lookonchain"
+  },
+  {
+    "handle": "arkham",
+    "displayName": "Arkham"
+  },
+  {
+    "handle": "spotonchain",
+    "displayName": "Spot On Chain"
+  },
+  {
+    "handle": "DexScreener",
+    "displayName": "DexScreener"
+  },
+  {
+    "handle": "birdeye_so",
+    "displayName": "Birdeye"
+  },
+  {
+    "handle": "pumpdotfun",
+    "displayName": "pump.fun"
+  },
+  {
+    "handle": "Phantom",
+    "displayName": "Phantom"
+  },
+  {
+    "handle": "JupiterExchange",
+    "displayName": "Jupiter"
+  },
+  {
+    "handle": "RaydiumProtocol",
+    "displayName": "Raydium"
+  },
+  {
+    "handle": "Uniswap",
+    "displayName": "Uniswap"
+  },
+  {
+    "handle": "aaveaave",
+    "displayName": "Aave"
+  },
+  {
+    "handle": "MakerDAO",
+    "displayName": "MakerDAO"
+  },
+  {
+    "handle": "optimismFND",
+    "displayName": "Optimism"
+  },
+  {
+    "handle": "arbitrum",
+    "displayName": "Arbitrum"
+  },
+  {
+    "handle": "0xPolygon",
+    "displayName": "Polygon"
+  },
+  {
+    "handle": "Avalancheavax",
+    "displayName": "Avalanche"
+  },
+  {
+    "handle": "cosmos",
+    "displayName": "Cosmos"
+  },
+  {
+    "handle": "NEARProtocol",
+    "displayName": "NEAR"
+  },
+  {
+    "handle": "SuiNetwork",
+    "displayName": "Sui"
+  },
+  {
+    "handle": "Aptos",
+    "displayName": "Aptos"
+  },
+  {
+    "handle": "Ripple",
+    "displayName": "Ripple"
+  },
+  {
+    "handle": "Tether_to",
+    "displayName": "Tether"
+  },
+  {
+    "handle": "circle",
+    "displayName": "Circle"
+  },
+  {
+    "handle": "krakenfx",
+    "displayName": "Kraken"
+  },
+  {
+    "handle": "coinbase",
+    "displayName": "Coinbase"
+  },
+  {
+    "handle": "Binance",
+    "displayName": "Binance"
+  },
+  {
+    "handle": "OKX_Official",
+    "displayName": "OKX"
+  },
+  {
+    "handle": "Bybit_Official",
+    "displayName": "Bybit"
+  }
+]

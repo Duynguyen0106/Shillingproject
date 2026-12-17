@@ -31,7 +31,7 @@ import {
   tokenTrustSignals,
   type CanonicalToken
 } from "./dexscreener";
-import { ingestNormalizedPost, kolProfileData, parseWatchHandle, refreshAllCommunityFeeds, refreshCommunityFeed } from "./feed";
+import { ingestNormalizedPost, kolProfileData, parseWatchHandle, refreshCommunityFeed } from "./feed";
 import { liveListenerCount, postsCreatedSince, publishLiveFocus, publishLiveProof, publishLiveRaid, snapshotKol, subscribeLiveFeed, publishLeaderboardEvent, subscribeLeaderboard, leaderboardListenerCount, type LeaderboardEvent } from "./livefeed";
 import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
@@ -181,7 +181,7 @@ const feedPostSchema = z.object({
   wallet: z.string().min(3).optional(),
   url: z.string().url(),
   authorHandle: z.string().optional(),
-  text: z.string().min(1).max(2000),
+  text: z.string().max(2000).optional(),
   postedAt: z.string().optional(),
   kind: z.nativeEnum(FeedPostKind).optional()
 });
@@ -659,7 +659,8 @@ async function spawnRaidFromFeedPost(
 }
 
 export async function tickFeeds(prisma: PrismaClient) {
-  return refreshAllCommunityFeeds(prisma, {
+  const { pollGlobalKols } = await import("./globalKolFeed");
+  return pollGlobalKols(prisma, {
     onNewMention: async ({ communityId, ticker, chainId, contractAddress, post }) => {
       const mission = await spawnRaidFromFeedPost(
         prisma,
@@ -2148,7 +2149,7 @@ export function createApp(prisma: PrismaClient) {
     });
     const since = filters.since ? new Date(filters.since) : null;
     const viewerWallet = resolveActorWallet(req);
-    const [rawPosts, rawKols, shills, viewer, pinned, seat] = await Promise.all([
+    const [rawPosts, rawKols, globalKols, shills, viewer, pinned, seat] = await Promise.all([
       prisma.feedPost?.findMany?.({
         where: { communityId: community.id },
         orderBy: { postedAt: "desc" },
@@ -2158,6 +2159,10 @@ export function createApp(prisma: PrismaClient) {
       prisma.kolWatch?.findMany?.({
         where: { communityId: community.id },
         include: { _count: { select: { posts: true } } }
+      }) ?? [],
+      prisma.globalKol?.findMany?.({
+        where: { active: true },
+        take: 100
       }) ?? [],
       prisma.feedShill?.findMany?.({
         where: { communityId: community.id },
@@ -2180,7 +2185,11 @@ export function createApp(prisma: PrismaClient) {
     const mapped = applyFeedFilters(fresh, filters).slice(0, 50).map((post) => ({
       ...post,
       heat: postHeat(post),
-      kol: snapshotKol(post.kolWatch ?? rawKols.find((kol) => kol.handle === post.authorHandle))
+      kol: snapshotKol(
+        post.kolWatch
+          ?? rawKols.find((kol) => kol.handle === post.authorHandle)
+          ?? globalKols.find((kol) => kol.handle === post.authorHandle.toLowerCase())
+      )
     }));
     const posts = attachShillState(mapped, shills, viewer?.id);
     const missionIds = [...new Set(
@@ -2380,14 +2389,32 @@ export function createApp(prisma: PrismaClient) {
     const body = feedPostSchema.parse(req.body ?? {});
     const community = await prisma.community.findUnique({ where: { id: req.params.id } });
     if (!community) return res.status(404).json({ error: "Community not found" });
-    // Restrict to community lead or admin
+    // Joined members can share any X post to shill; leads/admins always allowed
     const leadSeat = await loadLeadSeat(prisma, req.params.id);
     const isLead = leadSeat.wallet ? sameWallet(leadSeat.wallet, wallet) : false;
-    if (!isLead && !isAdminWallet(wallet)) return res.status(403).json({ error: "Only community leads can post" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    if (!isLead && !isAdminWallet(wallet) && !membership) {
+      return res.status(403).json({ error: "Join this community to share a post" });
+    }
     const parsed = parseXStatusUrl(body.url);
     if (!parsed) return res.status(400).json({ error: "Use an X status URL like https://x.com/user/status/123" });
     const handle = parseXHandle(body.authorHandle || parsed.handle || "") ?? parsed.handle ?? "unknown";
-    const mention = mentionMatches(body.text, community.ticker, community.contractAddress);
+    let text = body.text?.trim() || "";
+    let authorFollowers = 0;
+    let authorName: string | undefined;
+    // Optional one-shot hydrate from that handle's recent timeline when provider is set
+    if (configuredFeedProvider() !== "none" && handle !== "unknown") {
+      const { fetchHandleTweets } = await import("./xfeed");
+      const tweets = await fetchHandleTweets(handle).catch(() => []);
+      const hydrated = tweets.find((t) => t.id === parsed.id || t.url.includes(parsed.id));
+      if (hydrated) {
+        text = hydrated.text || text;
+        authorFollowers = hydrated.authorFollowers ?? 0;
+        authorName = hydrated.authorName;
+      }
+    }
+    if (!text) text = `Shared post by @${handle}`;
+    const mention = mentionMatches(text, community.ticker, community.contractAddress);
     const result = await ingestNormalizedPost(
       prisma,
       community,
@@ -2395,10 +2422,14 @@ export function createApp(prisma: PrismaClient) {
         id: parsed.id,
         url: parsed.url,
         authorHandle: handle,
-        text: body.text,
+        authorName,
+        authorFollowers,
+        text,
         postedAt: body.postedAt ? new Date(body.postedAt) : new Date()
       },
-      body.kind ?? (mention ? FeedPostKind.MENTION : FeedPostKind.KOL_POST)
+      body.kind ?? (mention ? FeedPostKind.MENTION : FeedPostKind.KOL_POST),
+      null,
+      wallet
     );
     if (result.created && result.post.kind === FeedPostKind.MENTION) {
       const mission = await spawnRaidFromFeedPost(prisma, community, result.post, SignalType.MENTION_SPIKE);
@@ -4045,7 +4076,24 @@ export function createApp(prisma: PrismaClient) {
     res.json({ ok: true });
   }));
 
-  // ── KOL watch manager: list / add / remove ───────────────────────
+  // Curated top-100 (read-only). Change via apps/api/data/top-crypto-kols.json + seed.
+  app.get("/global-kols", asyncRoute(async (_req, res) => {
+    const { ensureGlobalKolsSeeded } = await import("./globalKolFeed");
+    await ensureGlobalKolsSeeded(prisma).catch(() => 0);
+    const kols = await prisma.globalKol.findMany({
+      where: { active: true },
+      orderBy: [{ followers: "desc" }, { handle: "asc" }],
+      take: 100
+    });
+    res.json({
+      count: kols.length,
+      source: "apps/api/data/top-crypto-kols.json",
+      note: "Live poll targets this list globally. Community bookmarks are filter-only.",
+      kols
+    });
+  }));
+
+  // ── KOL bookmark manager (legacy watches; not live-polled) ───────
   app.get("/communities/:id/kols/manage", asyncRoute(async (req, res) => {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Unauthorized" });
@@ -4053,11 +4101,22 @@ export function createApp(prisma: PrismaClient) {
     if (!membership?.isLead && !isAdminWallet(wallet)) {
       return res.status(403).json({ error: "Lead or admin only" });
     }
-    const kols = await prisma.kolWatch.findMany({
-      where: { communityId: req.params.id },
-      orderBy: { createdAt: "desc" }
+    const [bookmarks, global] = await Promise.all([
+      prisma.kolWatch.findMany({
+        where: { communityId: req.params.id },
+        orderBy: { createdAt: "desc" }
+      }),
+      prisma.globalKol.findMany({
+        where: { active: true },
+        orderBy: [{ followers: "desc" }, { handle: "asc" }],
+        take: 100
+      })
+    ]);
+    res.json({
+      bookmarks,
+      globalKols: global,
+      note: "Live detection uses global top-100 KOLs. Bookmarks below are filter-only (not polled)."
     });
-    res.json(kols);
   }));
 
   app.post("/communities/:id/kols/manage", writeLimiter, asyncRoute(async (req, res) => {

@@ -1,11 +1,6 @@
-import { FeedPostKind, PrismaClient, SignalType } from "@prisma/client";
+import { FeedPostKind, PrismaClient } from "@prisma/client";
 import { publishLivePost, toLiveFeedEvent } from "./livefeed";
 import {
-  configuredFeedProvider,
-  fetchHandleTweets,
-  fetchMentionTweets,
-  fetchUserProfile,
-  mentionMatches,
   parseXHandle,
   type NormalizedKol,
   type NormalizedPost
@@ -60,7 +55,8 @@ export async function ingestNormalizedPost(
   community: { id: string; ticker: string; contractAddress: string | null },
   post: NormalizedPost,
   kind: FeedPostKind,
-  kolWatchId?: string | null
+  kolWatchId?: string | null,
+  sharedByWallet?: string | null
 ) {
   const existing = await prisma.feedPost.findUnique({
     where: { communityId_url: { communityId: community.id, url: post.url } }
@@ -68,7 +64,10 @@ export async function ingestNormalizedPost(
   if (existing) {
     const updated = await prisma.feedPost.update({
       where: { id: existing.id },
-      data: postMetrics(post)
+      data: {
+        ...postMetrics(post),
+        ...(sharedByWallet && !existing.sharedByWallet ? { sharedByWallet } : {})
+      }
     });
     return { post: updated, created: false as const };
   }
@@ -76,6 +75,7 @@ export async function ingestNormalizedPost(
     data: {
       communityId: community.id,
       kolWatchId: kolWatchId || undefined,
+      sharedByWallet: sharedByWallet || undefined,
       kind,
       url: post.url,
       authorHandle: post.authorHandle,
@@ -115,92 +115,24 @@ async function announceNewPost(
   if (!kol) {
     kol = await prisma.kolWatch?.findFirst?.({ where: { communityId, handle: post.authorHandle } }) ?? null;
   }
+  if (!kol) {
+    kol = await prisma.globalKol?.findFirst?.({
+      where: { handle: post.authorHandle.toLowerCase(), active: true }
+    }) ?? null;
+  }
   publishLivePost(toLiveFeedEvent(communityId, post, kol));
 }
 
+/** @deprecated Prefer mergeGlobalMentionsForCommunity — kept for tests/compat. */
 export async function refreshCommunityFeed(prisma: PrismaClient, communityId: string, hooks?: FeedHooks) {
-  const community = await prisma.community.findUnique({
-    where: { id: communityId },
-    include: { kolWatches: true }
-  });
-  if (!community) return { error: "Community not found" as const };
-  const provider = configuredFeedProvider();
-  if (provider === "none") {
-    return {
-      provider,
-      added: 0,
-      mentions: 0,
-      message: "Set TWITTERAPI_IO_KEY or X_BEARER_TOKEN to pull live KOL posts and mentions."
-    };
-  }
-
-  let added = 0;
-  let mentions = 0;
-  for (const watch of community.kolWatches.slice(0, 8)) {
-    const profile = await fetchUserProfile(watch.handle).catch(() => null);
-    const tweets = await fetchHandleTweets(watch.handle);
-    await prisma.kolWatch.update({
-      where: { id: watch.id },
-      data: {
-        ...(profile ? kolProfileData(profile) : { lastFetchedAt: new Date() }),
-        xUserId: profile?.xUserId ?? tweets[0]?.authorId ?? watch.xUserId
-      }
-    });
-    for (const tweet of tweets) {
-      const isMention = mentionMatches(tweet.text, community.ticker, community.contractAddress);
-      const result = await ingestNormalizedPost(
-        prisma,
-        community,
-        tweet,
-        isMention ? FeedPostKind.MENTION : FeedPostKind.KOL_POST,
-        watch.id
-      );
-      if (!result.created) continue;
-      added += 1;
-      if (isMention) {
-        mentions += 1;
-        const missionId = await hooks?.onNewMention({
-          communityId: community.id,
-          ticker: community.ticker,
-          chainId: community.chainId,
-          contractAddress: community.contractAddress,
-          post: result.post
-        });
-        if (missionId) {
-          await prisma.feedPost.update({ where: { id: result.post.id }, data: { missionId, notifiedAt: new Date() } });
-        }
-      }
-    }
-  }
-
-  const mentionTweets = await fetchMentionTweets(community.ticker, community.contractAddress);
-  for (const tweet of mentionTweets) {
-    const result = await ingestNormalizedPost(prisma, community, tweet, FeedPostKind.MENTION);
-    if (!result.created) continue;
-    added += 1;
-    mentions += 1;
-    const missionId = await hooks?.onNewMention({
-      communityId: community.id,
-      ticker: community.ticker,
-      chainId: community.chainId,
-      contractAddress: community.contractAddress,
-      post: result.post
-    });
-    if (missionId) {
-      await prisma.feedPost.update({ where: { id: result.post.id }, data: { missionId, notifiedAt: new Date() } });
-    }
-  }
-
-  return { provider, added, mentions };
+  const { mergeGlobalMentionsForCommunity } = await import("./globalKolFeed");
+  return mergeGlobalMentionsForCommunity(prisma, communityId, hooks);
 }
 
+/** @deprecated Prefer pollGlobalKols — kept for tests/compat. */
 export async function refreshAllCommunityFeeds(prisma: PrismaClient, hooks?: FeedHooks) {
-  const communities = await prisma.community.findMany({ select: { id: true } });
-  const results = [];
-  for (const community of communities) {
-    results.push(await refreshCommunityFeed(prisma, community.id, hooks));
-  }
-  return results;
+  const { pollGlobalKols } = await import("./globalKolFeed");
+  return pollGlobalKols(prisma, hooks);
 }
 
 export function parseWatchHandle(input: string): string | null {

@@ -16,7 +16,8 @@ app.listen(port, () => {
 startCron(prisma);
 
 if (configuredFeedProvider() !== "none") {
-  const ms = Number(process.env.FEED_POLL_MS || 60_000);
+  // Default 2 min — fixed top-100 poll cost instead of per-community fan-out
+  const ms = Number(process.env.FEED_POLL_MS || 120_000);
   const poll = () => {
     void tickFeeds(prisma).catch((error) => {
       // eslint-disable-next-line no-console
@@ -24,5 +25,5 @@ if (configuredFeedProvider() !== "none") {
     });
   };
   poll();
-  setInterval(poll, Number.isFinite(ms) && ms >= 15_000 ? ms : 60_000);
+  setInterval(poll, Number.isFinite(ms) && ms >= 15_000 ? ms : 120_000);
 }

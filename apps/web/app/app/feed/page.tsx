@@ -21,6 +21,7 @@ type FeedPost = {
   authorHandle: string;
   authorName?: string | null;
   authorFollowers?: number;
+  sharedByWallet?: string | null;
   text: string;
   likeCount?: number;
   replyCount?: number;
@@ -105,6 +106,7 @@ export default function RaidFeedPage() {
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [xVerified, setXVerified] = useState(false);
   const [handle, setHandle] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState<"all" | "KOL_POST" | "MENTION">("all");
   const [kolFilter, setKolFilter] = useState("");
@@ -289,18 +291,46 @@ export default function RaidFeedPage() {
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setStatus(body.error || "Could not add KOL.");
+      setStatus(body.error || "Could not add bookmark.");
       return;
     }
     setHandle("");
-    setStatus(`Watching @${body.watch.handle}${body.watch.followers ? ` · ${compact(body.watch.followers)} followers` : ""}`);
+    setStatus(`Bookmarked @${body.watch.handle} (filters only — live poll is the global top 100).`);
+    await load();
+  }
+
+  async function sharePost() {
+    if (!wallet) {
+      setStatus("Connect a wallet to share a post.");
+      return;
+    }
+    const url = shareUrl.trim();
+    if (!url) {
+      setStatus("Paste an X status URL like https://x.com/user/status/123");
+      return;
+    }
+    setBusy(true);
+    setStatus("Sharing post into the feed…");
+    const res = await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/feed/posts`, {
+      method: "POST",
+      headers: { ...authHeaders(), "content-type": "application/json" },
+      body: JSON.stringify({ url })
+    });
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setStatus(body.error || "Could not share that post.");
+      return;
+    }
+    setShareUrl("");
+    setStatus(`Shared @${body.post?.authorHandle || "post"} — ready to shill.`);
     await load();
   }
 
   async function refresh() {
     if (!wallet) return;
     setBusy(true);
-    setStatus("Pulling live posts…");
+    setStatus("Merging top-KOL mentions…");
     const res = await fetch(`${API_BASE}/communities/${getStoredCommunityId()}/feed/refresh`, {
       method: "POST",
       headers: authHeaders(),
@@ -313,9 +343,9 @@ export default function RaidFeedPage() {
       return;
     }
     if (body.provider === "none") {
-      setStatus(body.message || "Add TWITTERAPI_IO_KEY or X_BEARER_TOKEN to pull live X posts.");
+      setStatus(body.message || "Add TWITTERAPI_IO_KEY or X_BEARER_TOKEN to poll the top 100 KOLs.");
     } else {
-      setStatus(`Live pull: +${body.added ?? 0} posts, ${body.mentions ?? 0} mentions.`);
+      setStatus(body.message || `Merged +${body.added ?? 0} matching posts (${body.mentions ?? 0} mentions).`);
     }
     await load();
   }
@@ -391,7 +421,7 @@ export default function RaidFeedPage() {
         <div className="kicker">live callouts</div>
         <h1>shill feed</h1>
         <p className="muted page-lead">
-          Posts stream in live. One focus tweet. Prove your reply — then climb.
+          Auto-detects mentions from the top 100 crypto KOLs. Share any other X post to shill it.
         </p>
       </header>
       {feed && (
@@ -410,27 +440,34 @@ export default function RaidFeedPage() {
           </button>
         </div>
       )}
+      <div className="card feed-share-box">
+        <h3>Share an X post</h3>
+        <p className="muted">
+          Not in the top 100? Paste any status URL — joined members can drop it here for the room to shill.
+        </p>
+        {connected ? (
+          <div className="row feed-share-row">
+            <input
+              value={shareUrl}
+              onChange={(e) => setShareUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void sharePost()}
+              placeholder="https://x.com/user/status/…"
+              aria-label="X status URL to share"
+            />
+            <button className="btn" type="button" disabled={busy || !shareUrl.trim()} onClick={() => void sharePost()}>
+              Share to feed
+            </button>
+          </div>
+        ) : (
+          <ConnectWalletButton />
+        )}
+      </div>
       {feed?.provider === "none" && (
         <div className="card feed-x-setup" role="status">
-          <h3>Live X posts are off on this deploy</h3>
+          <h3>Top-100 KOL poll is off</h3>
           <p className="muted">
-            The API is up, but no X provider key is set — you only see seeded demo callouts.
-            To pull real KOL timelines and ticker/CA mentions, set one of these on <strong>shillops-api</strong> in Render and redeploy:
-          </p>
-          <ul className="feed-x-setup-list">
-            <li>
-              <code>TWITTERAPI_IO_KEY</code> — TwitterAPI.io (polling)
-            </li>
-            <li>
-              <code>X_BEARER_TOKEN</code> — official X API v2
-            </li>
-            <li>
-              <code>TWITTRAPI_WEBHOOK_SECRET</code> / <code>WEIR_WEBHOOK_SECRET</code> — free radar webhooks →{" "}
-              <code>/webhooks/twittrapi</code>
-            </li>
-          </ul>
-          <p className="muted">
-            After keys are set, watch KOL handles below (or in KOL Manager) and hit <strong>Refresh</strong>.
+            No X provider key on <strong>shillops-api</strong> — you only see seeded demos and member shares.
+            Set <code>TWITTERAPI_IO_KEY</code> or <code>X_BEARER_TOKEN</code> to poll the curated top 100 KOLs for ticker/CA mentions.
           </p>
         </div>
       )}
@@ -496,9 +533,7 @@ export default function RaidFeedPage() {
           <EmptyState
             icon="feed"
             title="No posts in the feed"
-            description="Watch KOL handles, refresh live posts, or loosen follower filters. Once posts appear, shill them to earn points."
-            actionHref="/app/admin/kol-manager"
-            actionLabel="Manage KOL watches →"
+            description="Waiting for a top-100 KOL to mention this mint — or share any X status URL above to start a raid."
           />
         </div>
       )}
@@ -527,6 +562,7 @@ export default function RaidFeedPage() {
             <span className={`badge ${post.kind === "MENTION" ? "high" : "ok"}`}>
               {post.kind === "MENTION" ? "Mention" : "KOL"}
             </span>
+            {post.sharedByWallet && <span className="badge">Shared</span>}
             {freshIds.includes(post.id) && <span className="badge high">New</span>}
             {focused && <span className="badge high">Focus</span>}
             {kol?.verified && <span className="badge ok">Verified</span>}
@@ -611,8 +647,8 @@ export default function RaidFeedPage() {
       </div>
       {status && <p>{status}</p>}
       <details className="card feed-tools">
-        <summary>Filters, KOLs & history</summary>
-        <p className="muted">Tap a KOL to filter the stream. Lead can add watches when connected.</p>
+        <summary>Filters, bookmarks & history</summary>
+        <p className="muted">Tap a bookmark to filter the stream. Live detection uses the global top 100 KOLs.</p>
         {feed?.provider === "none" && (
           <p className="muted">Live follower refresh is off on this deploy — demo posts still stream.</p>
         )}
@@ -656,10 +692,13 @@ export default function RaidFeedPage() {
             </button>
           ))}
         </div>
+        <p className="muted" style={{ marginTop: 8 }}>
+          Live detection uses the global top 100 crypto KOLs. Bookmarks here only filter the feed — they are not polled.
+        </p>
         {connected ? (
           <div className="row" style={{ marginTop: 12 }}>
-            <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@username" style={{ maxWidth: 220 }} />
-            <button className="btn secondary" disabled={busy} onClick={() => void addKol()}>Watch KOL</button>
+            <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@username (bookmark)" style={{ maxWidth: 220 }} />
+            <button className="btn secondary" disabled={busy} onClick={() => void addKol()}>Bookmark filter</button>
           </div>
         ) : (
           <ConnectWalletButton />
