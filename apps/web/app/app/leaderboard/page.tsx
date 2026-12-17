@@ -543,21 +543,17 @@ function CommunityBoardInner() {
   }
 
   return (
-    <main className="container board-page">
-      <div className="cl-header">
-        <div>
-          <div className="kicker">home</div>
-          <h1 className="cl-h1">
-            {tab === "trending" ? "top trending" : "legends"}
-            {tab === "legends" ? <LiveDot active={connected} /> : null}
-          </h1>
-          <p className="muted cl-sub">
-            {tab === "trending"
-              ? "Top Dex coins across chains. Tap a coin to join its community."
-              : "Live raid ranks across communities. Join a mint, then hang in the room."}
-          </p>
-        </div>
-        {tab === "legends" ? (
+    <main className={`container board-page${tab === "trending" ? " board-page-screener" : ""}`}>
+      {tab === "legends" ? (
+        <div className="cl-header">
+          <div>
+            <div className="kicker">home</div>
+            <h1 className="cl-h1">
+              legends
+              <LiveDot active={connected} />
+            </h1>
+            <p className="muted cl-sub">Live raid ranks across communities. Join a mint, then hang in the room.</p>
+          </div>
           <div className="cl-stats-strip">
             <div className="cl-stat">
               <span className="cl-stat-num">{rows.length}</span>
@@ -586,83 +582,60 @@ function CommunityBoardInner() {
               <span className="cl-stat-label">Updates</span>
             </div>
           </div>
-        ) : (
-          <div className="cl-stats-strip">
-            <div className="cl-stat">
-              <span className="cl-stat-num">{trendRows.length}</span>
-              <span className="cl-stat-label">Trending</span>
-            </div>
-            <div className="cl-stat">
-              <span className="cl-stat-num">{trendWindow}</span>
-              <span className="cl-stat-label">Window</span>
-            </div>
-            <div className="cl-stat">
-              <span className="cl-stat-num">{isDex ? "DEX" : "COM"}</span>
-              <span className="cl-stat-label">Source</span>
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="cl-sort-tabs board-mode-tabs" role="tablist" aria-label="Board mode">
+      <div className="screener-tabs" role="tablist" aria-label="Board mode">
         <button
           type="button"
           role="tab"
           aria-selected={tab === "trending"}
-          className={`cl-tab${tab === "trending" ? " active" : ""}`}
+          className={`screener-tab${tab === "trending" ? " active" : ""}`}
           onClick={() => setTab("trending")}
         >
-          Trending
-          <span className="cl-tab-desc">Hot coins to join</span>
+          Trending {tab === "trending" ? trendWindow.toUpperCase() : ""}
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={tab === "legends"}
-          className={`cl-tab${tab === "legends" ? " active" : ""}`}
+          className={`screener-tab${tab === "legends" ? " active" : ""}`}
           onClick={() => setTab("legends")}
         >
           Legends
-          <span className="cl-tab-desc">Live raid ranks</span>
         </button>
       </div>
 
       {joinStatus && <p className="trend-join-status muted">{joinStatus}</p>}
 
       {tab === "trending" && (
-        <section aria-label="Trending coins">
-          <div className="trend-controls">
-            <div className="trend-window-tabs cl-sort-tabs" role="group" aria-label="Trend window">
+        <section aria-label="Trending coins" className="screener-section">
+          <div className="screener-filters" role="group" aria-label="Filters">
+            <div className="screener-filter-group" role="group" aria-label="Trend window">
               {TREND_WINDOWS.map((w) => (
                 <button
                   key={w}
                   type="button"
-                  className={`cl-tab${trendWindow === w ? " active" : ""}`}
+                  className={`screener-chip${trendWindow === w ? " active" : ""}`}
                   onClick={() => setTrendWindow(w)}
                 >
-                  {w}
+                  {w.toUpperCase()}
                 </button>
               ))}
             </div>
-            <div className="trend-chain-tabs cl-sort-tabs" role="group" aria-label="Chain filter">
+            <div className="screener-filter-group screener-chains" role="group" aria-label="Chain filter">
               {trendChains.map((chain) => (
                 <button
                   key={chain}
                   type="button"
-                  className={`cl-tab${trendChain === chain ? " active" : ""}`}
+                  className={`screener-chip${trendChain === chain ? " active" : ""}`}
                   onClick={() => setTrendChain(chain)}
                 >
-                  {chain}
+                  {chain === "all" ? "All chains" : chain}
                 </button>
               ))}
             </div>
           </div>
-
-          <p className="muted" style={{ marginBottom: 12 }}>
-            {isDex
-              ? "Merged from DexScreener top + latest boosts and token profiles across chains. Tap a coin to join."
-              : "Ranked by joins, activity, and mentions across communities."}
-          </p>
 
           {loadingTrend && trendRows.length === 0 ? (
             <div className="cl-loading">Loading trending…</div>
@@ -682,10 +655,9 @@ function CommunityBoardInner() {
                 className={`trend-table-head${isDex ? " trend-table-head-dex" : ""}`}
                 aria-hidden
               >
-                <span>#</span>
-                <span>Coin</span>
                 {isDex ? (
                   <>
+                    <span>Coin</span>
                     <span>Mcap</span>
                     <span>Vol</span>
                     <span>Liq</span>
@@ -693,6 +665,8 @@ function CommunityBoardInner() {
                   </>
                 ) : (
                   <>
+                    <span>#</span>
+                    <span>Coin</span>
                     <span>Score</span>
                     <span>Joins</span>
                     <span>Activity</span>
@@ -701,17 +675,21 @@ function CommunityBoardInner() {
                   </>
                 )}
               </div>
-              <div className="cl-list trend-list">
+              <div className={`cl-list trend-list${isDex ? " screener-list" : ""}`}>
                 {trendRows.map((row) => {
                   const age = formatPairAge(row.pairCreatedAt);
                   const chg = row.priceChange24h;
                   const chgUp = typeof chg === "number" ? chg >= 0 : null;
                   const busyKey = row.communityId || mintKey(row);
                   const busy = joiningId === busyKey;
+                  const boost =
+                    typeof row.boostAmount === "number" && row.boostAmount > 0
+                      ? row.boostAmount
+                      : null;
                   return (
                   <div
                     key={`${row.chainId}-${row.contractAddress}-${row.rank}`}
-                    className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex" : ""}${busy ? " trend-row-busy" : ""}`}
+                    className={`cl-row trend-row trend-row-clickable${isDex ? " trend-row-dex screener-row" : ""}${busy ? " trend-row-busy" : ""}`}
                     role="button"
                     tabIndex={0}
                     aria-busy={busy}
@@ -726,50 +704,63 @@ function CommunityBoardInner() {
                       }
                     }}
                   >
-                    <div className="cl-row-rank">
-                      <RankBadge rank={row.rank} />
-                    </div>
+                    {!isDex ? (
+                      <div className="cl-row-rank">
+                        <RankBadge rank={row.rank} />
+                      </div>
+                    ) : null}
                     {isDex ? (
                       <>
-                        <div className="trend-dex-body">
-                          <div className="trend-dex-main">
-                            <div className="trend-dex-identity">
-                              {row.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={row.imageUrl} alt="" className="trend-avatar" />
-                              ) : (
-                                <div className="trend-avatar trend-avatar-fallback" aria-hidden>
-                                  $
+                        <div className="screener-row-body">
+                          <div className="screener-row-top">
+                            <div className="screener-left">
+                              <div className="screener-avatar-wrap">
+                                {row.imageUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={row.imageUrl} alt="" className="screener-avatar" />
+                                ) : (
+                                  <div className="screener-avatar screener-avatar-fallback" aria-hidden>
+                                    $
+                                  </div>
+                                )}
+                                <span className="screener-chain" title={row.chainId}>
+                                  {row.chainId.slice(0, 3)}
+                                </span>
+                              </div>
+                              <div className="screener-id">
+                                <div className="screener-symbol-line">
+                                  <span className="screener-symbol">{row.ticker}</span>
+                                  {boost != null ? (
+                                    <span className="screener-boost" title="Dex boost">
+                                      ⚡{boost >= 1000 ? `${Math.round(boost / 1000)}K` : boost}
+                                    </span>
+                                  ) : null}
+                                  {busy ? <span className="trend-joining-badge">…</span> : null}
                                 </div>
-                              )}
-                              <div className="trend-dex-copy">
-                                <div className="trend-dex-title">
-                                  <span className="cl-ticker">${row.ticker}</span>
-                                  {age ? <span className="trend-age-badge">{age}</span> : null}
-                                  <span className="trend-chain-badge">{row.chainId}</span>
-                                  {busy ? <span className="trend-joining-badge">Joining…</span> : null}
-                                </div>
-                                <div className="trend-dex-name" title={row.name}>
+                                <div className="screener-name" title={row.name}>
                                   {row.name}
                                 </div>
                               </div>
                             </div>
-                            <div className="trend-dex-mcap-col">
-                              <div className="trend-mcap">{formatUsdCompact(row.marketCapUsd)}</div>
-                              <div
-                                className={`trend-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
-                              >
-                                {formatPctChange(chg)}
+                            <div className="screener-right">
+                              <div className="screener-right-top">
+                                {age ? <span className="screener-age">{age}</span> : <span className="screener-age">—</span>}
+                                <span
+                                  className={`screener-chg${chgUp === true ? " up" : chgUp === false ? " down" : ""}`}
+                                >
+                                  {formatPctChange(chg)}
+                                </span>
+                                <span className="screener-mcap">{formatUsdCompact(row.marketCapUsd)}</span>
+                              </div>
+                              <div className="screener-right-bottom">
+                                <span className="screener-pill">
+                                  <em>LIQ</em> {formatUsdCompact(row.liquidityUsd)}
+                                </span>
+                                <span className="screener-pill">
+                                  <em>VOL</em> {formatUsdCompact(row.volume24hUsd)}
+                                </span>
                               </div>
                             </div>
-                          </div>
-                          <div className="trend-dex-stats" aria-label="Market">
-                            <span>
-                              <em>LIQ</em> {formatUsdCompact(row.liquidityUsd)}
-                            </span>
-                            <span>
-                              <em>VOL</em> {formatUsdCompact(row.volume24hUsd)}
-                            </span>
                           </div>
                         </div>
                         <div className="cl-row-metric trend-metric trend-dex-desk">
