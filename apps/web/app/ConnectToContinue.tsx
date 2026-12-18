@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import ConnectWalletButton from "./ConnectWalletButton";
 import { API_BASE } from "../lib/config";
-import { clearSession, getStoredToken, getStoredWallet, storeSession } from "../lib/session";
+import {
+  authHeaders,
+  clearSession,
+  getStoredToken,
+  getStoredWallet,
+  storeSession
+} from "../lib/session";
 
 type Props = {
   /** Page heading shown above the gate and content */
@@ -40,7 +46,7 @@ export function useAuthedSession() {
       try {
         const res = await fetch(`${API_BASE}/auth/session`, {
           credentials: "include",
-          headers: { "content-type": "application/json" }
+          headers: authHeaders()
         });
         if (cancelled) return;
         if (!res.ok) {
@@ -54,9 +60,9 @@ export function useAuthedSession() {
           user?: { displayName?: string | null };
         };
         if (data.wallet) storeSession(data.wallet, data.user?.displayName || "Raider");
-        setConnected(true);
+        setConnected(Boolean(getStoredWallet() && getStoredToken()));
       } catch {
-        if (!cancelled) setConnected(Boolean(getStoredToken()));
+        if (!cancelled) setConnected(Boolean(getStoredWallet() && getStoredToken()));
       } finally {
         if (!cancelled) setChecking(false);
       }

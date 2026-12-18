@@ -2,21 +2,31 @@
 
 import { useEffect } from "react";
 import { API_BASE } from "../lib/config";
-import { clearSession, ensureApiCredentials, getStoredWallet, storeSession } from "../lib/session";
+import {
+  authHeaders,
+  clearSession,
+  ensureApiCredentials,
+  getStoredWallet,
+  hydrateSessionToken,
+  markSessionReady,
+  storeSession
+} from "../lib/session";
 
 /** Patches fetch for API cookies and revalidates the session on load. */
 export default function SessionBootstrap() {
   useEffect(() => {
     ensureApiCredentials();
+    hydrateSessionToken();
     let cancelled = false;
     void (async () => {
       try {
         const res = await fetch(`${API_BASE}/auth/session`, {
           credentials: "include",
-          headers: { "content-type": "application/json" }
+          headers: authHeaders()
         });
         if (cancelled) return;
         if (!res.ok) {
+          // Stale wallet chrome without a live session — clear so Shill can't lie.
           if (getStoredWallet()) clearSession();
           return;
         }
@@ -28,7 +38,14 @@ export default function SessionBootstrap() {
           storeSession(data.wallet, data.user?.displayName || "Raider");
         }
       } catch {
-        /* offline — leave local chrome as-is */
+        // Network blip: if we only have wallet chrome and no Bearer, drop it so
+        // the UI doesn't claim "signed in" while Shill 401s.
+        hydrateSessionToken();
+        if (getStoredWallet() && !authHeaders().authorization) {
+          clearSession();
+        }
+      } finally {
+        if (!cancelled) markSessionReady();
       }
     })();
     return () => {

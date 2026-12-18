@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
-import { clearSession, getStoredWallet, getStoredWalletLabel, shortAddress, storeSession } from "../lib/session";
+import {
+  clearSession,
+  getStoredToken,
+  getStoredWallet,
+  getStoredWalletLabel,
+  shortAddress,
+  storeSession
+} from "../lib/session";
 import {
   FEATURED_WALLETS,
   bytesToBase58,
@@ -222,8 +229,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   useEffect(() => {
     const sync = () => {
-      setWallet(getStoredWallet());
-      setLabel(getStoredWalletLabel());
+      // Wallet chrome alone is not a live session — require token/cookie flag.
+      const next = getStoredWallet() && getStoredToken() ? getStoredWallet() : "";
+      setWallet(next);
+      setLabel(next ? getStoredWalletLabel() : "");
     };
     sync();
     window.addEventListener("shillops-session", sync);

@@ -66,10 +66,10 @@ export default function RoomRaidStrip({
       </div>
       {focus.text ? <p className="room-raid-text">{focus.text.slice(0, 160)}</p> : null}
       <div className="row room-raid-actions">
-        <button className="btn btn-compact" type="button" disabled={busy} onClick={() => void shill()}>
+        <button className="btn" type="button" disabled={busy} onClick={() => void shill()}>
           {busy ? "…" : focus.youShilled ? "Shill again" : "Join raid"}
         </button>
-        <a className="btn secondary btn-compact" href={focus.url} target="_blank" rel="noreferrer">
+        <a className="btn secondary" href={focus.url} target="_blank" rel="noreferrer">
           Open X
         </a>
         {canSteer && (

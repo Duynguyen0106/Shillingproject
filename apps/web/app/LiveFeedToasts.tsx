@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
@@ -8,6 +9,7 @@ import { compactCount, dispatchLivePost, type LiveFeedEvent, type LiveKol, type 
 import { FOCUS_EVENT, PROOF_EVENT, RAID_EVENT, SHILL_EVENT, dispatchFocus, runShill, type FocusRaid } from "../lib/shillAction";
 import { getStoredWallet } from "../lib/session";
 import { useConnectedWallet } from "../lib/useConnectedWallet";
+import { openConnectWallet } from "./ConnectWalletButton";
 import ProofPaste from "./ProofPaste";
 import RaidScoreboard from "./RaidScoreboard";
 
@@ -39,6 +41,10 @@ function toastFromFocus(communityId: string, focus: FocusRaid, youShilled: boole
 }
 
 export default function LiveFeedToasts() {
+  const pathname = usePathname();
+  // Room already has Raids + Join raid — floating focus toast duplicates and
+  // covers chat / bottom nav on mobile.
+  const inRoom = Boolean(pathname?.startsWith("/app/chat"));
   const { connected } = useConnectedWallet();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [focus, setFocus] = useState<FocusRaid | null>(null);
@@ -53,6 +59,11 @@ export default function LiveFeedToasts() {
   const focusId = useRef<string | null>(null);
 
   useEffect(() => {
+    if (inRoom) {
+      setToasts([]);
+      setNote("");
+      return;
+    }
     let closed = false;
     let source: EventSource | null = null;
     let pollTimer = 0;
@@ -283,11 +294,12 @@ export default function LiveFeedToasts() {
       window.removeEventListener(RAID_EVENT, onRaid);
       window.removeEventListener(PROOF_EVENT, onProof);
     };
-  }, []);
+  }, [inRoom]);
 
   async function shillToast(toast: Toast, reshill = false) {
     if (!connected) {
       setNote("Connect a wallet to shill.");
+      openConnectWallet();
       return;
     }
     setBusyId(toast.post.id);
@@ -309,6 +321,8 @@ export default function LiveFeedToasts() {
       ? "Everyone is on this tweet. Talk track copied — reply here, then paste YOUR reply URL."
       : "Talk track copied. Reply composer is open.");
   }
+
+  if (inRoom) return null;
 
   return (
     <div className="live-toasts" aria-live="polite">
