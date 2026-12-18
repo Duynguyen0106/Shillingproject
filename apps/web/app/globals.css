@@ -4361,11 +4361,11 @@ label {
   padding: 8px 10px;
   border-radius: calc(var(--radius) + 2px);
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  /* Opaque so scrolled chat never bleeds through the pin. */
-  background: color-mix(in srgb, var(--accent-muted) 22%, var(--surface));
+  /* Fully opaque — never mix with --accent-muted (#b8ff2e1f has alpha). */
+  background: #121812;
   box-shadow:
     0 1px 0 color-mix(in srgb, var(--border) 80%, transparent),
-    0 10px 24px color-mix(in srgb, var(--ink, #050706) 45%, transparent);
+    0 10px 24px rgba(0, 0, 0, 0.55);
 }
 .room-raid-sticky .room-raid-actions {
   margin: 4px 0 0;
@@ -4390,6 +4390,21 @@ label {
   gap: 4px;
   margin-top: 8px;
 }
+.room-raid-sticky .room-raid-proof {
+  margin-top: 6px;
+  gap: 2px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact {
+  gap: 6px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact input {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact .btn {
+  min-height: 36px;
+  padding-inline: 12px;
+}
 .room-raid-proof-label {
   margin: 0;
   font-size: 0.78rem;
@@ -4400,7 +4415,7 @@ label {
   border-radius: 8px;
   font-size: 0.78rem;
   line-height: 1.35;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: #0e1210;
   border: 1px solid var(--border);
 }
 .room-raid-strip-top {
