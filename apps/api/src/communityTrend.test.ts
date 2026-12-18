@@ -36,6 +36,17 @@ function baseInput(overrides: Partial<CommunityTrendInput> = {}): CommunityTrend
 }
 
 describe("communityTrend parsers", () => {
+  it("picks volume and % change for the selected window", async () => {
+    const { volumeForWindow, priceChangeForWindow } = await import("./communityTrend");
+    const volumes = { h1: 10, h6: 60, h24: 240 };
+    expect(volumeForWindow(volumes, "1h")).toBe(10);
+    expect(volumeForWindow(volumes, "6h")).toBe(60);
+    expect(volumeForWindow(volumes, "24h")).toBe(240);
+    expect(volumeForWindow({ h24: 100 }, "1h")).toBe(100);
+    expect(priceChangeForWindow({ h1: 1, h6: 6, h24: 24 }, "6h")).toBe(6);
+    expect(priceChangeForWindow({ h24: 9 }, "1h")).toBe(9);
+  });
+
   it("defaults window to 6h and accepts 1h/24h", () => {
     expect(parseTrendWindow(undefined)).toBe("6h");
     expect(parseTrendWindow("1h")).toBe("1h");
@@ -209,54 +220,68 @@ describe("GET /communities/trending", () => {
     expect(res.body.activeChains).toContain("solana");
   });
 
-  it("ranks DexScreener boost bootstrap rows by boost amount", () => {
-    const rows = rankDexBoosts(
-      [
-        {
-          boost: {
-            url: "https://dexscreener.com/solana/a",
-            chainId: "solana",
-            tokenAddress: "TokenA1111111111111111111111111111111111111",
-            amount: 10,
-            totalAmount: 50,
-            icon: null,
-            header: null,
-            openGraph: null,
-            description: null
-          },
-          name: "Alpha",
-          ticker: "AAA",
-          imageUrl: null,
-          communityId: null,
-          memberCount: 0
+  it("ranks DexScreener rows by window volume then boost", () => {
+    const candidates = [
+      {
+        boost: {
+          url: "https://dexscreener.com/solana/a",
+          chainId: "solana",
+          tokenAddress: "TokenA1111111111111111111111111111111111111",
+          amount: 10,
+          totalAmount: 50,
+          icon: null,
+          header: null,
+          openGraph: null,
+          description: null
         },
-        {
-          boost: {
-            url: "https://dexscreener.com/solana/b",
-            chainId: "solana",
-            tokenAddress: "TokenB1111111111111111111111111111111111111",
-            amount: 100,
-            totalAmount: 500,
-            icon: null,
-            header: null,
-            openGraph: null,
-            description: null
-          },
-          name: "Beta",
-          ticker: "BBB",
-          imageUrl: null,
-          communityId: "c-bound",
-          memberCount: 3
-        }
-      ],
-      10
-    );
-    expect(rows[0].ticker).toBe("BBB");
-    expect(rows[0].source).toBe("dexscreener");
-    expect(rows[0].boostAmount).toBe(500);
-    expect(rows[0].communityId).toBe("c-bound");
-    expect(rows[0].marketCapUsd).toBeNull();
-    expect(rows[1].communityId).toBeNull();
+        name: "Alpha",
+        ticker: "AAA",
+        imageUrl: null,
+        communityId: null,
+        memberCount: 0,
+        volume1hUsd: 9_000,
+        volume6hUsd: 40_000,
+        volume24hUsd: 50_000,
+        priceChange1h: 12,
+        priceChange6h: 20,
+        priceChange24h: 5
+      },
+      {
+        boost: {
+          url: "https://dexscreener.com/solana/b",
+          chainId: "solana",
+          tokenAddress: "TokenB1111111111111111111111111111111111111",
+          amount: 100,
+          totalAmount: 500,
+          icon: null,
+          header: null,
+          openGraph: null,
+          description: null
+        },
+        name: "Beta",
+        ticker: "BBB",
+        imageUrl: null,
+        communityId: "c-bound",
+        memberCount: 3,
+        volume1hUsd: 1_000,
+        volume6hUsd: 8_000,
+        volume24hUsd: 200_000,
+        priceChange1h: 1,
+        priceChange6h: 2,
+        priceChange24h: 40
+      }
+    ];
+    const by1h = rankDexBoosts(candidates, 10, "1h");
+    expect(by1h[0].ticker).toBe("AAA");
+    expect(by1h[0].volume24hUsd).toBe(9_000);
+    expect(by1h[0].priceChange24h).toBe(12);
+
+    const by24h = rankDexBoosts(candidates, 10, "24h");
+    expect(by24h[0].ticker).toBe("BBB");
+    expect(by24h[0].volume24hUsd).toBe(200_000);
+    expect(by24h[0].priceChange24h).toBe(40);
+    expect(by24h[0].boostAmount).toBe(500);
+    expect(by24h[0].communityId).toBe("c-bound");
   });
 
   it("carries Dex market stats onto boost trend rows", () => {
@@ -286,7 +311,8 @@ describe("GET /communities/trending", () => {
           pairCreatedAt: Date.now() - 23 * 60 * 60_000
         }
       ],
-      5
+      5,
+      "24h"
     );
     expect(rows[0].marketCapUsd).toBe(1_100_000);
     expect(rows[0].volume24hUsd).toBe(50_000);

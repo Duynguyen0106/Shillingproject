@@ -10,9 +10,9 @@ export type DexPair = {
   fdv?: number;
   marketCap?: number;
   liquidity?: { usd?: number };
-  volume?: { h24?: number };
+  volume?: { h24?: number; h6?: number; h1?: number };
   priceChange?: { h24?: number; h6?: number; h1?: number };
-  txns?: { h24?: { buys?: number; sells?: number } };
+  txns?: { h24?: { buys?: number; sells?: number }; h6?: { buys?: number; sells?: number }; h1?: { buys?: number; sells?: number } };
   info?: {
     imageUrl?: string;
     websites?: { url?: string }[];
@@ -435,11 +435,19 @@ export type DexTokenMeta = {
   imageUrl: string | null;
   /** Best-pair market stats from DexScreener (for trending lists). */
   marketCapUsd: number | null;
+  volume1hUsd: number | null;
+  volume6hUsd: number | null;
   volume24hUsd: number;
   liquidityUsd: number;
+  priceChange1h: number | null;
+  priceChange6h: number | null;
   priceChange24h: number | null;
   pairCreatedAt: number | null;
 };
+
+function numOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
 
 /** Resolve name/symbol + market stats for many token addresses (comma-batched). */
 export async function fetchDexTokenMetas(
@@ -469,8 +477,12 @@ export async function fetchDexTokenMetas(
           symbol: token.symbol,
           imageUrl: token.imageUrl,
           marketCapUsd: token.marketCapUsd ?? token.fdvUsd,
+          volume1hUsd: numOrNull(pair.volume?.h1),
+          volume6hUsd: numOrNull(pair.volume?.h6),
           volume24hUsd: token.volume24hUsd,
           liquidityUsd: token.liquidityUsd,
+          priceChange1h: numOrNull(pair.priceChange?.h1),
+          priceChange6h: numOrNull(pair.priceChange?.h6),
           priceChange24h: token.priceChange24h,
           pairCreatedAt: token.pairCreatedAt
         };
