@@ -1093,6 +1093,77 @@ describe("contributor profile", () => {
     });
   });
 
+  it("lists joined communities with member/shill stats for the Room lobby", async () => {
+    const focusAt = new Date();
+    const app = createApp({
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "u1",
+          wallet: TEST_WALLET,
+          displayName: "Demo"
+        })
+      },
+      communityMember: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            communityId: "c1",
+            role: "member",
+            joinedAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastActiveAt: new Date("2026-03-01T00:00:00.000Z"),
+            community: {
+              id: "c1",
+              name: "Pepe Ops",
+              ticker: "PEPE",
+              description: "raid room",
+              imageUrl: null,
+              chainId: "solana",
+              contractAddress: "So11111111111111111111111111111111111111112",
+              dexUrl: "https://dexscreener.com/solana/pepe",
+              focusPostId: "p1",
+              focusAt,
+              focusPost: {
+                id: "p1",
+                url: "https://x.com/kol/status/1",
+                authorHandle: "kol",
+                text: "ape",
+                kind: "KOL_POST",
+                missionId: null
+              },
+              focusBy: { wallet: TEST_WALLET, displayName: "Demo" },
+              _count: { members: 12, feedShills: 40 }
+            }
+          }
+        ])
+      },
+      feedShill: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValueOnce([{ communityId: "c1", _count: { _all: 5 } }])
+          .mockResolvedValueOnce([{ communityId: "c1", _count: { _all: 3 } }])
+          .mockResolvedValueOnce([
+            { communityId: "c1", feedPostId: "p1", _count: { _all: 2 } },
+            { communityId: "c1", feedPostId: "p2", _count: { _all: 1 } }
+          ])
+      }
+    } as never);
+
+    const res = await request(app).get("/me/communities").set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(res.body.communities).toHaveLength(1);
+    expect(res.body.communities[0]).toMatchObject({
+      id: "c1",
+      ticker: "PEPE",
+      memberCount: 12,
+      shillCount: 40,
+      shills24h: 5,
+      postsShilled: 2,
+      youShillCount: 3,
+      focusRaidLive: true
+    });
+    expect(res.body.communities[0].focus?.postId).toBe("p1");
+    expect(res.body.communities[0].focus?.authorHandle).toBe("kol");
+  });
+
   it("includes click counts on mission details", async () => {
     const app = createApp({
       mission: {

@@ -43,7 +43,14 @@ import { ingestNormalizedPost, kolProfileData, parseWatchHandle, refreshCommunit
 import { liveListenerCount, postsCreatedSince, publishLiveFocus, publishLiveProof, publishLiveRaid, snapshotKol, subscribeLiveFeed, publishLeaderboardEvent, subscribeLeaderboard, leaderboardListenerCount, type LeaderboardEvent } from "./livefeed";
 import { attachShillState, serializeShillHistory } from "./shill";
 import { attachProofState, buildShillCopy, buildShillKit, liveRaiderIds, pickRaidReplyTask, proofIsReplyToRaidTarget, raidReplyAlreadyScored } from "./shillkit";
-import { isFocusLive, serializeFocus, focusChangeAllowed, shillAllowedDuringFocus, canSteerFocus } from "./focus";
+import {
+  isFocusLive,
+  serializeFocus,
+  focusChangeAllowed,
+  shillAllowedDuringFocus,
+  canSteerFocus,
+  focusUntil
+} from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import {
   getTrendingCommunities,
@@ -1743,6 +1750,115 @@ export function createApp(prisma: PrismaClient) {
         user.id
       )
     });
+  }));
+
+  /** Joined communities for Room lobby — stats + live focus for quick-shill. */
+  app.get("/me/communities", asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const memberships = await prisma.communityMember.findMany({
+      where: { userId: user.id },
+      include: {
+        community: {
+          include: {
+            _count: { select: { members: true, feedShills: true } },
+            focusPost: {
+              select: {
+                id: true,
+                url: true,
+                authorHandle: true,
+                text: true,
+                kind: true,
+                missionId: true
+              }
+            },
+            focusBy: { select: { wallet: true, displayName: true } }
+          }
+        }
+      },
+      orderBy: { lastActiveAt: "desc" }
+    });
+
+    const communityIds = memberships.map((m) => m.communityId);
+    const since24h = new Date(Date.now() - 24 * 60 * 60_000);
+
+    const [shills24hRows, youShillRows, distinctPostRows] = await Promise.all([
+      communityIds.length
+        ? prisma.feedShill.groupBy({
+            by: ["communityId"],
+            where: { communityId: { in: communityIds }, createdAt: { gte: since24h } },
+            _count: { _all: true }
+          })
+        : Promise.resolve([]),
+      communityIds.length
+        ? prisma.feedShill.groupBy({
+            by: ["communityId"],
+            where: { communityId: { in: communityIds }, userId: user.id },
+            _count: { _all: true }
+          })
+        : Promise.resolve([]),
+      communityIds.length
+        ? prisma.feedShill.groupBy({
+            by: ["communityId", "feedPostId"],
+            where: { communityId: { in: communityIds } },
+            _count: { _all: true }
+          })
+        : Promise.resolve([])
+    ]);
+
+    const shills24hMap = new Map(shills24hRows.map((r) => [r.communityId, r._count._all]));
+    const youShillMap = new Map(youShillRows.map((r) => [r.communityId, r._count._all]));
+    const postsShilledMap = new Map<string, number>();
+    for (const row of distinctPostRows) {
+      postsShilledMap.set(row.communityId, (postsShilledMap.get(row.communityId) ?? 0) + 1);
+    }
+
+    const rows = memberships.map((m) => {
+      const c = m.community;
+      const live = isFocusLive({ focusPostId: c.focusPostId, focusAt: c.focusAt });
+      const focus =
+        live && c.focusPost && c.focusAt
+          ? {
+              postId: c.focusPost.id,
+              url: c.focusPost.url,
+              authorHandle: c.focusPost.authorHandle,
+              text: c.focusPost.text ?? "",
+              kind: c.focusPost.kind,
+              at: c.focusAt.toISOString(),
+              until: focusUntil(c.focusAt).toISOString(),
+              remainingMs: Math.max(0, focusUntil(c.focusAt).getTime() - Date.now()),
+              by: c.focusBy
+                ? { wallet: c.focusBy.wallet, displayName: c.focusBy.displayName }
+                : null,
+              missionId: c.focusPost.missionId
+            }
+          : null;
+      return {
+        id: c.id,
+        name: c.name,
+        ticker: c.ticker,
+        description: c.description,
+        imageUrl: c.imageUrl,
+        chainId: c.chainId,
+        contractAddress: c.contractAddress,
+        dexUrl: c.dexUrl,
+        role: m.role,
+        joinedAt: m.joinedAt.toISOString(),
+        lastActiveAt: m.lastActiveAt.toISOString(),
+        memberCount: c._count.members,
+        shillCount: c._count.feedShills,
+        shills24h: shills24hMap.get(c.id) ?? 0,
+        postsShilled: postsShilledMap.get(c.id) ?? 0,
+        youShillCount: youShillMap.get(c.id) ?? 0,
+        focusRaidLive: Boolean(focus),
+        focus
+      };
+    });
+
+    res.json({ communities: rows });
   }));
 
   // ── X handle linking ──────────────────────────────────────────

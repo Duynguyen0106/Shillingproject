@@ -29,7 +29,7 @@ export default function FocusRaidCard({
       />
       <div className="row">
         {showRoomLink ? (
-          <Link className="btn" href="/app/chat">
+          <Link className="btn" href="/app/chat?enter=1">
             Open community room
           </Link>
         ) : null}

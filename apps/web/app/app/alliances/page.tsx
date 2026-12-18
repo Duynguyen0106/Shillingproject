@@ -133,7 +133,7 @@ export default function AlliancePage() {
         </div>
       </WalletGate>
 
-      <p className="page-back"><Link href="/app/chat">← Back to room</Link></p>
+      <p className="page-back"><Link href="/app/chat?enter=1">← Back to room</Link></p>
     </main>
   );
 }

@@ -65,7 +65,7 @@ export default function ProofGalleryPage() {
           <button className="btn" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>Next →</button>
         </div>
       )}
-      <p style={{ marginTop: "1.5rem" }}><Link href="/app/chat">← Back to room</Link></p>
+      <p style={{ marginTop: "1.5rem" }}><Link href="/app/chat?enter=1">← Back to room</Link></p>
     </main>
   );
 }

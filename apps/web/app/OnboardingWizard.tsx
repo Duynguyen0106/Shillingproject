@@ -230,7 +230,7 @@ export default function OnboardingWizard({ onDone }: { onDone?: () => void }) {
             Open your community room for coin info, member chat, and shill in one place.
           </p>
           <div className="onboarding-done-grid">
-            <a className="btn" href="/app/chat">Open community room</a>
+            <a className="btn" href="/app/chat?enter=1">Open community room</a>
             <a className="btn secondary" href="/app/referral">Invite friends</a>
           </div>
           {onDone && <button className="btn secondary" style={{ marginTop: "1rem", width: "100%" }} onClick={onDone}>Dismiss</button>}
