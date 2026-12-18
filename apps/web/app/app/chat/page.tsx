@@ -553,6 +553,11 @@ function CommunityRoomInner() {
               </div>
             </div>
             <div className="room-actions room-actions-compact">
+              {data.member && (
+                <a className="btn btn-compact" href="#room-raids">
+                  {focusLive ? "Join raid" : "Raids"}
+                </a>
+              )}
               {chainId && ca && (
                 <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
                   Hub
@@ -600,6 +605,9 @@ function CommunityRoomInner() {
           canSteer={canSteer}
           targets={raidTargets}
           weekKey={weekKey}
+          recentPosts={posts}
+          postBusy={postBusy}
+          onRaidPost={(post) => void raidPost(post)}
           onFocusChange={setFocus}
           onStatus={setStatus}
         />

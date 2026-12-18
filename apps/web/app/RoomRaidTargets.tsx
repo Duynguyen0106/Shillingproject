@@ -4,7 +4,7 @@ import { useState } from "react";
 import { API_BASE } from "../lib/config";
 import { authHeaders } from "../lib/session";
 import type { FocusRaid } from "../lib/shillAction";
-import { runFocus } from "../lib/shillAction";
+import { runFocus, runShill } from "../lib/shillAction";
 
 export type RaidTarget = {
   source: "feed" | "global";
@@ -42,6 +42,20 @@ export default function RoomRaidTargets({
   // Empty list = silence (no instructional walls that push chat away).
   if (targets.length === 0) return null;
 
+  async function enroll(postId: string, handle: string) {
+    const shill = await runShill({ communityId, postId });
+    if (shill.focus) onFocusChange(shill.focus);
+    if (!shill.ok) {
+      onStatus(shill.error || `Raid live — tap Join raid to reply to @${handle}.`);
+      return;
+    }
+    onStatus(
+      shill.alreadyShilled
+        ? `Already in — paste YOUR reply URL under Join raid.`
+        : `Joined — talk track copied. Reply to @${handle}, then paste YOUR status URL.`
+    );
+  }
+
   async function raidThis(target: RaidTarget) {
     const key = target.feedPostId || target.url;
     setBusyId(key);
@@ -53,7 +67,7 @@ export default function RoomRaidTargets({
           return;
         }
         if (result.focus) onFocusChange(result.focus);
-        onStatus(`Raid live — reply to @${target.authorHandle}.`);
+        await enroll(target.feedPostId, target.authorHandle);
         return;
       }
 
@@ -74,7 +88,12 @@ export default function RoomRaidTargets({
         return;
       }
       if (body.focus) onFocusChange(body.focus);
-      onStatus(`Raid live — reply to @${target.authorHandle}.`);
+      const postId = body.focus?.postId || body.post?.id || target.feedPostId;
+      if (postId) {
+        await enroll(postId, target.authorHandle);
+      } else {
+        onStatus(`Raid live — tap Join raid to reply to @${target.authorHandle}.`);
+      }
     } catch {
       onStatus("Could not start the raid.");
     } finally {
@@ -83,10 +102,10 @@ export default function RoomRaidTargets({
   }
 
   return (
-    <details className="room-raid-targets" aria-label="Top 100 raid targets" open={!focusLive}>
+    <details className="room-raid-targets" aria-label="Raid targets" open={!focusLive}>
       <summary>
-        {focusLive ? "Next targets" : "Top 100 targets"}
-        {weekKey ? ` · ${weekKey}` : ""} · {targets.length}
+        {focusLive ? "Retarget" : "Start a raid"}
+        {weekKey ? ` · ${weekKey}` : ""} · {targets.length} Top 100
       </summary>
       <div className="room-targets-list">
         {targets.map((target) => {
@@ -106,7 +125,7 @@ export default function RoomRaidTargets({
                   disabled={busyId === key}
                   onClick={() => void raidThis(target)}
                 >
-                  {busyId === key ? "…" : focusLive ? "Retarget" : "Raid"}
+                  {busyId === key ? "…" : focusLive ? "Retarget" : "Start raid"}
                 </button>
                 <a className="btn secondary btn-compact" href={target.url} target="_blank" rel="noreferrer">
                   Open

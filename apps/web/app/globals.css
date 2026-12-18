@@ -4083,10 +4083,41 @@ label {
   gap: 8px;
   flex: 0 0 auto;
   margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent-muted) 28%, var(--surface));
+}
+.room-raid-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.room-raid-panel-hint {
+  font-size: 0.8rem;
+}
+.room-raid-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.room-raid-empty-copy {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.room-raid-empty-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .room-raid-panel .room-raid-strip,
 .room-raid-panel .room-raid-targets {
   margin: 0;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .room-buy-ticker {
   flex: 0 0 auto;
