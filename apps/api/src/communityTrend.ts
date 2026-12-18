@@ -547,12 +547,54 @@ export function rankDexBoosts(
   });
 }
 
+const DEX_TREND_CACHE_TTL_MS = 45_000;
+const DEX_TREND_STALE_MS = 10 * 60_000;
+
+type DexTrendCacheEntry = {
+  at: number;
+  rows: TrendRow[];
+  activeChains: string[];
+};
+
+const dexTrendCache = new Map<string, DexTrendCacheEntry>();
+
+function dexTrendCacheKey(chain: TrendChainFilter, window: TrendWindow, limit: number): string {
+  return `${window}:${chain}:${limit}`;
+}
+
+function readDexTrendCache(
+  key: string,
+  maxAgeMs: number
+): { rows: TrendRow[]; activeChains: string[] } | null {
+  const hit = dexTrendCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > maxAgeMs) return null;
+  if (!hit.rows.length) return null;
+  return { rows: hit.rows, activeChains: hit.activeChains };
+}
+
+function writeDexTrendCache(
+  key: string,
+  value: { rows: TrendRow[]; activeChains: string[] }
+) {
+  if (!value.rows.length) return;
+  dexTrendCache.set(key, { at: Date.now(), rows: value.rows, activeChains: value.activeChains });
+}
+
+/** Test helper — clears the in-memory Dex trending cache. */
+export function clearDexTrendCache() {
+  dexTrendCache.clear();
+}
+
 async function loadDexBootstrapRows(
   prisma: TrendPrisma,
   opts: { chain: TrendChainFilter; limit: number; window: TrendWindow; fetcher?: typeof fetch }
 ): Promise<{ rows: TrendRow[]; activeChains: string[] }> {
   const fetcher = opts.fetcher ?? fetch;
-  const boosts = await fetchDexTrendingCatalog(fetcher);
+  let boosts = await fetchDexTrendingCatalog(fetcher);
+  if (boosts.length === 0) {
+    boosts = await fetchDexTrendingCatalog(fetcher);
+  }
   const filtered =
     opts.chain === "all"
       ? boosts
@@ -665,6 +707,17 @@ export async function getTrendingCommunities(
     };
   }
 
+  const cacheKey = dexTrendCacheKey(chain, window, limit);
+  const fresh = readDexTrendCache(cacheKey, DEX_TREND_CACHE_TTL_MS);
+  if (fresh) {
+    return {
+      ...fresh,
+      source: "dexscreener",
+      communityEligibleCount,
+      switchMin: COMMUNITY_TREND_SWITCH_MIN
+    };
+  }
+
   try {
     const dex = await loadDexBootstrapRows(prisma, {
       chain,
@@ -673,6 +726,7 @@ export async function getTrendingCommunities(
       fetcher: opts.fetcher
     });
     if (dex.rows.length > 0) {
+      writeDexTrendCache(cacheKey, dex);
       return {
         ...dex,
         source: "dexscreener",
@@ -681,7 +735,17 @@ export async function getTrendingCommunities(
       };
     }
   } catch {
-    /* fall through to community rows */
+    /* fall through to stale cache / community rows */
+  }
+
+  const stale = readDexTrendCache(cacheKey, DEX_TREND_STALE_MS);
+  if (stale) {
+    return {
+      ...stale,
+      source: "dexscreener",
+      communityEligibleCount,
+      switchMin: COMMUNITY_TREND_SWITCH_MIN
+    };
   }
 
   // Dex unavailable or empty — show whatever community signal we have.

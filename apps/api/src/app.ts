@@ -2230,6 +2230,7 @@ export function createApp(prisma: PrismaClient) {
       limit: req.query.limit,
       source: req.query.source
     });
+    res.setHeader("Cache-Control", "no-store");
     res.json({
       window,
       chain,

@@ -240,6 +240,9 @@ function CommunityBoardInner() {
 
   const actIdCounter = useRef(0);
   const sseRef = useRef<EventSource | null>(null);
+  const trendReq = useRef(0);
+  const trendRowsRef = useRef<TrendRow[]>([]);
+  const trendFilterRef = useRef({ window: "6h" as TrendWindow, chain: "all" });
 
   const setTab = useCallback(
     (next: BoardTab) => {
@@ -263,13 +266,19 @@ function CommunityBoardInner() {
     setLoadingLegends(false);
   }, []);
 
-  const loadTrend = useCallback(async (window: TrendWindow, chain: string) => {
+  const loadTrend = useCallback(async (trendWin: TrendWindow, chain: string, attempt = 0) => {
+    const reqId = ++trendReq.current;
+    const sameFilter =
+      trendFilterRef.current.window === trendWin && trendFilterRef.current.chain === chain;
+    trendFilterRef.current = { window: trendWin, chain };
     setLoadingTrend(true);
-    setTrendError(null);
+    if (attempt === 0) setTrendError(null);
+    let retrying = false;
     try {
       // Home is the Dex catalog — pin source=dexscreener so community ranks stay on Legends.
       const res = await fetch(
-        `${API_BASE}/communities/trending?window=${window}&chain=${encodeURIComponent(chain)}&limit=${TREND_PAGE_LIMIT}&source=dexscreener`
+        `${API_BASE}/communities/trending?window=${trendWin}&chain=${encodeURIComponent(chain)}&limit=${TREND_PAGE_LIMIT}&source=dexscreener`,
+        { cache: "no-store" }
       );
       if (!res.ok) throw new Error("Failed to load trending");
       const data = (await res.json()) as {
@@ -278,16 +287,43 @@ function CommunityBoardInner() {
         activeChains?: string[];
         rows?: TrendRow[];
       };
-      setTrendRows(Array.isArray(data.rows) ? data.rows : []);
+      if (reqId !== trendReq.current) return;
+      const nextRows = Array.isArray(data.rows) ? data.rows : [];
+      const keepPrevious =
+        nextRows.length === 0 && sameFilter && trendRowsRef.current.length > 0;
+      if ((nextRows.length === 0 || (data.source === "community" && keepPrevious)) && attempt < 2) {
+        retrying = true;
+        globalThis.setTimeout(() => {
+          if (reqId === trendReq.current) void loadTrend(trendWin, chain, attempt + 1);
+        }, 1200);
+        return;
+      }
+      if (keepPrevious) {
+        setTrendError("Trending feed hiccuped — showing the last list.");
+        return;
+      }
+      trendRowsRef.current = nextRows;
+      setTrendRows(nextRows);
       setTrendSource(data.source === "community" ? "community" : "dexscreener");
       const live = (data.activeChains || []).filter((c) => c && c !== "all");
       const extras = live.filter((c) => !(TREND_CHAIN_TABS as readonly string[]).includes(c));
       setTrendChains([...TREND_CHAIN_TABS, ...extras.sort((a, b) => a.localeCompare(b))]);
     } catch {
-      setTrendRows([]);
+      if (reqId !== trendReq.current) return;
+      if (attempt < 2) {
+        retrying = true;
+        globalThis.setTimeout(() => {
+          if (reqId === trendReq.current) void loadTrend(trendWin, chain, attempt + 1);
+        }, 1200);
+        return;
+      }
+      if (!(sameFilter && trendRowsRef.current.length > 0)) {
+        trendRowsRef.current = [];
+        setTrendRows([]);
+      }
       setTrendError("Could not load trending coins.");
     } finally {
-      setLoadingTrend(false);
+      if (reqId === trendReq.current && !retrying) setLoadingTrend(false);
     }
   }, []);
 
@@ -639,18 +675,44 @@ function CommunityBoardInner() {
 
           {loadingTrend && trendRows.length === 0 ? (
             <div className="cl-loading">Loading trending…</div>
-          ) : trendError ? (
+          ) : trendError && trendRows.length === 0 ? (
             <div className="card">
               <p className="muted">{trendError}</p>
+              <button
+                type="button"
+                className="btn secondary btn-compact"
+                onClick={() => void loadTrend(trendWindow, trendChain)}
+              >
+                Retry
+              </button>
             </div>
           ) : trendRows.length === 0 ? (
             <div className="card">
               <p>
                 No trending coins yet. Paste a contract in the top search, or try again shortly.
               </p>
+              <button
+                type="button"
+                className="btn secondary btn-compact"
+                onClick={() => void loadTrend(trendWindow, trendChain)}
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <>
+              {trendError ? (
+                <p className="muted trend-reloading" role="status">
+                  {trendError}{" "}
+                  <button
+                    type="button"
+                    className="btn secondary btn-compact"
+                    onClick={() => void loadTrend(trendWindow, trendChain)}
+                  >
+                    Retry
+                  </button>
+                </p>
+              ) : null}
               {loadingTrend ? (
                 <div className="cl-loading trend-reloading" aria-live="polite">
                   Updating {trendWindow}…

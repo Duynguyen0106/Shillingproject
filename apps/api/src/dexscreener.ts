@@ -341,11 +341,22 @@ async function fetchDexBoostList(
   url: string,
   fetcher: typeof fetch = fetch
 ): Promise<DexBoostToken[]> {
-  const res = await fetcher(url, {
-    headers: { accept: "application/json", "user-agent": "ShillOps/1.0" }
-  });
+  let res: Response;
+  try {
+    res = await fetcher(url, {
+      headers: { accept: "application/json", "user-agent": "ShillOps/1.0" },
+      signal: AbortSignal.timeout(12_000)
+    });
+  } catch {
+    return [];
+  }
   if (!res.ok) return [];
-  const body = await res.json();
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return [];
+  }
   if (!Array.isArray(body)) return [];
   const out: DexBoostToken[] = [];
   const seen = new Set<string>();
@@ -383,12 +394,15 @@ export async function fetchDexLatestBoosts(
 export async function fetchDexTrendingCatalog(
   fetcher: typeof fetch = fetch
 ): Promise<DexBoostToken[]> {
-  const [top, latest, profiles, recent] = await Promise.all([
+  const settled = await Promise.allSettled([
     fetchDexTopBoosts(fetcher),
     fetchDexLatestBoosts(fetcher),
     fetchDexBoostList("https://api.dexscreener.com/token-profiles/latest/v1", fetcher),
     fetchDexBoostList("https://api.dexscreener.com/token-profiles/recent-updates/v1", fetcher)
   ]);
+  const [top, latest, profiles, recent] = settled.map((result) =>
+    result.status === "fulfilled" ? result.value : []
+  );
 
   const byMint = new Map<string, DexBoostToken>();
   const prefer = (next: DexBoostToken) => {
