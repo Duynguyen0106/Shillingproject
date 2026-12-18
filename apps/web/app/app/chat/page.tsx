@@ -663,7 +663,7 @@ export default function CommunityRoomPage() {
         </details>
       )}
 
-      {status && <p className="muted room-status">{status}</p>}
+      {status && data ? <p className="muted room-status">{status}</p> : null}
     </main>
   );
 }
