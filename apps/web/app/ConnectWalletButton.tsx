@@ -419,13 +419,23 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 if (e.key === "Escape" && !busy) setOpen(false);
               }}
             >
+              <div className="wallet-modal-head">
+                <h3>Connect a wallet</h3>
+                <button
+                  type="button"
+                  className="wallet-modal-x"
+                  aria-label="Close"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
               <div className="wallet-modal-scroll">
-              <h3>Connect a wallet</h3>
               <p className="muted">
-                Phantom signs in with <strong>Solana</strong>. MetaMask / Trust / WalletConnect use Ethereum SIWE.
-                {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? " Mobile QR covers EVM wallets."
-                  : " Mobile WalletConnect QR is unavailable on this build."}
+                Phantom signs in with Solana. Other wallets use Ethereum.
               </p>
               {(injected.length > 0 || phantomSolanaDetected()) && (
                 <>
@@ -487,7 +497,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 </button>
               </div>
               {injected.length === 0 && (
-                <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
+                <p className="muted">No browser wallet detected — pick one below.</p>
               )}
               {status ? <p>{status}</p> : null}
               </div>

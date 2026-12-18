@@ -589,6 +589,28 @@ label {
   overflow: hidden;
   padding-bottom: 12px;
 }
+.wallet-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.wallet-modal-head h3 {
+  margin: 0;
+}
+.wallet-modal-x {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #151a16;
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
 .wallet-modal-scroll {
   flex: 1 1 auto;
   min-height: 0;
