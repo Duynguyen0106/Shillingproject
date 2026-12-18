@@ -210,6 +210,8 @@ export const OPEN_CONNECT_EVENT = "shillops-open-connect";
 
 /** Only one ConnectWalletButton may portal the modal — AppShell + MobileNav both mount one. */
 let walletModalHost: symbol | null = null;
+/** Survives host remounts (hub lookup finishing) so the sheet does not vanish. */
+let walletModalOpen = false;
 
 /** Open the global connect-wallet modal (header ConnectWalletButton listens). */
 export function openConnectWallet() {
@@ -237,7 +239,12 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   useEffect(() => {
     const id = hostId.current;
     if (!walletModalHost) walletModalHost = id;
-    setOwnsModal(walletModalHost === id);
+    const mine = walletModalHost === id;
+    setOwnsModal(mine);
+    if (mine && walletModalOpen) {
+      openedAt.current = Date.now();
+      setOpen(true);
+    }
     return () => {
       if (walletModalHost === id) walletModalHost = null;
     };
@@ -259,6 +266,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     if (!ownsModal) return;
     const onOpen = () => {
       openedAt.current = Date.now();
+      walletModalOpen = true;
       setOpen(true);
     };
     window.addEventListener(OPEN_CONNECT_EVENT, onOpen);
@@ -270,6 +278,11 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     void discoverInjectedWallets().then(setInjected);
   }, [open]);
 
+  function closeModal() {
+    walletModalOpen = false;
+    setOpen(false);
+  }
+
   async function connectPhantomSolana() {
     const solana = readPhantomSolana();
     if (!solana) throw new Error("Phantom Solana provider not found — open this site in Phantom’s browser.");
@@ -277,7 +290,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     const connected = await siwsLogin(solana, "Phantom");
     setWallet(connected);
     setLabel("Phantom");
-    setOpen(false);
+    closeModal();
     setStatus("Solana wallet connected.");
   }
 
@@ -297,7 +310,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       const connected = await siweLogin(address, item.provider, item.name);
       setWallet(connected);
       setLabel(item.name);
-      setOpen(false);
+      closeModal();
       setStatus("Wallet connected.");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Connect failed.");
@@ -346,7 +359,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       const connected = await siweLogin(address, provider, peerName);
       setWallet(connected);
       setLabel(peerName);
-      setOpen(false);
+      closeModal();
       setStatus("Wallet connected.");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "WalletConnect failed.");
@@ -433,7 +446,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
             onClick={() => {
               if (busy) return;
               if (Date.now() - openedAt.current < 450) return;
-              setOpen(false);
+              closeModal();
             }}
           >
             <div
@@ -443,7 +456,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               aria-label="Connect a wallet"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) setOpen(false);
+                if (e.key === "Escape" && !busy) closeModal();
               }}
             >
               <div className="wallet-modal-head">
@@ -454,7 +467,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                   aria-label="Close"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setOpen(false);
+                    closeModal();
                   }}
                 >
                   ×
@@ -533,7 +546,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setOpen(false);
+                  closeModal();
                 }}
               >
                 Close
@@ -571,6 +584,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         onClick={() => {
           if (ownsModal) {
             openedAt.current = Date.now();
+            walletModalOpen = true;
             setOpen(true);
           } else openConnectWallet();
         }}
