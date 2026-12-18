@@ -300,6 +300,8 @@ input, textarea, select {
   border: 1px solid #3f3f46;
   background: #18181b;
   color: #f4f4f5;
+  /* ≥16px prevents iOS Safari zoom-on-focus */
+  font-size: 16px;
 }
 label {
   display: block;
@@ -1218,7 +1220,7 @@ label {
   padding: 12px 14px;
   min-height: 48px;
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 14px;
+  font-size: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 88%, #000);
@@ -2138,7 +2140,7 @@ label {
   border: 1px solid #1e1e2e;
   border-radius: 8px;
   color: #e2e8f0;
-  font-size: 0.9rem;
+  font-size: 16px;
   outline: none;
   transition: border-color 0.15s;
 }
@@ -4512,6 +4514,13 @@ label {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.room-raid-paste-row .input,
+.proof-paste input,
+.room-raid-panel input {
+  font-size: 16px;
 }
 @media (max-width: 640px) {
   .room-page {
@@ -4520,11 +4529,24 @@ label {
     padding-bottom: 4px;
   }
   .chat-page .chat-shell.room-chat {
-    /* Fill leftover space under compact header; composer stays above bottom nav */
+    /* Fill leftover space under compact header; composer stays above bottom nav.
+       Prefer flex growth over fixed dvh so the iOS keyboard doesn't "zoom"/jump. */
     flex: 1 1 auto;
-    min-height: 220px;
+    min-height: 180px;
     max-height: none;
-    height: clamp(220px, calc(100dvh - 220px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 72dvh);
+    height: auto;
+  }
+  .chat-composer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .chat-input,
+  .room-raid-paste-row .input,
+  .proof-paste input,
+  .input,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
   .room-actions-compact {
     flex-direction: row;
