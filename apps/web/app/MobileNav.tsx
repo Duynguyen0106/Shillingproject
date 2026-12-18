@@ -7,27 +7,20 @@ import BrandMark from "./BrandMark";
 import ConnectWalletButton from "./ConnectWalletButton";
 import HeaderSearch from "./HeaderSearch";
 import { isNavActive } from "../lib/navActive";
-import {
-  APP_HOME_HREF,
-  BOTTOM_NAV,
-  DRAWER_EXPLORE,
-  DRAWER_OPS,
-  DRAWER_SHILL,
-  DRAWER_YOU
-} from "../lib/navConfig";
+import { APP_HOME_HREF, BOTTOM_NAV, DRAWER_OPS, MORE_NAV } from "../lib/navConfig";
 
-function DrawerGroup({
-  title,
+function DrawerLinks({
   links,
-  pathname
+  pathname,
+  title
 }: {
-  title: string;
   links: Array<{ href: string; label: string; mark: string }>;
   pathname: string | null;
+  title?: string;
 }) {
   return (
     <div className="drawer-group">
-      <div className="drawer-group-title">{title}</div>
+      {title ? <div className="drawer-group-title">{title}</div> : null}
       {links.map((l) => (
         <Link
           key={l.href}
@@ -76,19 +69,17 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
         role={open ? "dialog" : undefined}
         aria-modal={open ? true : undefined}
         aria-hidden={!open}
-        aria-label="Menu"
+        aria-label="More"
       >
         <div className="drawer-header">
-          <span className="brand-mark-text">menu</span>
+          <span className="brand-mark-text">more</span>
           <button className="drawer-close" onClick={() => setOpen(false)} aria-label="Close menu">
             ✕
           </button>
         </div>
         <nav className="drawer-nav">
-          <DrawerGroup title="Shill" links={DRAWER_SHILL} pathname={pathname} />
-          <DrawerGroup title="You" links={DRAWER_YOU} pathname={pathname} />
-          <DrawerGroup title="Explore" links={DRAWER_EXPLORE} pathname={pathname} />
-          {showOps && <DrawerGroup title="Lead tools" links={DRAWER_OPS} pathname={pathname} />}
+          <DrawerLinks links={MORE_NAV} pathname={pathname} />
+          {showOps && <DrawerLinks title="Lead tools" links={DRAWER_OPS} pathname={pathname} />}
         </nav>
       </div>
 
