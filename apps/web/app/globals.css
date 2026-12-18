@@ -581,6 +581,7 @@ label {
   width: min(480px, 100%);
   max-height: 80vh;
   overflow: auto;
+  background: #0e1210;
 }
 .wallet-grid {
   display: grid;
@@ -2665,13 +2666,18 @@ label {
         env(safe-area-inset-bottom, 0px) - 8px
     );
   }
+  .modal-backdrop .modal {
+    background: #0e1210;
+  }
   .wallet-modal-close {
     position: sticky;
     bottom: 0;
     z-index: 2;
     width: 100%;
     margin-top: 10px;
-    background: var(--surface, #0e1210);
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    background: #0e1210;
   }
   .bottom-nav-label {
     font-size: 0.8rem;

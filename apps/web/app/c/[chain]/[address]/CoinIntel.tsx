@@ -200,14 +200,31 @@ export default function CoinIntel({
     };
   }, [load]);
 
-  const holders = intel?.holders.holders ?? [];
+  const rawHolders = intel?.holders.holders ?? [];
+  const holdersNeedPct =
+    rawHolders.length > 0 && rawHolders.every((h) => h.pct == null || h.pct === 0);
+  const holderTotal = holdersNeedPct
+    ? rawHolders.reduce((sum, h) => sum + (h.uiAmount ?? h.amount ?? 0), 0)
+    : 0;
+  const holders =
+    holdersNeedPct && holderTotal > 0
+      ? rawHolders.map((h) => ({
+          ...h,
+          pct: ((h.uiAmount ?? h.amount ?? 0) / holderTotal) * 100
+        }))
+      : rawHolders;
   const kols = intel?.kols ?? [];
   const kolMentions = intel?.kolMentions ?? [];
   const kolMentionUrls = new Set(kolMentions.map((p) => p.url));
   const mentions = (intel?.mentions ?? []).filter((p) => !kolMentionUrls.has(p.url));
   const holdingMembers = intel?.holdingMembers ?? [];
   const explorerUrl = intel?.holders.explorerUrl;
-  const pctLabel = intel?.holders.pctBasis === "supply" ? "% of supply" : "% of top list";
+  const pctLabel =
+    holdersNeedPct && holderTotal > 0
+      ? "% of top list"
+      : intel?.holders.pctBasis === "supply"
+        ? "% of supply"
+        : "% of top list";
   const topShare = holders.slice(0, 10).reduce((sum, h) => sum + (h.pct ?? 0), 0);
   const displayTicker = (intel?.ticker || ticker || "").replace(/^\$/, "");
   const visibleMentions = showAllMentions ? mentions : mentions.slice(0, MENTIONS_VISIBLE);

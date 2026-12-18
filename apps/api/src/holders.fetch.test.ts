@@ -113,6 +113,35 @@ describe("fetchTopHolders solana", () => {
     expect(result.holders).toHaveLength(2);
     expect(result.holders[0].pct).toBeCloseTo(70);
   });
+
+  it("recomputes GoPlus percents when provider returns 0", async () => {
+    const mint = "So11111111111111111111111111111111111111112";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("gopluslabs.io")) {
+        return {
+          ok: true,
+          json: async () => ({
+            result: {
+              [mint]: {
+                holders: [
+                  { account: "Aa111111111111111111111111111111111111111", balance: "75", percent: "0" },
+                  { account: "Bb222222222222222222222222222222222222222", balance: "25", percent: "0" }
+                ]
+              }
+            }
+          })
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await fetchTopHolders("solana", mint);
+    expect(result.source).toBe("goplus");
+    expect(result.pctBasis).toBe("top_n");
+    expect(result.holders[0].pct).toBeCloseTo(75);
+    expect(result.holders[1].pct).toBeCloseTo(25);
+  });
 });
 
 describe("fetchTopHolders evm", () => {
