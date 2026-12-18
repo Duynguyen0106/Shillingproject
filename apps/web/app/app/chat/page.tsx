@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import ConnectWalletButton from "../../ConnectWalletButton";
+import EmptyState from "../../EmptyState";
 import RoomJoinedList from "../../RoomJoinedList";
 import RoomRaidStrip from "../../RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
@@ -127,6 +128,7 @@ export default function CommunityRoomPage() {
   const [joining, setJoining] = useState(false);
   const [postBusy, setPostBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [roomLoading, setRoomLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenIds = useRef(new Set<string>());
 
@@ -166,32 +168,39 @@ export default function CommunityRoomPage() {
       setRaidTargets([]);
       setMarket(null);
       setStatus("");
+      setRoomLoading(false);
       return;
     }
     const paramId = searchParams.get("c");
-    const id = paramId || getStoredCommunityId();
+    const id = paramId || getStoredCommunityId("");
     setCommunityId(id);
     if (!id) {
       setData(null);
       setFocus(null);
       setRaidTargets([]);
       setMarket(null);
+      setRoomLoading(false);
       setStatus("Pick a community from your list, or join one on Home.");
       return;
     }
-    const res = await fetch(`${API_BASE}/communities/${id}/chat`, {
-      cache: "no-store",
-      headers: authHeaders()
-    });
-    if (!res.ok) {
-      setData(null);
-      setStatus("Could not load the community room.");
-      return;
+    setRoomLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/communities/${id}/chat`, {
+        cache: "no-store",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        setData(null);
+        setStatus("Could not load the community room.");
+        return;
+      }
+      const body = (await res.json()) as RoomResponse;
+      applyRoomBody(body);
+      setStatus("");
+      requestAnimationFrame(scrollToBottom);
+    } finally {
+      setRoomLoading(false);
     }
-    const body = (await res.json()) as RoomResponse;
-    applyRoomBody(body);
-    setStatus("");
-    requestAnimationFrame(scrollToBottom);
   }, [applyRoomBody, inRoom, scrollToBottom, searchParams]);
 
   useEffect(() => {
@@ -462,6 +471,25 @@ export default function CommunityRoomPage() {
           ← Rooms
         </button>
       </div>
+
+      {roomLoading && !data ? <div className="cl-loading">Loading room…</div> : null}
+
+      {!roomLoading && !data ? (
+        <div className="card" style={{ marginTop: 4 }}>
+          <EmptyState
+            icon="◇"
+            title={status || "Pick a community"}
+            description="Choose a room from your joined list, or find a coin on Home."
+            actionHref="/app/chat"
+            actionLabel="← Your rooms"
+          />
+          {!connected ? (
+            <div style={{ marginTop: 12 }}>
+              <ConnectWalletButton />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {data?.community && (
         <section className="room-coin-header" aria-label="Coin info">
