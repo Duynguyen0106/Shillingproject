@@ -554,6 +554,40 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </section>
       )}
 
+      {/* Market stack: Chart + holders sit directly under the coin card */}
+      {token ? (
+        <div className="coin-hub-market" aria-label="Market chart and holders">
+          {token.chartUrl ? (
+            <details className="card coin-hub-chart" open>
+              <summary className="coin-hub-chart-summary">
+                <span className="coin-hub-chart-title">Chart</span>
+                {typeof change === "number" ? (
+                  <span className={changeUp ? "price-change up" : "price-change down"}>
+                    {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
+                  </span>
+                ) : (
+                  <span className="muted">DexScreener</span>
+                )}
+              </summary>
+              <iframe
+                className="dex-chart"
+                src={token.chartUrl}
+                title="DexScreener chart"
+                allow="clipboard-write"
+                loading="lazy"
+              />
+            </details>
+          ) : null}
+
+          <CoinIntel
+            chain={token.chainId}
+            address={token.address}
+            ticker={token.symbol}
+            hasCommunity={Boolean(community)}
+          />
+        </div>
+      ) : null}
+
       {community && (isMember || connected) ? (
         <section className="card coin-hub-community" aria-label="Community">
           <div className="row coin-intel-head">
@@ -648,28 +682,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             ))}
           </ul>
         </section>
-      )}
-
-      {token?.chartUrl && (
-        <details className="card coin-hub-chart">
-          <summary>Chart</summary>
-          <iframe
-            className="dex-chart"
-            src={token.chartUrl}
-            title="DexScreener chart"
-            allow="clipboard-write"
-            loading="lazy"
-          />
-        </details>
-      )}
-
-      {token && (
-        <CoinIntel
-          chain={token.chainId}
-          address={token.address}
-          ticker={token.symbol}
-          hasCommunity={Boolean(community)}
-        />
       )}
 
       {trust && trust.reasons.length > 0 && (
