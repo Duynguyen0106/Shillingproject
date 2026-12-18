@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
@@ -208,6 +208,11 @@ async function siwsLogin(provider: SolanaProvider, walletLabel = "Phantom") {
 
 export const OPEN_CONNECT_EVENT = "shillops-open-connect";
 
+/** Only one ConnectWalletButton may portal the modal — AppShell + MobileNav both mount one. */
+let walletModalHost: symbol | null = null;
+/** Survives host remounts (hub lookup finishing) so the sheet does not vanish. */
+let walletModalOpen = false;
+
 /** Open the global connect-wallet modal (header ConnectWalletButton listens). */
 export function openConnectWallet() {
   if (typeof window === "undefined") return;
@@ -222,9 +227,27 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const [busy, setBusy] = useState(false);
   const [injected, setInjected] = useState<DiscoveredWallet[]>([]);
   const [mounted, setMounted] = useState(false);
+  const [ownsModal, setOwnsModal] = useState(false);
+  const hostId = useRef(Symbol("wallet-modal-host"));
+  /** Ignore backdrop dismiss right after open — Join's click can land on the new overlay. */
+  const openedAt = useRef(0);
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const id = hostId.current;
+    if (!walletModalHost) walletModalHost = id;
+    const mine = walletModalHost === id;
+    setOwnsModal(mine);
+    if (mine && walletModalOpen) {
+      openedAt.current = Date.now();
+      setOpen(true);
+    }
+    return () => {
+      if (walletModalHost === id) walletModalHost = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -240,15 +263,25 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   }, []);
 
   useEffect(() => {
-    const onOpen = () => setOpen(true);
+    if (!ownsModal) return;
+    const onOpen = () => {
+      openedAt.current = Date.now();
+      walletModalOpen = true;
+      setOpen(true);
+    };
     window.addEventListener(OPEN_CONNECT_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_CONNECT_EVENT, onOpen);
-  }, []);
+  }, [ownsModal]);
 
   useEffect(() => {
     if (!open) return;
     void discoverInjectedWallets().then(setInjected);
   }, [open]);
+
+  function closeModal() {
+    walletModalOpen = false;
+    setOpen(false);
+  }
 
   async function connectPhantomSolana() {
     const solana = readPhantomSolana();
@@ -257,7 +290,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     const connected = await siwsLogin(solana, "Phantom");
     setWallet(connected);
     setLabel("Phantom");
-    setOpen(false);
+    closeModal();
     setStatus("Solana wallet connected.");
   }
 
@@ -277,7 +310,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       const connected = await siweLogin(address, item.provider, item.name);
       setWallet(connected);
       setLabel(item.name);
-      setOpen(false);
+      closeModal();
       setStatus("Wallet connected.");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Connect failed.");
@@ -326,7 +359,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       const connected = await siweLogin(address, provider, peerName);
       setWallet(connected);
       setLabel(peerName);
-      setOpen(false);
+      closeModal();
       setStatus("Wallet connected.");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "WalletConnect failed.");
@@ -406,25 +439,43 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   }
 
   const modal =
-    open && mounted
+    open && mounted && ownsModal
       ? createPortal(
-          <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              if (busy) return;
+              if (Date.now() - openedAt.current < 450) return;
+              closeModal();
+            }}
+          >
             <div
-              className="card modal"
+              className="card modal wallet-modal"
               role="dialog"
               aria-modal="true"
               aria-label="Connect a wallet"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && !busy) setOpen(false);
+                if (e.key === "Escape" && !busy) closeModal();
               }}
             >
-              <h3>Connect a wallet</h3>
+              <div className="wallet-modal-head">
+                <h3>Connect a wallet</h3>
+                <button
+                  type="button"
+                  className="wallet-modal-x"
+                  aria-label="Close"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeModal();
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="wallet-modal-scroll">
               <p className="muted">
-                Phantom signs in with <strong>Solana</strong>. MetaMask / Trust / WalletConnect use Ethereum SIWE.
-                {PROJECT_ID && !PROJECT_ID.startsWith("placeholder")
-                  ? " Mobile QR covers EVM wallets."
-                  : " Mobile WalletConnect QR is unavailable on this build."}
+                Phantom signs in with Solana. Other wallets use Ethereum.
               </p>
               {(injected.length > 0 || phantomSolanaDetected()) && (
                 <>
@@ -486,12 +537,20 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 </button>
               </div>
               {injected.length === 0 && (
-                <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
+                <p className="muted">No browser wallet detected — pick one below.</p>
               )}
-              <button className="btn secondary" onClick={() => setOpen(false)}>
+              {status ? <p>{status}</p> : null}
+              </div>
+              <button
+                className="btn secondary wallet-modal-close"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeModal();
+                }}
+              >
                 Close
               </button>
-              <p>{status}</p>
             </div>
           </div>,
           document.body
@@ -519,7 +578,17 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   return (
     <span className="row" style={{ marginLeft: compact ? 0 : "auto" }}>
-      <button className={`btn${compact ? " btn-compact" : ""}`} disabled={busy} onClick={() => setOpen(true)}>
+      <button
+        className={`btn${compact ? " btn-compact" : ""}`}
+        disabled={busy}
+        onClick={() => {
+          if (ownsModal) {
+            openedAt.current = Date.now();
+            walletModalOpen = true;
+            setOpen(true);
+          } else openConnectWallet();
+        }}
+      >
         {compact ? "Connect" : "Connect wallet"}
       </button>
       {status && !open && <span className="muted">{status}</span>}

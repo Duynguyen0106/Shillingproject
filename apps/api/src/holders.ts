@@ -202,19 +202,37 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
       ownerAddress: item.account || null,
       amount: uiAmount,
       uiAmount: Number.isFinite(uiAmount) ? uiAmount : null,
-      pct: Number.isFinite(pctFrac) ? pctFrac * 100 : null,
+      pct: Number.isFinite(pctFrac) && pctFrac > 0 ? pctFrac * 100 : null,
       rank: index + 1
     };
   }).filter((h) => h.address);
 
   if (!holders.length) return null;
+  const filled = fillMissingHolderPct(holders);
   return {
     chainId: "solana",
     address: mint,
-    holders,
+    holders: filled.holders,
     source: "goplus",
-    pctBasis: "supply",
-    explorerUrl: solanaExplorerHolders(mint)
+    pctBasis: filled.recomputed ? "top_n" : "supply",
+    explorerUrl: solanaExplorerHolders(mint),
+    message: filled.recomputed
+      ? "Share % is of the listed top holders (provider supply % was missing)."
+      : undefined
+  };
+}
+
+function fillMissingHolderPct(holders: TokenHolder[]): { holders: TokenHolder[]; recomputed: boolean } {
+  const missing = holders.length > 0 && holders.every((h) => h.pct == null || h.pct === 0);
+  if (!missing) return { holders, recomputed: false };
+  const total = holders.reduce((sum, h) => sum + (h.uiAmount ?? h.amount ?? 0), 0);
+  if (!(total > 0)) return { holders, recomputed: false };
+  return {
+    recomputed: true,
+    holders: holders.map((h) => ({
+      ...h,
+      pct: ((h.uiAmount ?? h.amount ?? 0) / total) * 100
+    }))
   };
 }
 
@@ -336,8 +354,20 @@ async function fetchSolanaRpcHolders(mint: string): Promise<HoldersResult> {
     holders: [],
     source: "none",
     explorerUrl,
-    message: lastMessage
+    message: friendlyHolderError(lastMessage)
   };
+}
+
+function friendlyHolderError(raw: string | undefined): string {
+  const text = (raw || "").trim();
+  if (!text) return "Holder list unavailable right now. Open Explorer or retry.";
+  if (/429|rate.?limit/i.test(text)) {
+    return "Holder list is rate-limited right now. Retry in a moment, or open Explorer.";
+  }
+  if (/rpc/i.test(text)) {
+    return "Holder list unavailable right now. Retry, or open Explorer.";
+  }
+  return text;
 }
 
 async function fetchSolanaHolders(mint: string): Promise<HoldersResult> {
@@ -638,7 +668,7 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
       address: addr,
       holders: [],
       source: "none",
-      message: err instanceof Error ? err.message : "Holder fetch failed"
+      message: friendlyHolderError(err instanceof Error ? err.message : "Holder fetch failed")
     };
   }
 }

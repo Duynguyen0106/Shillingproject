@@ -69,6 +69,13 @@ type IntelResponse = {
 
 const MENTIONS_VISIBLE = 8;
 
+function formatHolderPct(pct: number | null | undefined): string {
+  if (pct == null || Number.isNaN(pct)) return "—";
+  if (pct > 0 && pct < 0.1) return "<0.1%";
+  if (pct < 1) return `${pct.toFixed(2)}%`;
+  return `${pct.toFixed(1)}%`;
+}
+
 function formatCompact(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   const trim1 = (value: number, suffix: string) => {
@@ -89,6 +96,18 @@ function timeAgo(iso: string): string {
   const hours = Math.floor(mins / 60);
   if (hours < 48) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
+}
+
+function friendlyHoldersMessage(raw?: string, error?: string): string {
+  const text = (raw || error || "").trim();
+  if (!text) return "No holder list for this chain yet — open the explorer link above.";
+  if (/429|rate.?limit/i.test(text)) {
+    return "Holder list is rate-limited right now. Retry in a moment, or open Explorer.";
+  }
+  if (/^rpc\b/i.test(text) || /\brpc\b/i.test(text)) {
+    return "Holder list unavailable right now. Retry, or open Explorer.";
+  }
+  return text;
 }
 
 function clipText(text: string, max = 160): string {
@@ -181,14 +200,31 @@ export default function CoinIntel({
     };
   }, [load]);
 
-  const holders = intel?.holders.holders ?? [];
+  const rawHolders = intel?.holders.holders ?? [];
+  const holdersNeedPct =
+    rawHolders.length > 0 && rawHolders.every((h) => h.pct == null || h.pct === 0);
+  const holderTotal = holdersNeedPct
+    ? rawHolders.reduce((sum, h) => sum + (h.uiAmount ?? h.amount ?? 0), 0)
+    : 0;
+  const holders =
+    holdersNeedPct && holderTotal > 0
+      ? rawHolders.map((h) => ({
+          ...h,
+          pct: ((h.uiAmount ?? h.amount ?? 0) / holderTotal) * 100
+        }))
+      : rawHolders;
   const kols = intel?.kols ?? [];
   const kolMentions = intel?.kolMentions ?? [];
   const kolMentionUrls = new Set(kolMentions.map((p) => p.url));
   const mentions = (intel?.mentions ?? []).filter((p) => !kolMentionUrls.has(p.url));
   const holdingMembers = intel?.holdingMembers ?? [];
   const explorerUrl = intel?.holders.explorerUrl;
-  const pctLabel = intel?.holders.pctBasis === "supply" ? "% of supply" : "% of top list";
+  const pctLabel =
+    holdersNeedPct && holderTotal > 0
+      ? "% of top list"
+      : intel?.holders.pctBasis === "supply"
+        ? "% of supply"
+        : "% of top list";
   const topShare = holders.slice(0, 10).reduce((sum, h) => sum + (h.pct ?? 0), 0);
   const displayTicker = (intel?.ticker || ticker || "").replace(/^\$/, "");
   const visibleMentions = showAllMentions ? mentions : mentions.slice(0, MENTIONS_VISIBLE);
@@ -227,7 +263,7 @@ export default function CoinIntel({
                   <span className="muted">#{h.rank}</span>
                   <code title={h.address}>{shortAddress(h.address)}</code>
                   <strong>{h.uiAmount != null ? formatCompact(h.uiAmount) : formatCompact(h.amount)}</strong>
-                  <span className="muted">{h.pct != null ? `${h.pct.toFixed(1)}%` : "—"}</span>
+                  <span className="muted">{formatHolderPct(h.pct)}</span>
                 </div>
               ))}
             </div>
@@ -240,9 +276,7 @@ export default function CoinIntel({
             ) : (
               <>
                 <p className="muted">
-                  {intel?.holders.message ||
-                    error ||
-                    "No holder list for this chain yet — open the explorer link above."}
+                  {friendlyHoldersMessage(intel?.holders.message, error)}
                 </p>
                 {(error || intel?.holders.message) && (
                   <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>

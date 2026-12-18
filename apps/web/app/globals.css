@@ -581,6 +581,49 @@ label {
   width: min(480px, 100%);
   max-height: 80vh;
   overflow: auto;
+  background: #0e1210;
+}
+.wallet-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.wallet-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.wallet-modal-head h3 {
+  margin: 0;
+}
+.wallet-modal-x {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #151a16;
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.wallet-modal-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+button.btn.secondary.wallet-modal-close {
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: 10px;
+  min-height: 44px;
+  background: #151a16;
+  border: 1px solid var(--border);
+  color: var(--text);
 }
 .wallet-grid {
   display: grid;
@@ -2315,11 +2358,13 @@ label {
   }
   .modal-backdrop {
     align-items: flex-end;
-    padding: 0;
+    padding: 0 0 calc(var(--nav-mobile-bottom, 68px) + env(safe-area-inset-bottom, 0px));
   }
   .modal-backdrop .modal {
     border-radius: 16px 16px 0 0;
-    max-height: 85vh;
+    max-height: calc(100dvh - var(--nav-mobile-top, 56px) - var(--nav-mobile-bottom, 68px) - env(safe-area-inset-bottom, 0px));
+    overflow: auto;
+    padding-bottom: 16px;
   }
 }
 
@@ -2658,7 +2703,17 @@ label {
     overflow-wrap: anywhere;
   }
   .modal {
-    max-height: min(85vh, 85dvh);
+    max-height: calc(
+      100dvh - var(--nav-mobile-top, 56px) - var(--nav-mobile-bottom, 68px) - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px) - 8px
+    );
+  }
+  .modal-backdrop .modal,
+  .modal-backdrop .wallet-modal {
+    background: #0e1210;
+  }
+  .wallet-modal {
+    max-height: inherit;
   }
   .bottom-nav-label {
     font-size: 0.8rem;
@@ -3583,6 +3638,33 @@ label {
 .coin-hub-status {
   margin-top: 12px;
 }
+.coin-hub-status-inline {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.coin-hub-chg-window {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.coin-hub-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.coin-hub-missing-ca {
+  display: block;
+  word-break: break-all;
+}
+.coin-hub-missing-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coin-hub-xbind input {
+  font-size: 16px;
+}
 .coin-hub-skeleton {
   display: flex;
   flex-direction: column;
@@ -3837,7 +3919,7 @@ label {
 }
 @media (max-width: 640px) {
   .holder-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto auto;
     gap: 8px;
   }
   .holder-row strong {
@@ -3847,6 +3929,9 @@ label {
   .holder-row span:last-child {
     min-width: 3.2rem;
     text-align: right;
+  }
+  .coin-hub-chart .dex-chart {
+    height: 280px;
   }
   .coin-intel-head {
     flex-wrap: wrap;
