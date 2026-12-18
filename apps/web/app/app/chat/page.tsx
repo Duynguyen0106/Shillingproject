@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import ConnectWalletButton from "../../ConnectWalletButton";
@@ -108,7 +108,7 @@ function kindLabel(kind?: string | null): string {
   return kind || "Post";
 }
 
-export default function CommunityRoomPage() {
+function CommunityRoomInner() {
   const { connected } = useConnectedWallet();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -665,5 +665,19 @@ export default function CommunityRoomPage() {
 
       {status && data ? <p className="muted room-status">{status}</p> : null}
     </main>
+  );
+}
+
+export default function CommunityRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="container chat-page room-page room-page-lobby">
+          <div className="cl-loading">Loading rooms…</div>
+        </main>
+      }
+    >
+      <CommunityRoomInner />
+    </Suspense>
   );
 }
