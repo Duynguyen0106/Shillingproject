@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { API_BASE } from "../lib/config";
 import { getStoredCommunityId } from "../lib/community";
@@ -208,6 +208,9 @@ async function siwsLogin(provider: SolanaProvider, walletLabel = "Phantom") {
 
 export const OPEN_CONNECT_EVENT = "shillops-open-connect";
 
+/** Only one ConnectWalletButton may portal the modal — AppShell + MobileNav both mount one. */
+let walletModalHost: symbol | null = null;
+
 /** Open the global connect-wallet modal (header ConnectWalletButton listens). */
 export function openConnectWallet() {
   if (typeof window === "undefined") return;
@@ -222,9 +225,20 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const [busy, setBusy] = useState(false);
   const [injected, setInjected] = useState<DiscoveredWallet[]>([]);
   const [mounted, setMounted] = useState(false);
+  const [ownsModal, setOwnsModal] = useState(false);
+  const hostId = useRef(Symbol("wallet-modal-host"));
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const id = hostId.current;
+    if (!walletModalHost) walletModalHost = id;
+    setOwnsModal(walletModalHost === id);
+    return () => {
+      if (walletModalHost === id) walletModalHost = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -240,10 +254,11 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   }, []);
 
   useEffect(() => {
+    if (!ownsModal) return;
     const onOpen = () => setOpen(true);
     window.addEventListener(OPEN_CONNECT_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_CONNECT_EVENT, onOpen);
-  }, []);
+  }, [ownsModal]);
 
   useEffect(() => {
     if (!open) return;
@@ -406,7 +421,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   }
 
   const modal =
-    open && mounted
+    open && mounted && ownsModal
       ? createPortal(
           <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
             <div
@@ -538,7 +553,14 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   return (
     <span className="row" style={{ marginLeft: compact ? 0 : "auto" }}>
-      <button className={`btn${compact ? " btn-compact" : ""}`} disabled={busy} onClick={() => setOpen(true)}>
+      <button
+        className={`btn${compact ? " btn-compact" : ""}`}
+        disabled={busy}
+        onClick={() => {
+          if (ownsModal) setOpen(true);
+          else openConnectWallet();
+        }}
+      >
         {compact ? "Connect" : "Connect wallet"}
       </button>
       {status && !open && <span className="muted">{status}</span>}
