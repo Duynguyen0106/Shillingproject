@@ -1,10 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import RoomRaidStrip from "./RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "./RoomRaidTargets";
 import { startRaidFromXUrl } from "../lib/raidStart";
 import type { FocusRaid } from "../lib/shillAction";
+import { clearFocus } from "../lib/shillAction";
 
 type RecentPost = {
   id: string;
@@ -15,8 +15,9 @@ type RecentPost = {
 };
 
 /**
- * Always-visible Raids section above chat: live Join-raid strip first,
- * then paste / Top 100 targets when idle (or retarget when you can steer).
+ * Raids section above chat.
+ * Idle: paste / Top 100 / recent posts to start a raid.
+ * Live: strip lives in the sticky pin; this panel collapses to Raid options (steer).
  */
 export default function RoomRaidPanel({
   communityId,
@@ -45,10 +46,12 @@ export default function RoomRaidPanel({
 }) {
   const [pasteUrl, setPasteUrl] = useState("");
   const [pasteBusy, setPasteBusy] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
   const focusLive = Boolean(focus);
   const canPaste = !focusLive || canSteer;
   const showTargets = targets.length > 0 && (!focusLive || canSteer);
   const idlePosts = !focusLive ? recentPosts.slice(0, 4) : [];
+  const hasSteerOptions = focusLive && (canPaste || canSteer || showTargets);
 
   async function submitPaste(event: FormEvent) {
     event.preventDefault();
@@ -73,6 +76,18 @@ export default function RoomRaidPanel({
     );
   }
 
+  async function clear() {
+    setClearBusy(true);
+    const result = await clearFocus(communityId);
+    setClearBusy(false);
+    if (!result.ok) {
+      onStatus(result.error || "Could not clear the raid.");
+      return;
+    }
+    onFocusChange(null);
+    onStatus("Focus raid cleared.");
+  }
+
   const pasteForm = canPaste ? (
     <form className="room-raid-paste" onSubmit={(e) => void submitPaste(e)}>
       <label className="room-raid-paste-label" htmlFor="room-raid-x-url">
@@ -95,28 +110,56 @@ export default function RoomRaidPanel({
     </form>
   ) : null;
 
+  /* Live raid: pin owns Join/proof/status — panel is steer-only options. */
+  if (focusLive) {
+    if (!hasSteerOptions) return null;
+    return (
+      <section
+        id="room-raids"
+        className="room-raid-panel room-raid-panel-live room-raid-panel-options"
+        aria-label="Raid options"
+      >
+        <details className="room-raid-retarget room-raid-options">
+          <summary>Raid options</summary>
+          <div className="room-raid-options-body">
+            {canSteer ? (
+              <button
+                className="btn secondary btn-compact"
+                type="button"
+                disabled={clearBusy}
+                onClick={() => void clear()}
+              >
+                {clearBusy ? "…" : "Clear raid"}
+              </button>
+            ) : null}
+            {pasteForm}
+            {showTargets ? (
+              <RoomRaidTargets
+                communityId={communityId}
+                targets={targets}
+                weekKey={weekKey}
+                focusLive={focusLive}
+                canSteer={canSteer}
+                onFocusChange={onFocusChange}
+                onStatus={onStatus}
+              />
+            ) : null}
+          </div>
+        </details>
+      </section>
+    );
+  }
+
   return (
-    <section id="room-raids" className={`room-raid-panel${focusLive ? " room-raid-panel-live" : ""}`} aria-label="Raids">
+    <section id="room-raids" className="room-raid-panel" aria-label="Raids">
       <div className="room-raid-panel-head">
         <strong>Raids</strong>
-        {focusLive ? (
-          <span className="badge paid">Live</span>
-        ) : showTargets ? (
+        {showTargets ? (
           <span className="badge">{targets.length} targets</span>
         ) : (
           <span className="muted room-raid-panel-hint">Start one</span>
         )}
       </div>
-
-      {focus && (
-        <RoomRaidStrip
-          communityId={communityId}
-          focus={focus}
-          canSteer={canSteer}
-          onFocusChange={onFocusChange}
-          onStatus={onStatus}
-        />
-      )}
 
       {status ? (
         <p
@@ -127,15 +170,7 @@ export default function RoomRaidPanel({
         </p>
       ) : null}
 
-      {/* When a raid is live, keep Join raid primary — tuck retarget away. */}
-      {focusLive && canPaste ? (
-        <details className="room-raid-retarget">
-          <summary>Retarget raid</summary>
-          {pasteForm}
-        </details>
-      ) : (
-        pasteForm
-      )}
+      {pasteForm}
 
       {showTargets && (
         <RoomRaidTargets
@@ -149,7 +184,7 @@ export default function RoomRaidPanel({
         />
       )}
 
-      {!focusLive && idlePosts.length > 0 && onRaidPost && (
+      {idlePosts.length > 0 && onRaidPost && (
         <div className="room-raid-empty">
           <p className="muted room-raid-empty-copy">Or start from a recent post:</p>
           <div className="room-raid-empty-list">

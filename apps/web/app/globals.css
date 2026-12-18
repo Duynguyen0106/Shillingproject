@@ -4026,6 +4026,7 @@ label {
   gap: 10px;
   /* Fill viewport under mobile top + bottom chrome so chat is always reachable */
   min-height: calc(100dvh - var(--nav-mobile-top) - var(--nav-mobile-bottom) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  scroll-padding-top: calc(var(--nav-mobile-top, 56px) + env(safe-area-inset-top, 0px) + 8px);
 }
 .room-coin-header {
   display: flex;
@@ -4171,6 +4172,23 @@ label {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+.room-raid-panel-options {
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 8px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.room-raid-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 10px 10px;
+}
+.room-raid-options .room-raid-paste {
+  padding: 0;
+}
 .room-raid-status {
   margin: 0;
   padding: 8px 10px;
@@ -4287,6 +4305,19 @@ label {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
+.room-buy-ticker-collapsed > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  color: var(--muted, #9aa3ad);
+}
+.room-buy-ticker-collapsed > summary::-webkit-details-marker {
+  display: none;
+}
+.room-buy-ticker-collapsed[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
 .room-buy-ticker-rail {
   display: flex;
   gap: 8px;
@@ -4322,6 +4353,71 @@ label {
   background: color-mix(in srgb, var(--accent-muted) 40%, var(--surface));
   flex: 0 0 auto;
 }
+.room-raid-sticky {
+  position: sticky;
+  top: calc(var(--nav-mobile-top, 56px) + env(safe-area-inset-top, 0px));
+  z-index: 28;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius) + 2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  /* Fully opaque — never mix with --accent-muted (#b8ff2e1f has alpha). */
+  background: #121812;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--border) 80%, transparent),
+    0 10px 24px rgba(0, 0, 0, 0.55);
+}
+.room-raid-sticky .room-raid-actions {
+  margin: 4px 0 0;
+  gap: 8px;
+}
+.room-raid-sticky .room-raid-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.room-raid-sticky .room-raid-actions .btn:not(.secondary) {
+  min-height: 40px;
+  padding-inline: 16px;
+  flex: 1.4 1 auto;
+}
+.room-raid-sticky .room-raid-actions .btn.secondary {
+  min-height: 40px;
+  flex: 0.8 1 auto;
+}
+.room-raid-proof {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.room-raid-sticky .room-raid-proof {
+  margin-top: 6px;
+  gap: 2px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact {
+  gap: 6px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact input {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.room-raid-sticky .room-raid-proof .proof-paste.compact .btn {
+  min-height: 36px;
+  padding-inline: 12px;
+}
+.room-raid-proof-label {
+  margin: 0;
+  font-size: 0.78rem;
+}
+.room-raid-pin-status {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  background: #0e1210;
+  border: 1px solid var(--border);
+}
 .room-raid-strip-top {
   display: flex;
   flex-wrap: wrap;
@@ -4329,6 +4425,9 @@ label {
   justify-content: space-between;
   gap: 6px 10px;
   margin-bottom: 6px;
+}
+.room-raid-sticky .room-raid-strip-top {
+  margin-bottom: 4px;
 }
 .room-raid-strip-title {
   display: flex;
@@ -4588,6 +4687,26 @@ label {
 .chat-bubble-action:focus-visible {
   color: inherit;
   border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+button.chat-bubble-action-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--accent);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+}
+button.chat-bubble-action-btn:hover,
+button.chat-bubble-action-btn:focus-visible {
+  border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+button.chat-bubble-action-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 .chat-bubble-meta {
   display: flex;

@@ -8,6 +8,7 @@ import EmptyState from "../../EmptyState";
 import RoomBuyTicker, { type BuyTapeItem } from "../../RoomBuyTicker";
 import RoomJoinedList from "../../RoomJoinedList";
 import RoomRaidPanel from "../../RoomRaidPanel";
+import RoomRaidStrip from "../../RoomRaidStrip";
 import type { RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
 import { API_BASE } from "../../../lib/config";
@@ -18,6 +19,7 @@ import { extractXStatusUrl } from "../../../lib/playbook";
 import { startRaidFromXUrl } from "../../../lib/raidStart";
 import {
   FOCUS_EVENT,
+  PROOF_EVENT,
   type FocusRaid,
   runFocus,
   runShill
@@ -161,6 +163,7 @@ function CommunityRoomInner() {
   const [busy, setBusy] = useState(false);
   const [joining, setJoining] = useState(false);
   const [postBusy, setPostBusy] = useState<string | null>(null);
+  const [bubbleRaidBusy, setBubbleRaidBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [roomLoading, setRoomLoading] = useState(false);
   const [liveBuys, setLiveBuys] = useState<BuyTapeItem[]>([]);
@@ -255,6 +258,39 @@ function CommunityRoomInner() {
     window.addEventListener(FOCUS_EVENT, onFocus);
     return () => window.removeEventListener(FOCUS_EVENT, onFocus);
   }, []);
+
+  useEffect(() => {
+    const onProof = (message: Event) => {
+      const event = (
+        message as CustomEvent<{
+          communityId?: string;
+          postId?: string;
+          you?: boolean;
+          provedCount?: number;
+          liveProvedCount?: number;
+        }>
+      ).detail;
+      if (event?.communityId && event.communityId !== getStoredCommunityId()) return;
+      setFocus((current) => {
+        if (!current || (event?.postId && current.postId !== event.postId)) return current;
+        return {
+          ...current,
+          youProved: event?.you ? true : current.youProved,
+          provedCount: typeof event?.provedCount === "number" ? event.provedCount : current.provedCount,
+          liveProvedCount:
+            typeof event?.liveProvedCount === "number" ? event.liveProvedCount : current.liveProvedCount
+        };
+      });
+    };
+    window.addEventListener(PROOF_EVENT, onProof);
+    return () => window.removeEventListener(PROOF_EVENT, onProof);
+  }, []);
+
+  useEffect(() => {
+    if (!status || /connect|sign in|session expired|failed|could not/i.test(status)) return;
+    const timer = window.setTimeout(() => setStatus(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   useEffect(() => {
     if (!inRoom) {
@@ -519,6 +555,29 @@ function CommunityRoomInner() {
     setStatus(`Shilled @${post.authorHandle} — paste YOUR reply URL in the raid strip.`);
   }
 
+  async function joinRaidFromBubble(msg: ChatMessage) {
+    const postId = typeof msg.meta?.postId === "string" ? msg.meta.postId : "";
+    if (!communityId || !postId) return;
+    setBubbleRaidBusy(msg.id);
+    const result = await runShill({ communityId, postId });
+    setBubbleRaidBusy(null);
+    if (!result.ok) {
+      setStatus(result.error || "Could not claim this raid.");
+      if (result.focus) setFocus(result.focus);
+      return;
+    }
+    if (result.focus) {
+      setFocus({ ...result.focus, youShilled: true });
+    } else if (focus?.postId === postId) {
+      setFocus({ ...focus, youShilled: true });
+    }
+    setStatus(
+      result.alreadyShilled
+        ? "Already shilled — paste YOUR reply URL on the raid pin."
+        : "Talk track copied. Reply on X, then paste YOUR reply URL on the raid pin."
+    );
+  }
+
   if (!inRoom) {
     return (
       <main className="container chat-page room-page room-page-lobby">
@@ -644,14 +703,6 @@ function CommunityRoomInner() {
         </section>
       )}
 
-      {data?.member && communityId && (
-        <RoomBuyTicker
-          communityId={communityId}
-          ticker={data.community.ticker}
-          liveBuys={liveBuys}
-        />
-      )}
-
       {!connected && communityId && data && (
         <div className="card room-join-card">
           <p className="muted" style={{ margin: 0 }}>
@@ -669,7 +720,16 @@ function CommunityRoomInner() {
         </div>
       )}
 
-      {data?.member && (
+      {/* Idle: buy tape + full Raids above chat. Live: sticky pin first so Join stays in viewport. */}
+      {data?.member && !focusLive && communityId && (
+        <RoomBuyTicker
+          communityId={communityId}
+          ticker={data.community.ticker}
+          liveBuys={liveBuys}
+        />
+      )}
+
+      {data?.member && !focusLive && (
         <RoomRaidPanel
           communityId={communityId}
           focus={focus}
@@ -679,6 +739,17 @@ function CommunityRoomInner() {
           recentPosts={posts}
           postBusy={postBusy}
           onRaidPost={(post) => void raidPost(post)}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+          status={status}
+        />
+      )}
+
+      {data?.member && focus && (
+        <RoomRaidStrip
+          sticky
+          communityId={communityId}
+          focus={focus}
           onFocusChange={setFocus}
           onStatus={setStatus}
           status={status}
@@ -695,6 +766,15 @@ function CommunityRoomInner() {
               const txHref = msg.kind === "BUY" ? solscanTxUrl(msg.meta?.txSig) : null;
               const raidHref =
                 msg.kind === "RAID" && typeof msg.meta?.url === "string" ? msg.meta.url : null;
+              const raidEvent = typeof msg.meta?.event === "string" ? msg.meta.event : "";
+              const raidPostId = typeof msg.meta?.postId === "string" ? msg.meta.postId : "";
+              const showJoinRaid =
+                msg.kind === "RAID" && raidEvent === "raid_started" && Boolean(raidPostId);
+              const joinLabel =
+                showJoinRaid && focus?.postId === raidPostId && focus.youShilled
+                  ? "Shill again"
+                  : "Join raid";
+              const showActions = Boolean(txHref || raidHref || showJoinRaid);
               return (
                 <article key={msg.id} className={bubbleClass(msg)}>
                   <div className="chat-bubble-meta">
@@ -702,8 +782,18 @@ function CommunityRoomInner() {
                     <span className="muted">{timeLabel(msg.createdAt)}</span>
                   </div>
                   <p className="chat-bubble-body">{msg.body}</p>
-                  {(txHref || raidHref) && (
+                  {showActions && (
                     <div className="chat-bubble-actions">
+                      {showJoinRaid && (
+                        <button
+                          type="button"
+                          className="chat-bubble-action chat-bubble-action-btn"
+                          disabled={bubbleRaidBusy === msg.id}
+                          onClick={() => void joinRaidFromBubble(msg)}
+                        >
+                          {bubbleRaidBusy === msg.id ? "…" : joinLabel}
+                        </button>
+                      )}
                       {txHref && (
                         <a className="chat-bubble-action" href={txHref} target="_blank" rel="noreferrer">
                           View tx ↗
@@ -742,6 +832,32 @@ function CommunityRoomInner() {
             </button>
           </form>
         </section>
+      )}
+
+      {/* Live declutter: tape + steer options sit below chat so pin + stream own the first viewport. */}
+      {data?.member && focusLive && communityId && (
+        <RoomBuyTicker
+          communityId={communityId}
+          ticker={data.community.ticker}
+          liveBuys={liveBuys}
+          collapsed
+        />
+      )}
+
+      {data?.member && focusLive && (
+        <RoomRaidPanel
+          communityId={communityId}
+          focus={focus}
+          canSteer={canSteer}
+          targets={raidTargets}
+          weekKey={weekKey}
+          recentPosts={posts}
+          postBusy={postBusy}
+          onRaidPost={(post) => void raidPost(post)}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+          status=""
+        />
       )}
 
       {data?.member && (
