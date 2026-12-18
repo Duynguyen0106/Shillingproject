@@ -200,6 +200,8 @@ model GlobalKol {
   statusesCount    Int?
   verified         Boolean   @default(false)
   active           Boolean   @default(true)
+  /// person = individual KOL; org = exchange, chain, DEX, or news account.
+  kind             String    @default("person")
   /// Rank within the current weekly Top 100 (1 = highest attention).
   rank             Int?
   /// Composite attention score for weekly re-rank (followers + recent engagement).
