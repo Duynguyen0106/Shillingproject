@@ -1,30 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { API_BASE } from "../../../../lib/config";
 import { storeCommunity } from "../../../../lib/community";
 import { formatRemaining } from "../../../../lib/missionTime";
 import { authHeaders, getStoredWallet, shortAddress } from "../../../../lib/session";
 import { useConnectedWallet } from "../../../../lib/useConnectedWallet";
-import ConnectWalletButton from "../../../ConnectWalletButton";
+import { openConnectWallet } from "../../../ConnectWalletButton";
 import FocusRaidCard from "../../../FocusRaidCard";
 import CoinIntel from "./CoinIntel";
 import type { FocusRaid } from "../../../../lib/shillAction";
-
-function ShareCommunityBtn({ ticker, communityUrl }: { ticker: string; communityUrl: string }) {
-  const text = `Raiding $${ticker} on ShillBuff — mint hub + community room.\n\n${communityUrl}`;
-  return (
-    <a
-      href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`}
-      target="_blank"
-      rel="noreferrer"
-      className="btn share-on-x-btn"
-    >
-      Share on X
-    </a>
-  );
-}
 
 type TrustReport = {
   level: "ok" | "caution" | "high-risk";
@@ -170,6 +156,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const [busy, setBusy] = useState(false);
   const [xUrl, setXUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  const pendingJoin = useRef(false);
 
   useEffect(() => {
     const load = async () => {
@@ -220,23 +207,26 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   }, [data?.community?.id]);
 
   async function bindCommunity() {
-    if (!wallet) {
-      setStatus("Connect a wallet first.");
+    const activeWallet = wallet || getStoredWallet();
+    if (!activeWallet) {
+      pendingJoin.current = true;
+      setStatus("Connect a wallet to join this community.");
+      openConnectWallet();
       return;
     }
     setBusy(true);
-    setStatus("Starting this mint’s community…");
+    setStatus("Joining community…");
     const res = await fetch(`${API_BASE}/communities/from-token`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
         chainId: chain,
         contractAddress: address,
-        wallet: getStoredWallet()
+        wallet: activeWallet
       })
     });
     if (!res.ok) {
-      setStatus("Could not create the community. Connect and try again.");
+      setStatus("Could not join the community. Connect and try again.");
       setBusy(false);
       return;
     }
@@ -265,6 +255,13 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       window.location.href = "/app/chat";
     }, 400);
   }
+
+  useEffect(() => {
+    if (!connected || !pendingJoin.current) return;
+    pendingJoin.current = false;
+    void bindCommunity();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resume join once after connect
+  }, [connected, wallet]);
 
   async function claimLead() {
     const communityId = data?.community?.id;
@@ -430,9 +427,13 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       {token && (
         <section className="card coin-hub-identity" aria-label="Mint market data">
           <div className="row coin-hub-identity-top">
-            {token.imageUrl && (
+            {token.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={token.imageUrl} alt="" width={48} height={48} className="coin-hub-logo" />
+              <img src={token.imageUrl} alt="" width={56} height={56} className="coin-hub-logo" />
+            ) : (
+              <div className="coin-hub-logo coin-hub-logo-fallback" aria-hidden>
+                $
+              </div>
             )}
             <div className="coin-hub-identity-meta">
               <div className="row coin-hub-badges">
@@ -460,6 +461,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                     Trust: {trustLabel(trust.level)}
                   </span>
                 )}
+                {isMember ? <span className="badge ok">Joined</span> : null}
               </div>
               <div className="coin-hub-price-line">
                 <strong className="coin-hub-price">{formatPrice(token.priceUsd)}</strong>
@@ -494,9 +496,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </div>
 
           {trust && trust.level !== "ok" && trust.reasons[0] ? (
-            <p className="coin-hub-trust-inline muted" role="status">
+            <p className="coin-hub-trust-inline" role="status">
               {trust.reasons[0]}
-              {trust.reasons.length > 1 ? " · See trust signals below." : ""}
             </p>
           ) : null}
 
@@ -524,14 +525,36 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               </a>
             ))}
           </div>
-          <p className="muted coin-hub-warning">
-            Match this CA — Telegram/Discord names can be cloned.
-          </p>
+
+          <div className="coin-hub-join">
+            {isMember ? (
+              <Link className="btn coin-hub-join-btn" href="/app/chat">
+                Open room
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="btn coin-hub-join-btn"
+                disabled={busy}
+                onClick={() => void bindCommunity()}
+              >
+                {busy ? "Joining…" : "Join community"}
+              </button>
+            )}
+            <p className="muted coin-hub-join-hint">
+              {isMember
+                ? "You’re in — open the room for chat and raids."
+                : connected
+                  ? community
+                    ? `${(community.memberCount ?? 0).toLocaleString()} members · join to raid this mint`
+                    : "First joiner binds this CA to the ShillBuff room."
+                  : "Connect a wallet to join — we’ll ask you next."}
+            </p>
+          </div>
         </section>
       )}
 
-      {/* Primary job: start / join / open the community room */}
-      {community ? (
+      {community && (isMember || connected) ? (
         <section className="card coin-hub-community" aria-label="Community">
           <div className="row coin-intel-head">
             <div>
@@ -582,14 +605,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           )}
 
           <div className="row coin-hub-cta-row">
-            {!connected && <ConnectWalletButton />}
-            {connected && !isMember && (
-              <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>
-                Join & open room
-              </button>
-            )}
             {isMember && (
-              <Link className="btn" href="/app/chat">
+              <Link className="btn secondary" href="/app/chat">
                 Open room
               </Link>
             )}
@@ -602,25 +619,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>
                 Resign CTO
               </button>
-            )}
-          </div>
-          <p className="muted coin-hub-cta-hint">
-            Room = chat, X talk, and raids for this contract. Hub stays the mint intel page.
-          </p>
-        </section>
-      ) : token ? (
-        <section className="card coin-hub-community" aria-label="Start community">
-          <h3>No community yet</h3>
-          <p className="muted">
-            First wallet to start binds this CA to the only ShillBuff room — chat, X talk, raids.
-          </p>
-          <div className="row coin-hub-cta-row">
-            {connected ? (
-              <button className="btn" disabled={busy} onClick={() => void bindCommunity()}>
-                Start community room
-              </button>
-            ) : (
-              <ConnectWalletButton />
             )}
           </div>
         </section>
@@ -704,25 +702,11 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </details>
       )}
 
-      {token && (
-        <div className="card community-share-card">
-          <h3>{community ? "Invite raiders" : "Share this mint"}</h3>
-          <p className="muted">
-            {community
-              ? "Share this mint hub so wallets land on the same contract."
-              : "Send the hub link — Start binds the community after connect."}
-          </p>
-          <div className="row coin-hub-cta-row">
-            <ShareCommunityBtn
-              ticker={token.symbol}
-              communityUrl={typeof window !== "undefined" ? window.location.href : ""}
-            />
-            <Link href="/app/leaderboard" className="btn secondary">
-              Back to trending
-            </Link>
-          </div>
-        </div>
-      )}
+      <div className="row coin-hub-footer-nav">
+        <Link href="/app/leaderboard" className="btn secondary">
+          Back to trending
+        </Link>
+      </div>
 
       {status && <p className="coin-hub-status">{status}</p>}
     </main>
