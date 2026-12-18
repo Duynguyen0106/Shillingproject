@@ -9,6 +9,7 @@ export type KolDirectoryFilters = {
   minAttention?: number;
   /** When false, follower chips must not hide the whole list. */
   statsReady?: boolean;
+  qualityReady?: boolean;
 };
 
 export type KolDirectoryRow = {
@@ -31,6 +32,7 @@ export function filterKolDirectory<T extends KolDirectoryRow>(
   const minFollowers = Math.max(0, filters.minFollowers ?? 0);
   const minAttention = Math.max(0, filters.minAttention ?? 0);
   const statsReady = filters.statsReady !== false;
+  const qualityReady = filters.qualityReady !== false;
 
   return kols.filter((kol) => {
     if (q) {
@@ -39,8 +41,8 @@ export function filterKolDirectory<T extends KolDirectoryRow>(
     }
     if (kind !== "all" && (kol.kind === "org" ? "org" : "person") !== kind) return false;
     if (statsReady && minFollowers > 0 && (kol.followers ?? 0) < minFollowers) return false;
-    if (filters.verifiedOnly && !kol.verified) return false;
-    if (filters.activeThisWeek && (kol.posts7d ?? 0) <= 0) return false;
+    if (qualityReady && filters.verifiedOnly && !kol.verified) return false;
+    if (qualityReady && filters.activeThisWeek && (kol.posts7d ?? 0) <= 0) return false;
     if (minAttention > 0 && (kol.attentionScore ?? 0) < minAttention) return false;
     return true;
   });

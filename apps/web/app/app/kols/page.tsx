@@ -54,7 +54,8 @@ function WeeklyKolsInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const query = searchParams.get("q") || "";
+  const urlQuery = searchParams.get("q") || "";
+  const [query, setQuery] = useState(urlQuery);
   const kindParam = searchParams.get("kind");
   const kind = kindParam === "person" || kindParam === "org" ? kindParam : "all";
   const minFollowers = Number(searchParams.get("minFollowers") || 0) || 0;
@@ -98,8 +99,22 @@ function WeeklyKolsInner() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setQuery(urlQuery);
+  }, [urlQuery]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (query === urlQuery) return;
+      setFilter({ q: query || null });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query, urlQuery, setFilter]);
+
   const statsReady = Boolean(data?.statsReady);
   const hasScores = (data?.kols ?? []).some((k) => (k.attentionScore ?? 0) > 0);
+  const qualityReady =
+    (data?.kols ?? []).some((k) => k.verified) || (data?.kols ?? []).some((k) => (k.posts7d ?? 0) > 0);
   const filtersActive =
     Boolean(query.trim()) ||
     kind !== "all" ||
@@ -117,9 +132,10 @@ function WeeklyKolsInner() {
         verifiedOnly,
         activeThisWeek,
         minAttention: hasScores ? minAttention : 0,
-        statsReady
+        statsReady,
+        qualityReady
       }),
-    [data?.kols, query, kind, minFollowers, verifiedOnly, activeThisWeek, minAttention, hasScores, statsReady]
+    [data?.kols, query, kind, minFollowers, verifiedOnly, activeThisWeek, minAttention, hasScores, statsReady, qualityReady]
   );
 
   return (
@@ -151,7 +167,7 @@ function WeeklyKolsInner() {
         <input
           className="input discover-search"
           value={query}
-          onChange={(e) => setFilter({ q: e.target.value || null })}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Search handle or name…"
           aria-label="Search KOLs"
         />
@@ -219,9 +235,9 @@ function WeeklyKolsInner() {
           )}
         </div>
 
-        {data && !statsReady && (
+        {data && (!statsReady || !qualityReady) && (
           <p className="muted kol-filter-note">
-            Profile stats are still loading, so follower filters stay off until counts arrive.
+            Profile stats are still loading, so follower, verified, and activity filters stay off until counts arrive.
           </p>
         )}
       </div>

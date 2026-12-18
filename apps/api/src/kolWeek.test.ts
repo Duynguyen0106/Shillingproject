@@ -112,6 +112,15 @@ describe("filterKolDirectory", () => {
     ]);
   });
 
+  it("does not apply verified or activity filters before quality stats exist", () => {
+    expect(
+      filterKolDirectory(
+        rows.map((row) => ({ ...row, verified: false, posts7d: 0 })),
+        { verifiedOnly: true, activeThisWeek: true, qualityReady: false }
+      )
+    ).toHaveLength(3);
+  });
+
   it("does not apply follower floors before profile stats exist", () => {
     expect(
       filterKolDirectory(
