@@ -199,6 +199,14 @@ async function siwsLogin(provider: SolanaProvider, walletLabel = "Phantom") {
   return finishLogin(token, user, walletLabel);
 }
 
+export const OPEN_CONNECT_EVENT = "shillops-open-connect";
+
+/** Open the global connect-wallet modal (header ConnectWalletButton listens). */
+export function openConnectWallet() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(OPEN_CONNECT_EVENT));
+}
+
 export default function ConnectWalletButton({ compact = false }: { compact?: boolean }) {
   const [wallet, setWallet] = useState("");
   const [label, setLabel] = useState("");
@@ -220,6 +228,12 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
     sync();
     window.addEventListener("shillops-session", sync);
     return () => window.removeEventListener("shillops-session", sync);
+  }, []);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_CONNECT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_CONNECT_EVENT, onOpen);
   }, []);
 
   useEffect(() => {

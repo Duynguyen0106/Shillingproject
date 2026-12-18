@@ -231,16 +231,27 @@ export default function CoinIntel({
                 </div>
               ))}
             </div>
-            {intel?.holders.message && <p className="muted">{intel.holders.message}</p>}
+            {intel?.holders.message && <p className="muted coin-holders-note">{intel.holders.message}</p>}
           </>
         ) : (
-          <>
-            {intel?.holders.message && <p className="muted">{intel.holders.message}</p>}
-            {!intel?.holders.message && !loading && !error && (
-              <p className="muted">No holder list for this chain yet — open the explorer link above.</p>
+          <div className="coin-holders-empty">
+            {loading ? (
+              <p className="muted">Loading holders…</p>
+            ) : (
+              <>
+                <p className="muted">
+                  {intel?.holders.message ||
+                    error ||
+                    "No holder list for this chain yet — open the explorer link above."}
+                </p>
+                {(error || intel?.holders.message) && (
+                  <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+                    Retry
+                  </button>
+                )}
+              </>
             )}
-            {loading && <p className="muted">Loading holders…</p>}
-          </>
+          </div>
         )}
       </div>
 
@@ -379,10 +390,12 @@ export default function CoinIntel({
           )}
         </div>
       ) : (
-        <p className="muted coin-intel-quiet">
-          No recent X mentions of {displayTicker ? `$${displayTicker}` : "this mint"} yet.
-          {intel?.provider === "none" ? " Live X search isn’t configured on this server." : ""}
-        </p>
+        <div className="card coin-intel-card coin-mentions-quiet">
+          <p className="muted coin-intel-quiet">
+            No recent X mentions of {displayTicker ? `$${displayTicker}` : "this mint"} yet.
+            {intel?.provider === "none" ? " Live X search isn’t configured on this server." : ""}
+          </p>
+        </div>
       )}
     </section>
   );
