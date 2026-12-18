@@ -19,7 +19,7 @@
   --radius: 10px;
   /* --font-display / --font-body / --font-mono set by next/font on <html> */
   --nav-mobile-top: 56px;
-  --nav-mobile-bottom: 60px;
+  --nav-mobile-bottom: 68px;
 }
 
 * {
@@ -739,7 +739,7 @@ label {
     left: 12px;
     right: 12px;
     width: auto;
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--nav-mobile-bottom) + 8px + env(safe-area-inset-bottom, 0px));
     z-index: 180;
   }
 }
@@ -2425,35 +2425,38 @@ label {
 ───────────────────────────────────────────────────────────────────*/
 .mobile-bottom-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
-  min-height: 60px;
-  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  min-height: var(--nav-mobile-bottom);
+  height: calc(var(--nav-mobile-bottom) + env(safe-area-inset-bottom, 0px));
   background: var(--ink);
   border-top: 1px solid var(--border);
   display: flex; align-items: stretch;
-  padding: 0 max(2px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(2px, env(safe-area-inset-left, 0px));
+  padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
   box-sizing: border-box;
   overflow: hidden;
 }
 .bottom-nav-item {
   flex: 1 1 0;
   min-width: 0;
-  max-width: 20%;
+  max-width: none;
   display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 2px;
-  color: #64748b; text-decoration: none; font-size: 0.65rem;
+  align-items: center; justify-content: center; gap: 4px;
+  color: #64748b; text-decoration: none;
   background: none; border: none; cursor: pointer;
   transition: color 0.1s;
-  padding: 6px 2px;
+  padding: 8px 4px;
+  min-height: 52px;
   -webkit-tap-highlight-color: transparent;
 }
 .bottom-nav-item.active, .bottom-nav-item:hover { color: var(--accent); }
 .bottom-nav-icon {
-  font-size: 0.95rem;
+  font-size: 1.35rem;
   line-height: 1;
   font-weight: 700;
 }
 .bottom-nav-label {
-  font-size: 0.58rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2569,7 +2572,7 @@ label {
   margin: 0;
   max-width: none;
 }
-.bottom-nav-spacer { height: calc(60px + env(safe-area-inset-bottom, 0px)); }
+.bottom-nav-spacer { height: calc(var(--nav-mobile-bottom) + env(safe-area-inset-bottom, 0px)); }
 
 /* Mobile polish — prevent overflow, stack CTAs, tighten chrome */
 @media (max-width: 768px) {
@@ -2658,10 +2661,15 @@ label {
     max-height: min(85vh, 85dvh);
   }
   .bottom-nav-label {
-    font-size: 0.68rem;
+    font-size: 0.8rem;
+  }
+  .bottom-nav-icon {
+    font-size: 1.4rem;
   }
   .bottom-nav-item {
     color: #8b9a8e;
+    gap: 5px;
+    padding: 10px 6px;
   }
   .wallet-badge {
     max-width: 96px;
@@ -4017,7 +4025,7 @@ label {
   flex-direction: column;
   gap: 10px;
   /* Fill viewport under mobile top + bottom chrome so chat is always reachable */
-  min-height: calc(100dvh - 56px - 60px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  min-height: calc(100dvh - var(--nav-mobile-top) - var(--nav-mobile-bottom) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 .room-coin-header {
   margin-top: 8px;
@@ -4528,7 +4536,7 @@ label {
 @media (max-width: 640px) {
   .room-page {
     /* Leave room for top bar + bottom nav so the composer isn't covered */
-    min-height: calc(100dvh - 56px - 64px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100dvh - var(--nav-mobile-top) - var(--nav-mobile-bottom) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     padding-bottom: 4px;
   }
   .chat-page .chat-shell.room-chat {
