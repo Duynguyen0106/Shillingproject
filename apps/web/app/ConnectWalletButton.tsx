@@ -410,7 +410,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
       ? createPortal(
           <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
             <div
-              className="card modal"
+              className="card modal wallet-modal"
               role="dialog"
               aria-modal="true"
               aria-label="Connect a wallet"
@@ -419,6 +419,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
                 if (e.key === "Escape" && !busy) setOpen(false);
               }}
             >
+              <div className="wallet-modal-scroll">
               <h3>Connect a wallet</h3>
               <p className="muted">
                 Phantom signs in with <strong>Solana</strong>. MetaMask / Trust / WalletConnect use Ethereum SIWE.
@@ -488,10 +489,18 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               {injected.length === 0 && (
                 <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
               )}
-              <button className="btn secondary wallet-modal-close" onClick={() => setOpen(false)}>
+              {status ? <p>{status}</p> : null}
+              </div>
+              <button
+                className="btn secondary wallet-modal-close"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                }}
+              >
                 Close
               </button>
-              <p>{status}</p>
             </div>
           </div>,
           document.body
