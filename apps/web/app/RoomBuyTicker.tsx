@@ -47,11 +47,14 @@ function labelBuy(buy: BuyTapeItem, ticker: string): string {
 export default function RoomBuyTicker({
   communityId,
   ticker,
-  liveBuys
+  liveBuys,
+  collapsed = false
 }: {
   communityId: string;
   ticker: string;
   liveBuys?: BuyTapeItem[];
+  /** When true (e.g. live raid), tuck the tape under a disclosure so chat stays primary. */
+  collapsed?: boolean;
 }) {
   const [buys, setBuys] = useState<BuyTapeItem[]>([]);
 
@@ -89,22 +92,35 @@ export default function RoomBuyTicker({
 
   if (buys.length === 0) return null;
 
+  const rail = (
+    <div className="room-buy-ticker-rail">
+      {buys.slice(0, collapsed ? 8 : 12).map((buy) => (
+        <a
+          key={buy.id}
+          className={`room-buy-chip room-buy-chip-${(buy.side || "buy").toLowerCase() === "sell" ? "sell" : "buy"}`}
+          href={`https://solscan.io/tx/${encodeURIComponent(buy.txSig.split(":")[0])}`}
+          target="_blank"
+          rel="noreferrer"
+          title={labelBuy(buy, ticker)}
+        >
+          {labelBuy(buy, ticker)}
+        </a>
+      ))}
+    </div>
+  );
+
+  if (collapsed) {
+    return (
+      <details className="room-buy-ticker room-buy-ticker-collapsed" aria-label="Recent buys">
+        <summary>Tape · {buys.length}</summary>
+        {rail}
+      </details>
+    );
+  }
+
   return (
     <div className="room-buy-ticker" aria-label="Recent buys">
-      <div className="room-buy-ticker-rail">
-        {buys.slice(0, 12).map((buy) => (
-          <a
-            key={buy.id}
-            className={`room-buy-chip room-buy-chip-${(buy.side || "buy").toLowerCase() === "sell" ? "sell" : "buy"}`}
-            href={`https://solscan.io/tx/${encodeURIComponent(buy.txSig.split(":")[0])}`}
-            target="_blank"
-            rel="noreferrer"
-            title={labelBuy(buy, ticker)}
-          >
-            {labelBuy(buy, ticker)}
-          </a>
-        ))}
-      </div>
+      {rail}
     </div>
   );
 }
