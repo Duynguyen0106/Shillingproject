@@ -76,8 +76,10 @@ export type TrendRow = {
   boostAmount: number | null;
   /** Dex pair market stats (null on community-sourced rows). */
   marketCapUsd: number | null;
+  /** Dex volume for the selected trend window (field name kept for web clients). */
   volume24hUsd: number | null;
   liquidityUsd: number | null;
+  /** Dex % change for the selected trend window (field name kept for web clients). */
   priceChange24h: number | null;
   pairCreatedAt: number | null;
 };
@@ -92,6 +94,32 @@ export function windowMs(window: TrendWindow): number {
   if (window === "1h") return 60 * 60_000;
   if (window === "24h") return 24 * 60 * 60_000;
   return 6 * 60 * 60_000;
+}
+
+/** Pick Dex volume for a trend window (fall back to longer buckets when short ones are missing). */
+export function volumeForWindow(
+  volumes: { h1?: number | null; h6?: number | null; h24?: number | null },
+  window: TrendWindow
+): number {
+  const h1 = typeof volumes.h1 === "number" && Number.isFinite(volumes.h1) ? volumes.h1 : null;
+  const h6 = typeof volumes.h6 === "number" && Number.isFinite(volumes.h6) ? volumes.h6 : null;
+  const h24 = typeof volumes.h24 === "number" && Number.isFinite(volumes.h24) ? volumes.h24 : null;
+  if (window === "1h") return h1 ?? h6 ?? h24 ?? 0;
+  if (window === "6h") return h6 ?? h24 ?? 0;
+  return h24 ?? 0;
+}
+
+/** Pick Dex % change for a trend window (fall back to longer buckets when short ones are missing). */
+export function priceChangeForWindow(
+  changes: { h1?: number | null; h6?: number | null; h24?: number | null },
+  window: TrendWindow
+): number | null {
+  const h1 = typeof changes.h1 === "number" && Number.isFinite(changes.h1) ? changes.h1 : null;
+  const h6 = typeof changes.h6 === "number" && Number.isFinite(changes.h6) ? changes.h6 : null;
+  const h24 = typeof changes.h24 === "number" && Number.isFinite(changes.h24) ? changes.h24 : null;
+  if (window === "1h") return h1 ?? h6 ?? h24;
+  if (window === "6h") return h6 ?? h24;
+  return h24;
 }
 
 const CHAIN_ALIASES: Record<string, string> = {
@@ -431,31 +459,67 @@ function mintKey(chainId: string, address: string): string {
   return `${normalizeTrendChainId(chainId)}:${normalizeContract(address)}`;
 }
 
+export type DexTrendCandidate = {
+  boost: DexBoostToken;
+  name: string;
+  ticker: string;
+  imageUrl: string | null;
+  communityId: string | null;
+  memberCount: number;
+  marketCapUsd?: number | null;
+  volume1hUsd?: number | null;
+  volume6hUsd?: number | null;
+  volume24hUsd?: number | null;
+  liquidityUsd?: number | null;
+  priceChange1h?: number | null;
+  priceChange6h?: number | null;
+  priceChange24h?: number | null;
+  pairCreatedAt?: number | null;
+};
+
+/**
+ * Rank Dex bootstrap rows for a trend window.
+ * Primary: window volume → |% change| → boost → liquidity.
+ * `volume24hUsd` / `priceChange24h` on the row are filled with the *selected* window values.
+ */
 export function rankDexBoosts(
-  boosts: Array<{
-    boost: DexBoostToken;
-    name: string;
-    ticker: string;
-    imageUrl: string | null;
-    communityId: string | null;
-    memberCount: number;
-    marketCapUsd?: number | null;
-    volume24hUsd?: number | null;
-    liquidityUsd?: number | null;
-    priceChange24h?: number | null;
-    pairCreatedAt?: number | null;
-  }>,
-  limit = 50
+  boosts: DexTrendCandidate[],
+  limit = 50,
+  window: TrendWindow = "24h"
 ): TrendRow[] {
-  const maxBoost = Math.max(1, ...boosts.map((b) => b.boost.totalAmount || b.boost.amount || 0));
-  const sorted = [...boosts].sort(
-    (a, b) =>
-      (b.boost.totalAmount || b.boost.amount || 0) - (a.boost.totalAmount || a.boost.amount || 0)
-  );
-  return sorted.slice(0, Math.max(0, limit)).map((item, idx) => {
+  const scored = boosts.map((item) => {
     const amount = item.boost.totalAmount || item.boost.amount || 0;
+    const volumeUsd = volumeForWindow(
+      { h1: item.volume1hUsd, h6: item.volume6hUsd, h24: item.volume24hUsd },
+      window
+    );
+    const priceChangePct = priceChangeForWindow(
+      { h1: item.priceChange1h, h6: item.priceChange6h, h24: item.priceChange24h },
+      window
+    );
+    return {
+      item,
+      amount,
+      volumeUsd,
+      priceChangePct,
+      absChange: Math.abs(priceChangePct ?? 0),
+      liquidityUsd: item.liquidityUsd ?? 0
+    };
+  });
+  const maxBoost = Math.max(1, ...scored.map((s) => s.amount));
+  const maxVol = Math.max(1, ...scored.map((s) => s.volumeUsd));
+  scored.sort((a, b) => {
+    if (b.volumeUsd !== a.volumeUsd) return b.volumeUsd - a.volumeUsd;
+    if (b.absChange !== a.absChange) return b.absChange - a.absChange;
+    if (b.amount !== a.amount) return b.amount - a.amount;
+    return b.liquidityUsd - a.liquidityUsd;
+  });
+  return scored.slice(0, Math.max(0, limit)).map((entry, idx) => {
+    const item = entry.item;
     const chainId = item.boost.chainId;
     const contractAddress = item.boost.tokenAddress;
+    const volScore = normalizeLog(entry.volumeUsd, maxVol);
+    const boostScore = normalizeLog(entry.amount, maxBoost);
     return {
       rank: idx + 1,
       communityId: item.communityId,
@@ -468,15 +532,16 @@ export function rankDexBoosts(
       joinsDelta: 0,
       activityCount: 0,
       mentionCount: 0,
-      trendScore: Math.round(normalizeLog(amount, maxBoost) * 1000) / 10,
+      trendScore: Math.round((volScore * 0.7 + boostScore * 0.3) * 1000) / 10,
       velocity: 0,
       href: `/c/${encodeURIComponent(chainId)}/${encodeURIComponent(contractAddress)}`,
       source: "dexscreener" as const,
-      boostAmount: amount,
+      boostAmount: entry.amount,
       marketCapUsd: item.marketCapUsd ?? null,
-      volume24hUsd: item.volume24hUsd ?? null,
+      // Window-selected metrics (field names kept for web clients).
+      volume24hUsd: entry.volumeUsd,
       liquidityUsd: item.liquidityUsd ?? null,
-      priceChange24h: item.priceChange24h ?? null,
+      priceChange24h: entry.priceChangePct,
       pairCreatedAt: item.pairCreatedAt ?? null
     };
   });
@@ -484,7 +549,7 @@ export function rankDexBoosts(
 
 async function loadDexBootstrapRows(
   prisma: TrendPrisma,
-  opts: { chain: TrendChainFilter; limit: number; fetcher?: typeof fetch }
+  opts: { chain: TrendChainFilter; limit: number; window: TrendWindow; fetcher?: typeof fetch }
 ): Promise<{ rows: TrendRow[]; activeChains: string[] }> {
   const fetcher = opts.fetcher ?? fetch;
   const boosts = await fetchDexTrendingCatalog(fetcher);
@@ -514,7 +579,7 @@ async function loadDexBootstrapRows(
       .map((c) => [mintKey(c.chainId!, c.contractAddress!), c])
   );
 
-  const packed = filtered.map((boost) => {
+  const packed: DexTrendCandidate[] = filtered.map((boost) => {
     const key = mintKey(boost.chainId, boost.tokenAddress);
     const meta = metas.get(key) ?? metas.get(`${boost.chainId}:${normalizeContract(boost.tokenAddress)}`);
     const community = byMint.get(key);
@@ -529,14 +594,18 @@ async function loadDexBootstrapRows(
       communityId: community?.id ?? null,
       memberCount: community?._count.members ?? 0,
       marketCapUsd: meta?.marketCapUsd ?? null,
+      volume1hUsd: meta?.volume1hUsd ?? null,
+      volume6hUsd: meta?.volume6hUsd ?? null,
       volume24hUsd: typeof meta?.volume24hUsd === "number" ? meta.volume24hUsd : null,
       liquidityUsd: typeof meta?.liquidityUsd === "number" ? meta.liquidityUsd : null,
+      priceChange1h: meta?.priceChange1h ?? null,
+      priceChange6h: meta?.priceChange6h ?? null,
       priceChange24h: meta?.priceChange24h ?? null,
       pairCreatedAt: meta?.pairCreatedAt ?? null
     };
   });
 
-  const rows = rankDexBoosts(packed, opts.limit);
+  const rows = rankDexBoosts(packed, opts.limit, opts.window);
   const activeChains = [
     ...new Set(rows.map((r) => normalizeTrendChainId(r.chainId)).filter(Boolean))
   ].sort((a, b) => a.localeCompare(b));
@@ -600,6 +669,7 @@ export async function getTrendingCommunities(
     const dex = await loadDexBootstrapRows(prisma, {
       chain,
       limit,
+      window,
       fetcher: opts.fetcher
     });
     if (dex.rows.length > 0) {

@@ -651,6 +651,11 @@ function CommunityBoardInner() {
             </div>
           ) : (
             <>
+              {loadingTrend ? (
+                <div className="cl-loading trend-reloading" aria-live="polite">
+                  Updating {trendWindow}…
+                </div>
+              ) : null}
               <div
                 className={`trend-table-head${isDex ? " trend-table-head-dex" : ""}`}
                 aria-hidden
@@ -659,9 +664,9 @@ function CommunityBoardInner() {
                   <>
                     <span>Coin</span>
                     <span>Mcap</span>
-                    <span>Vol</span>
+                    <span>Vol {trendWindow}</span>
                     <span>Liq</span>
-                    <span>24h</span>
+                    <span>{trendWindow}</span>
                   </>
                 ) : (
                   <>
@@ -757,7 +762,8 @@ function CommunityBoardInner() {
                                   <em>LIQ</em> {formatUsdCompact(row.liquidityUsd)}
                                 </span>
                                 <span className="screener-pill">
-                                  <em>VOL</em> {formatUsdCompact(row.volume24hUsd)}
+                                  <em>VOL {trendWindow.toUpperCase()}</em>{" "}
+                                  {formatUsdCompact(row.volume24hUsd)}
                                 </span>
                               </div>
                             </div>
@@ -769,7 +775,7 @@ function CommunityBoardInner() {
                         </div>
                         <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div className="cl-metric-val">{formatUsdCompact(row.volume24hUsd)}</div>
-                          <div className="cl-metric-label">vol</div>
+                          <div className="cl-metric-label">vol {trendWindow}</div>
                         </div>
                         <div className="cl-row-metric trend-metric trend-dex-desk">
                           <div className="cl-metric-val">{formatUsdCompact(row.liquidityUsd)}</div>
@@ -781,7 +787,7 @@ function CommunityBoardInner() {
                           >
                             {formatPctChange(chg)}
                           </div>
-                          <div className="cl-metric-label">24h</div>
+                          <div className="cl-metric-label">{trendWindow}</div>
                         </div>
                       </>
                     ) : (
