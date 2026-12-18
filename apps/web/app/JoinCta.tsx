@@ -36,7 +36,7 @@ export default function JoinCta() {
       storeSession(wallet, displayName);
       setStatus("Joined — opening the community room…");
       window.setTimeout(() => {
-        window.location.href = "/app/chat";
+        window.location.href = "/app/chat?enter=1";
       }, 350);
     } else {
       setStatus("Join failed. Is the API running?");

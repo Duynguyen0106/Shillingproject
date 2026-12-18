@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
+import RoomJoinedList from "../../RoomJoinedList";
 import RoomRaidStrip from "../../RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
@@ -100,23 +102,20 @@ function formatCompact(n: number): string {
   return `$${n.toFixed(0)}`;
 }
 
-function formatPrice(n: number): string {
-  if (!n || Number.isNaN(n)) return "—";
-  if (n >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (n >= 1) return n.toFixed(4);
-  if (n >= 0.0001) return n.toFixed(6);
-  return n.toExponential(2);
-}
-
 function kindLabel(kind?: string | null): string {
   if (kind === "KOL_POST") return "KOL";
   if (kind === "MENTION") return "Mention";
   return kind || "Post";
 }
 
-export default function CommunityRoomPage() {
+function CommunityRoomInner() {
   const { connected } = useConnectedWallet();
-  const [communityId, setCommunityId] = useState(getStoredCommunityId());
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const inRoom = searchParams.get("enter") === "1" || Boolean(searchParams.get("c"));
+  const [communityId, setCommunityId] = useState(() =>
+    inRoom ? searchParams.get("c") || getStoredCommunityId() : ""
+  );
   const [data, setData] = useState<RoomResponse | null>(null);
   const [focus, setFocus] = useState<FocusRaid | null>(null);
   const [canSteer, setCanSteer] = useState(false);
@@ -129,6 +128,7 @@ export default function CommunityRoomPage() {
   const [joining, setJoining] = useState(false);
   const [postBusy, setPostBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [roomLoading, setRoomLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenIds = useRef(new Set<string>());
 
@@ -162,38 +162,54 @@ export default function CommunityRoomPage() {
   }, []);
 
   const load = useCallback(async () => {
-    const id = getStoredCommunityId();
+    if (!inRoom) {
+      setData(null);
+      setFocus(null);
+      setRaidTargets([]);
+      setMarket(null);
+      setStatus("");
+      setRoomLoading(false);
+      return;
+    }
+    const paramId = searchParams.get("c");
+    const id = paramId || getStoredCommunityId("");
     setCommunityId(id);
     if (!id) {
       setData(null);
       setFocus(null);
       setRaidTargets([]);
       setMarket(null);
-      setStatus("Pick a trending coin on Home, or paste a CA in the top search.");
+      setRoomLoading(false);
+      setStatus("Pick a community from your list, or join one on Home.");
       return;
     }
-    const res = await fetch(`${API_BASE}/communities/${id}/chat`, {
-      cache: "no-store",
-      headers: authHeaders()
-    });
-    if (!res.ok) {
-      setData(null);
-      setStatus("Could not load the community room.");
-      return;
+    setRoomLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/communities/${id}/chat`, {
+        cache: "no-store",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        setData(null);
+        setStatus("Could not load the community room.");
+        return;
+      }
+      const body = (await res.json()) as RoomResponse;
+      applyRoomBody(body);
+      setStatus("");
+      requestAnimationFrame(scrollToBottom);
+    } finally {
+      setRoomLoading(false);
     }
-    const body = (await res.json()) as RoomResponse;
-    applyRoomBody(body);
-    // Don't surface API instructional notes as sticky status noise.
-    setStatus("");
-    requestAnimationFrame(scrollToBottom);
-  }, [applyRoomBody, scrollToBottom]);
+  }, [applyRoomBody, inRoom, scrollToBottom, searchParams]);
 
   useEffect(() => {
     void load();
+    if (!inRoom) return;
     const onCommunity = () => void load();
     window.addEventListener("shillops-community", onCommunity);
     return () => window.removeEventListener("shillops-community", onCommunity);
-  }, [load, connected]);
+  }, [load, connected, inRoom]);
 
   useEffect(() => {
     const onFocus = (message: Event) => {
@@ -206,6 +222,10 @@ export default function CommunityRoomPage() {
   }, []);
 
   useEffect(() => {
+    if (!inRoom) {
+      setMarket(null);
+      return;
+    }
     const ca = data?.community?.contractAddress;
     const chain = data?.community?.chainId || "solana";
     if (!ca) {
@@ -224,10 +244,10 @@ export default function CommunityRoomPage() {
     return () => {
       cancelled = true;
     };
-  }, [data?.community?.contractAddress, data?.community?.chainId]);
+  }, [data?.community?.contractAddress, data?.community?.chainId, inRoom]);
 
   useEffect(() => {
-    if (!data?.member || !communityId) {
+    if (!inRoom || !data?.member || !communityId) {
       setLive(false);
       return;
     }
@@ -334,14 +354,31 @@ export default function CommunityRoomPage() {
       feedSource?.close();
       if (pollTimer) window.clearInterval(pollTimer);
     };
-  }, [communityId, data?.member, scrollToBottom]);
+  }, [communityId, data?.member, inRoom, scrollToBottom]);
+
+  function openRoom(id: string) {
+    setCommunityId(id);
+    setStatus("");
+    router.push(`/app/chat?enter=1&c=${encodeURIComponent(id)}`);
+  }
+
+  function backToList() {
+    setData(null);
+    setFocus(null);
+    setRaidTargets([]);
+    setMarket(null);
+    setDraft("");
+    setStatus("");
+    setLive(false);
+    router.push("/app/chat");
+  }
 
   async function join() {
     if (!connected) {
       setStatus("Connect a wallet and sign in first.");
       return;
     }
-    const id = getStoredCommunityId();
+    const id = communityId || getStoredCommunityId();
     setJoining(true);
     const res = await fetch(`${API_BASE}/communities/${id}/join`, {
       method: "POST",
@@ -398,7 +435,6 @@ export default function CommunityRoomPage() {
     }
     if (result.focus) setFocus(result.focus);
     if (!focus) {
-      // After setting focus, open shill kit
       const shill = await runShill({ communityId, postId: post.id });
       if (shill.focus) setFocus(shill.focus);
       setStatus(
@@ -409,6 +445,14 @@ export default function CommunityRoomPage() {
       return;
     }
     setStatus(`Shilled @${post.authorHandle} — paste YOUR reply URL in the raid strip.`);
+  }
+
+  if (!inRoom) {
+    return (
+      <main className="container chat-page room-page room-page-lobby">
+        <RoomJoinedList connected={connected} onOpenRoom={openRoom} />
+      </main>
+    );
   }
 
   const stored = getStoredCommunity();
@@ -422,17 +466,30 @@ export default function CommunityRoomPage() {
 
   return (
     <main className="container chat-page room-page">
-      {!communityId && (
-        <div className="card" style={{ marginTop: 12 }}>
+      <div className="room-back-row">
+        <button type="button" className="btn secondary btn-compact" onClick={backToList}>
+          ← Rooms
+        </button>
+      </div>
+
+      {roomLoading && !data ? <div className="cl-loading">Loading room…</div> : null}
+
+      {!roomLoading && !data ? (
+        <div className="card" style={{ marginTop: 4 }}>
           <EmptyState
             icon="◇"
-            title="Pick a coin"
-            description="Open Home for trending, or paste a CA above."
-            actionHref="/app/leaderboard"
-            actionLabel="See trending →"
+            title={status || "Pick a community"}
+            description="Choose a room from your joined list, or find a coin on Home."
+            actionHref="/app/chat"
+            actionLabel="← Your rooms"
           />
+          {!connected ? (
+            <div style={{ marginTop: 12 }}>
+              <ConnectWalletButton />
+            </div>
+          ) : null}
         </div>
-      )}
+      ) : null}
 
       {data?.community && (
         <section className="room-coin-header" aria-label="Coin info">
@@ -511,7 +568,6 @@ export default function CommunityRoomPage() {
         />
       )}
 
-      {/* Chat first — primary surface; track + raids tuck below */}
       {data?.member && (
         <section className="chat-shell room-chat" aria-label="Community chat">
           <div className="chat-stream">
@@ -607,7 +663,21 @@ export default function CommunityRoomPage() {
         </details>
       )}
 
-      {status && <p className="muted room-status">{status}</p>}
+      {status && data ? <p className="muted room-status">{status}</p> : null}
     </main>
+  );
+}
+
+export default function CommunityRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="container chat-page room-page room-page-lobby">
+          <div className="cl-loading">Loading rooms…</div>
+        </main>
+      }
+    >
+      <CommunityRoomInner />
+    </Suspense>
   );
 }

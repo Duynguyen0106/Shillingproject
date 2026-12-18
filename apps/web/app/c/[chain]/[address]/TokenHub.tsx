@@ -262,7 +262,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     setStatus(body.created ? "Community created — opening the room." : "Joined — opening the room.");
     setBusy(false);
     window.setTimeout(() => {
-      window.location.href = "/app/chat";
+      window.location.href = "/app/chat?enter=1";
     }, 400);
   }
 
@@ -589,7 +589,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               </button>
             )}
             {isMember && (
-              <Link className="btn" href="/app/chat">
+              <Link className="btn" href="/app/chat?enter=1">
                 Open room
               </Link>
             )}

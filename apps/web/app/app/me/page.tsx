@@ -93,7 +93,7 @@ export default function MyOpsPage() {
       {(profile?.claims.length ?? 0) === 0 && (
         <div className="card">
           <p className="muted">No claims yet.</p>
-          <Link href="/app/chat">Open room → Shill track</Link>
+          <Link href="/app/chat?enter=1">Open room → Shill track</Link>
         </div>
       )}
       {profile?.claims.map((claim) => {

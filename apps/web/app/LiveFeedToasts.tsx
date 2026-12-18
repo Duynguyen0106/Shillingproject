@@ -362,7 +362,7 @@ export default function LiveFeedToasts() {
                     {focused ? "Shill this tweet" : "Shill this"}
                   </button>
                 )}
-                <Link className="btn secondary" href="/app/chat">Room</Link>
+                <Link className="btn secondary" href="/app/chat?enter=1">Room</Link>
               </div>
               {already && (
                 <ProofPaste

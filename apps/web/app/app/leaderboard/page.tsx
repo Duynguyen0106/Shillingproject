@@ -446,7 +446,7 @@ function CommunityBoardInner() {
       setJoined(input.communityId);
       setJoinStatus(`Joined $${input.ticker}. Opening community room…`);
       window.setTimeout(() => {
-        window.location.href = "/app/chat";
+        window.location.href = "/app/chat?enter=1";
       }, 350);
     } catch {
       setJoinStatus("Join failed. Is the API running?");
@@ -518,7 +518,7 @@ function CommunityBoardInner() {
       // Refresh row so Hub/Start flip to Room/Join after bind.
       void loadTrend(trendWindow, trendChain);
       window.setTimeout(() => {
-        window.location.href = "/app/chat";
+        window.location.href = "/app/chat?enter=1";
       }, 350);
     } catch {
       setJoinStatus("Could not start community. Is the API running?");
@@ -937,7 +937,7 @@ function CommunityBoardInner() {
                       {isJoined || isCurrent ? (
                         <div className="cl-joined-actions">
                           <Link
-                            href="/app/chat"
+                            href="/app/chat?enter=1"
                             className="btn cl-join-btn"
                             onClick={() =>
                               storeCommunity({
@@ -949,7 +949,7 @@ function CommunityBoardInner() {
                           >
                             Open room
                           </Link>
-                          <Link href="/app/chat" className="btn secondary cl-missions-btn">
+                          <Link href="/app/chat?enter=1" className="btn secondary cl-missions-btn">
                             Room
                           </Link>
                         </div>

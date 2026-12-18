@@ -159,7 +159,7 @@ export default function CommunityBanner() {
               Shill this tweet
             </button>
           )}
-          <Link href="/app/chat">Open room</Link>
+          <Link href="/app/chat?enter=1">Open room</Link>
           <ProofPaste
             compact
             communityId={getStoredCommunityId()}

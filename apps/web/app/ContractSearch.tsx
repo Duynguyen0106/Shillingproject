@@ -116,7 +116,7 @@ export default function ContractSearch({
         contractAddress: community.contractAddress
       });
       setStatus(`Joined $${community.ticker}. Opening community room…`);
-      window.location.href = "/app/chat";
+      window.location.href = "/app/chat?enter=1";
     } catch {
       setStatus("Join failed. Check your connection.");
     } finally {
@@ -365,7 +365,7 @@ export default function ContractSearch({
                       chainId: hit.community!.chainId ?? hit.token.chainId,
                       contractAddress: hit.community!.contractAddress ?? hit.token.address
                     });
-                    window.location.href = "/app/chat";
+                    window.location.href = "/app/chat?enter=1";
                   }}
                 >
                   Open room

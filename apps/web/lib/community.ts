@@ -37,3 +37,6 @@ export function storeCommunity(community: StoredCommunity) {
   document.cookie = `shillops.community=${encodeURIComponent(community.id)}; path=/; max-age=31536000; samesite=lax`;
   window.dispatchEvent(new Event("shillops-community"));
 }
+
+/** Deep-link into a stored community room (vs Room lobby list). */
+export const ROOM_ENTER_HREF = "/app/chat?enter=1";
