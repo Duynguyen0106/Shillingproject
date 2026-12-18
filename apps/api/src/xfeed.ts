@@ -60,14 +60,28 @@ export function parseXHandle(input: string): string | null {
 
 export function parseXStatusUrl(input: string): { handle?: string; id: string; url: string } | null {
   try {
-    const url = new URL(input.trim());
+    // Accept pasted noise: surrounding text, mobile hosts, /i/web/status/…
+    const raw = input.trim();
+    const match = raw.match(/https?:\/\/(?:www\.)?(?:mobile\.)?(?:x|twitter)\.com\/[^\s]+/i);
+    const candidate = match?.[0] || raw;
+    const url = new URL(candidate.replace(/[),.;]+$/, ""));
     const host = url.hostname.replace(/^www\./, "").toLowerCase();
-    if (host !== "x.com" && host !== "twitter.com") return null;
+    if (
+      host !== "x.com" &&
+      host !== "twitter.com" &&
+      host !== "mobile.twitter.com" &&
+      host !== "mobile.x.com"
+    ) {
+      return null;
+    }
     const parts = url.pathname.split("/").filter(Boolean);
     const statusIdx = parts.indexOf("status");
-    const id = statusIdx >= 0 ? parts[statusIdx + 1] : null;
+    const id = statusIdx >= 0 ? parts[statusIdx + 1]?.split(/[?#]/)[0] : null;
     if (!id || !/^\d+$/.test(id)) return null;
-    const handle = parts[0] && parts[0] !== "i" && parts[0] !== "status" ? parts[0] : undefined;
+    const handle =
+      parts[0] && parts[0] !== "i" && parts[0] !== "status" && parts[0] !== "web"
+        ? parts[0]
+        : undefined;
     return { handle, id, url: `https://x.com/${handle ?? "i"}/status/${id}` };
   } catch {
     return null;

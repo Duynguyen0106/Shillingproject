@@ -68,16 +68,33 @@ export function proofPlaceholder(details?: string | null): string {
 
 export function isXStatusUrl(value: string): boolean {
   try {
-    const url = new URL(value.trim());
+    const raw = value.trim();
+    const match = raw.match(/https?:\/\/(?:www\.)?(?:mobile\.)?(?:x|twitter)\.com\/[^\s]+/i);
+    const candidate = match?.[0] || raw;
+    const url = new URL(candidate.replace(/[),.;]+$/, ""));
     const host = url.hostname.replace(/^www\./, "").toLowerCase();
-    if (host !== "x.com" && host !== "twitter.com") return false;
+    if (
+      host !== "x.com" &&
+      host !== "twitter.com" &&
+      host !== "mobile.twitter.com" &&
+      host !== "mobile.x.com"
+    ) {
+      return false;
+    }
     const parts = url.pathname.split("/").filter(Boolean);
     const statusIdx = parts.indexOf("status");
-    const id = statusIdx >= 0 ? parts[statusIdx + 1] : null;
+    const id = statusIdx >= 0 ? parts[statusIdx + 1]?.split(/[?#]/)[0] : null;
     return Boolean(id && /^\d+$/.test(id));
   } catch {
     return false;
   }
+}
+
+/** Pull the first X/Twitter status URL out of pasted chat text. */
+export function extractXStatusUrl(value: string): string | null {
+  if (!isXStatusUrl(value)) return null;
+  const match = value.trim().match(/https?:\/\/(?:www\.)?(?:mobile\.)?(?:x|twitter)\.com\/[^\s]+/i);
+  return match?.[0]?.replace(/[),.;]+$/, "") ?? value.trim();
 }
 
 export function isRaidReplyPlay(details?: string | null): boolean {

@@ -14,6 +14,8 @@ import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
 import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
+import { extractXStatusUrl } from "../../../lib/playbook";
+import { startRaidFromXUrl } from "../../../lib/raidStart";
 import {
   FOCUS_EVENT,
   type FocusRaid,
@@ -425,6 +427,28 @@ function CommunityRoomInner() {
   async function send() {
     const text = draft.trim();
     if (!text || !data?.member) return;
+
+    // Pasting an X status URL in chat starts (or retargets) the room raid.
+    const xUrl = extractXStatusUrl(text);
+    const looksLikeOnlyLink = Boolean(xUrl && text.replace(xUrl, "").trim().length < 8);
+    if (xUrl && looksLikeOnlyLink && (!focus || canSteer)) {
+      setBusy(true);
+      const raid = await startRaidFromXUrl({ communityId, raw: text, enroll: true });
+      setBusy(false);
+      if (raid.focus) setFocus(raid.focus);
+      if (!raid.ok) {
+        setStatus(raid.error || "Could not start a raid from that X link.");
+        return;
+      }
+      setDraft("");
+      setStatus(
+        raid.enrolled
+          ? "Raid live from your X link — reply on X, then paste YOUR reply URL under Raids."
+          : raid.error || "Raid live from your X link — tap Join raid."
+      );
+      // Still post the link into chat so the room sees what was raided.
+    }
+
     setBusy(true);
     const res = await fetch(`${API_BASE}/communities/${communityId}/chat`, {
       method: "POST",
@@ -445,7 +469,7 @@ function CommunityRoomInner() {
       );
     }
     setDraft("");
-    setStatus("");
+    if (!xUrl || !looksLikeOnlyLink) setStatus("");
     requestAnimationFrame(scrollToBottom);
   }
 

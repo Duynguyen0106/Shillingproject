@@ -1,7 +1,9 @@
 "use client";
 
+import { FormEvent, useState } from "react";
 import RoomRaidStrip from "./RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "./RoomRaidTargets";
+import { startRaidFromXUrl } from "../lib/raidStart";
 import type { FocusRaid } from "../lib/shillAction";
 
 type RecentPost = {
@@ -13,8 +15,8 @@ type RecentPost = {
 };
 
 /**
- * Always-visible Raids section above chat: live Join-raid strip, Top 100 targets,
- * or an empty state with recent-post Raid CTAs so the control is never missing.
+ * Always-visible Raids section above chat: paste X URL, live Join-raid strip,
+ * Top 100 targets, or recent-post Start raid CTAs.
  */
 export default function RoomRaidPanel({
   communityId,
@@ -39,9 +41,35 @@ export default function RoomRaidPanel({
   onFocusChange: (focus: FocusRaid | null) => void;
   onStatus: (message: string) => void;
 }) {
+  const [pasteUrl, setPasteUrl] = useState("");
+  const [pasteBusy, setPasteBusy] = useState(false);
   const focusLive = Boolean(focus);
+  const canPaste = !focusLive || canSteer;
   const showTargets = targets.length > 0 && (!focusLive || canSteer);
   const idlePosts = !focusLive ? recentPosts.slice(0, 4) : [];
+
+  async function submitPaste(event: FormEvent) {
+    event.preventDefault();
+    if (!pasteUrl.trim() || pasteBusy) return;
+    setPasteBusy(true);
+    const result = await startRaidFromXUrl({
+      communityId,
+      raw: pasteUrl,
+      enroll: true
+    });
+    setPasteBusy(false);
+    if (result.focus) onFocusChange(result.focus);
+    if (!result.ok) {
+      onStatus(result.error || "Could not start the raid from that link.");
+      return;
+    }
+    setPasteUrl("");
+    onStatus(
+      result.enrolled
+        ? "Raid live — talk track copied. Reply on X, then paste YOUR reply URL."
+        : result.error || "Raid live — tap Join raid."
+    );
+  }
 
   return (
     <section id="room-raids" className="room-raid-panel" aria-label="Raids">
@@ -66,6 +94,28 @@ export default function RoomRaidPanel({
         />
       )}
 
+      {canPaste && (
+        <form className="room-raid-paste" onSubmit={(e) => void submitPaste(e)}>
+          <label className="room-raid-paste-label" htmlFor="room-raid-x-url">
+            {focusLive ? "Retarget with an X link" : "Paste an X post to raid"}
+          </label>
+          <div className="room-raid-paste-row">
+            <input
+              id="room-raid-x-url"
+              className="input"
+              value={pasteUrl}
+              onChange={(e) => setPasteUrl(e.target.value)}
+              placeholder="https://x.com/user/status/…"
+              aria-label="X status URL to raid"
+              disabled={pasteBusy}
+            />
+            <button className="btn btn-compact" type="submit" disabled={pasteBusy || !pasteUrl.trim()}>
+              {pasteBusy ? "…" : focusLive ? "Retarget" : "Start raid"}
+            </button>
+          </div>
+        </form>
+      )}
+
       {showTargets && (
         <RoomRaidTargets
           communityId={communityId}
@@ -78,11 +128,9 @@ export default function RoomRaidPanel({
         />
       )}
 
-      {!focusLive && !showTargets && idlePosts.length > 0 && onRaidPost && (
+      {!focusLive && idlePosts.length > 0 && onRaidPost && (
         <div className="room-raid-empty">
-          <p className="muted room-raid-empty-copy">
-            No Top 100 targets yet — raid a recent post to start the room focus.
-          </p>
+          <p className="muted room-raid-empty-copy">Or start from a recent post:</p>
           <div className="room-raid-empty-list">
             {idlePosts.map((post) => (
               <article key={post.id} className="room-target-row">
@@ -106,15 +154,6 @@ export default function RoomRaidPanel({
               </article>
             ))}
           </div>
-        </div>
-      )}
-
-      {!focusLive && !showTargets && idlePosts.length === 0 && (
-        <div className="room-raid-empty">
-          <p className="muted room-raid-empty-copy">
-            No live raid yet. When a Top 100 KOL posts (or someone pastes an X link), Start raid here —
-            then everyone taps Join raid.
-          </p>
         </div>
       )}
     </section>

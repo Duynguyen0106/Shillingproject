@@ -28,6 +28,18 @@ describe("raid feed targeting", () => {
     });
   });
 
+  it("parses mobile / i/web / pasted-noise status URLs", () => {
+    expect(parseXStatusUrl("https://mobile.twitter.com/kol/status/12345?s=20")).toEqual({
+      handle: "kol",
+      id: "12345",
+      url: "https://x.com/kol/status/12345"
+    });
+    expect(parseXStatusUrl("check this https://x.com/i/web/status/999")).toMatchObject({
+      id: "999",
+      url: "https://x.com/i/status/999"
+    });
+  });
+
   it("detects ticker and contract mentions so the community can pile on", () => {
     expect(mentionMatches("$PEPE is moving", "PEPE", null)).toBe(true);
     expect(mentionMatches("buy 0x6982508145454ce325ddbe47a25d4ec3d2311933 now", "PEPE", "0x6982508145454ce325ddbe47a25d4ec3d2311933")).toBe(true);
