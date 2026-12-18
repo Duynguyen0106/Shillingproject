@@ -1,5 +1,5 @@
 import { API_BASE } from "./config";
-import { authHeaders, getStoredWallet, notifyOps } from "./session";
+import { authHeaders, getStoredWallet, handleAuthFailure, notifyOps } from "./session";
 
 export const SHILL_EVENT = "shillops-shill";
 export const RAID_EVENT = "shillops-raid";
@@ -77,6 +77,10 @@ export async function runShill(input: { communityId: string; postId: string; res
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401) {
+      handleAuthFailure();
+      return { ok: false, error: "Session expired — connect your wallet again." };
+    }
     if (body.focus) dispatchFocus(input.communityId, body.focus);
     return { ok: false, error: body.error || "Could not claim this post.", focus: body.focus ?? null, missionId: body.missionId ?? null };
   }
@@ -125,7 +129,13 @@ export async function runFocus(input: { communityId: string; postId: string }): 
     body: JSON.stringify({ wallet })
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: body.error || "Could not call the focus raid." };
+  if (!res.ok) {
+    if (res.status === 401) {
+      handleAuthFailure();
+      return { ok: false, error: "Session expired — connect your wallet again." };
+    }
+    return { ok: false, error: body.error || "Could not call the focus raid." };
+  }
   dispatchFocus(input.communityId, body.focus ?? null);
   notifyOps();
   return { ok: true, focus: body.focus ?? null };
@@ -183,6 +193,10 @@ export async function runProof(input: {
   const body = await res.json().catch(() => ({}));
   const counts = { provedCount: body.provedCount, liveProvedCount: body.liveProvedCount, pointsAwarded: body.pointsAwarded };
   if (!res.ok) {
+    if (res.status === 401) {
+      handleAuthFailure();
+      return { ok: false, error: "Session expired — connect your wallet again." };
+    }
     if (body.alreadyProved) dispatchProof({ communityId: input.communityId, postId: input.postId, you: true, ...counts });
     return {
       ok: false,

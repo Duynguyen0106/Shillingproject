@@ -85,7 +85,15 @@ const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
 const SIWE_ALLOWED_CHAINS = new Set([1, 56, 137, 8453, 42161]);
 
 function sessionCookieOptions() {
-  const secure = appUrl.startsWith("https://");
+  // Prefer explicit flag; fall back to APP_URL / production so cross-origin
+  // web↔api cookies stay Secure+SameSite=None even if APP_URL is mis-set.
+  const secureEnv = (process.env.SESSION_COOKIE_SECURE || "").trim().toLowerCase();
+  const secure =
+    secureEnv === "1" ||
+    secureEnv === "true" ||
+    (secureEnv !== "0" &&
+      secureEnv !== "false" &&
+      (appUrl.startsWith("https://") || process.env.NODE_ENV === "production"));
   return {
     httpOnly: true,
     secure,
