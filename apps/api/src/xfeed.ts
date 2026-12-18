@@ -127,6 +127,12 @@ function intVal(value: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
 
+function optionalCount(value: unknown): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : undefined;
+}
+
 export function postHeat(post: {
   likeCount?: number | null;
   replyCount?: number | null;
@@ -219,9 +225,9 @@ export function normalizeKolProfile(raw: Record<string, unknown>, fallbackHandle
       : typeof raw.profile_image_url === "string"
         ? raw.profile_image_url
         : undefined,
-    followers: intVal(raw.followers ?? metrics.followers_count),
-    following: intVal(raw.following ?? metrics.following_count),
-    statusesCount: intVal(raw.statusesCount ?? metrics.tweet_count),
+    followers: optionalCount(raw.followers ?? raw.followersCount ?? raw.followers_count ?? metrics.followers_count),
+    following: optionalCount(raw.following ?? raw.following_count ?? metrics.following_count),
+    statusesCount: optionalCount(raw.statusesCount ?? raw.statuses_count ?? metrics.tweet_count),
     verified: Boolean(raw.isBlueVerified ?? raw.verified)
   };
 }
@@ -278,7 +284,9 @@ export async function fetchUserProfile(handle: string): Promise<NormalizedKol | 
       { "X-API-Key": process.env.TWITTERAPI_IO_KEY as string }
     );
     const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    const raw = (record.data && typeof record.data === "object" ? record.data : record) as Record<string, unknown>;
+    if (record.status === "error" || record.data == null) return null;
+    const raw = (typeof record.data === "object" ? record.data : record) as Record<string, unknown>;
+    if (raw.unavailable === true) return null;
     return normalizeKolProfile(raw, handle);
   }
   if (provider === "x") {

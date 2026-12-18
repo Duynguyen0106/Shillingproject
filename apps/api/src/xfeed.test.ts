@@ -135,4 +135,9 @@ describe("raid feed targeting", () => {
     });
     expect(kol).toMatchObject({ handle: "kol", followers: 88000, verified: true });
   });
+
+  it("reads snake_case follower counts and leaves missing counts unset", () => {
+    expect(normalizeKolProfile({ screen_name: "newsdesk", followers_count: 1200 })?.followers).toBe(1200);
+    expect(normalizeKolProfile({ userName: "nobody" })?.followers).toBeUndefined();
+  });
 });

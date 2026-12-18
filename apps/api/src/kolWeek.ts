@@ -46,6 +46,73 @@ export function attentionScoreFromSignals(input: {
   return Math.max(0, Math.round(input.followers * 0.01 + social + input.postCount * 25));
 }
 
+const PROFILE_HYDRATE_CONCURRENCY = 4;
+let hydrateInFlight: Promise<number> | null = null;
+
+async function mapPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const idx = next++;
+      await fn(items[idx]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+}
+
+/** Fill missing follower counts from the X profile provider. Failed lookups stay unchanged. */
+export async function hydrateKolProfiles(
+  prisma: PrismaClient,
+  kols?: Array<{
+    id: string;
+    handle: string;
+    displayName: string | null;
+    bio: string | null;
+    profileImageUrl: string | null;
+    followers: number | null;
+    following: number | null;
+    statusesCount: number | null;
+    verified: boolean;
+    xUserId: string | null;
+  }>
+): Promise<number> {
+  if (configuredFeedProvider() === "none") return 0;
+  if (hydrateInFlight) return hydrateInFlight;
+  hydrateInFlight = (async () => {
+    const rows =
+      kols ??
+      (await prisma.globalKol.findMany({
+        where: { active: true },
+        take: GLOBAL_KOL_CAP * 2
+      }));
+    const missing = rows.filter((kol) => kol.followers == null);
+    let updated = 0;
+    await mapPool(missing, PROFILE_HYDRATE_CONCURRENCY, async (kol) => {
+      const profile = await fetchUserProfile(kol.handle).catch(() => null);
+      if (!profile || profile.followers == null) return;
+      await prisma.globalKol.update({
+        where: { id: kol.id },
+        data: {
+          displayName: profile.displayName ?? kol.displayName,
+          bio: profile.bio ?? kol.bio,
+          profileImageUrl: profile.profileImageUrl ?? kol.profileImageUrl,
+          followers: profile.followers,
+          following: profile.following ?? kol.following,
+          statusesCount: profile.statusesCount ?? kol.statusesCount,
+          verified: profile.verified ?? kol.verified,
+          xUserId: profile.xUserId ?? kol.xUserId,
+          lastFetchedAt: new Date()
+        }
+      });
+      updated += 1;
+    });
+    return updated;
+  })().finally(() => {
+    hydrateInFlight = null;
+  });
+  return hydrateInFlight;
+}
+
 /**
  * Weekly refresh: re-seed list, refresh profiles when possible, score attention from
  * followers + recent GlobalKolPost engagement, assign ranks 1..100.
@@ -61,26 +128,8 @@ export async function refreshWeeklyKolDirectory(prisma: PrismaClient) {
     take: GLOBAL_KOL_CAP * 2
   });
 
-  for (const kol of kols) {
-    if (provider !== "none") {
-      const profile = await fetchUserProfile(kol.handle).catch(() => null);
-      if (profile) {
-        await prisma.globalKol.update({
-          where: { id: kol.id },
-          data: {
-            displayName: profile.displayName ?? kol.displayName,
-            bio: profile.bio ?? kol.bio,
-            profileImageUrl: profile.profileImageUrl ?? kol.profileImageUrl,
-            followers: profile.followers ?? kol.followers,
-            following: profile.following ?? kol.following,
-            statusesCount: profile.statusesCount ?? kol.statusesCount,
-            verified: profile.verified ?? kol.verified,
-            xUserId: profile.xUserId ?? kol.xUserId,
-            lastFetchedAt: new Date()
-          }
-        });
-      }
-    }
+  if (provider !== "none") {
+    await hydrateKolProfiles(prisma, kols);
   }
 
   const refreshed = await prisma.globalKol.findMany({
@@ -170,6 +219,10 @@ export async function listWeeklyKols(prisma: PrismaClient) {
     scores: kols.map((k) => k.attentionScore ?? 0),
     followers: kols.map((k) => k.followers)
   });
+  if (kols.some((k) => k.followers == null)) {
+    await hydrateKolProfiles(prisma).catch(() => 0);
+    kols = await loadRankedKols(prisma);
+  }
   if (kols.length === 0 || stale) {
     await refreshWeeklyKolDirectory(prisma).catch(() => null);
     kols = await loadRankedKols(prisma);

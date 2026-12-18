@@ -288,7 +288,9 @@ function WeeklyKolsInner() {
                 </div>
                 {kol.bio && <p className="muted kol-directory-bio">{kol.bio}</p>}
                 <div className="feed-callout-meta">
-                  <span>{compact(kol.followers)} followers</span>
+                  <span>
+                    {kol.followers == null ? "Followers unavailable" : `${compact(kol.followers)} followers`}
+                  </span>
                   {typeof kol.attentionScore === "number" && kol.attentionScore > 0 && (
                     <span>{compact(kol.attentionScore)} attention</span>
                   )}
