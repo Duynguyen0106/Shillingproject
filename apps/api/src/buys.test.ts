@@ -34,34 +34,31 @@ describe("parseBuyFromSignalMetadata", () => {
 describe("passesBuyThreshold", () => {
   it("passes when usd meets min", () => {
     expect(
-      passesBuyThreshold(
-        { txSig: "t", buyer: "b", side: "buy", amountUsd: 60 },
-        50
-      )
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountUsd: 60 }, 50)
     ).toBe(true);
   });
 
   it("rejects small usd buys", () => {
     expect(
-      passesBuyThreshold(
-        { txSig: "t", buyer: "b", side: "buy", amountUsd: 10 },
-        50
-      )
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountUsd: 10 }, 50)
     ).toBe(false);
   });
 
   it("uses sol proxy when usd missing", () => {
     expect(
-      passesBuyThreshold(
-        { txSig: "t", buyer: "b", side: "buy", amountSol: 0.2 },
-        50
-      )
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 0.2 }, 50)
     ).toBe(false);
     expect(
-      passesBuyThreshold(
-        { txSig: "t", buyer: "b", side: "buy", amountSol: 1 },
-        50
-      )
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 1 }, 50)
+    ).toBe(true);
+  });
+
+  it("requireSize rejects missing size", () => {
+    expect(
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy" }, 50, { requireSize: true })
+    ).toBe(false);
+    expect(
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy" }, 50)
     ).toBe(true);
   });
 });
@@ -69,11 +66,12 @@ describe("passesBuyThreshold", () => {
 describe("parseHeliusBuyCandidates", () => {
   const mint = "So11111111111111111111111111111111111111112";
 
-  it("extracts inbound mint transfers as buys", () => {
+  it("classifies fee-payer token-in + SOL-out as buy", () => {
     const buys = parseHeliusBuyCandidates(
       [
         {
           signature: "sig111",
+          feePayer: "BuyerWallet111",
           tokenTransfers: [
             {
               mint,
@@ -100,7 +98,60 @@ describe("parseHeliusBuyCandidates", () => {
       amountToken: 500000,
       amountSol: 1.5
     });
-    expect(buys[0].txSig.startsWith("sig111:")).toBe(true);
+  });
+
+  it("classifies fee-payer token-out + SOL-in as sell", () => {
+    const sells = parseHeliusBuyCandidates(
+      [
+        {
+          signature: "sigSell",
+          feePayer: "SellerWallet111",
+          tokenTransfers: [
+            {
+              mint,
+              fromUserAccount: "SellerWallet111",
+              toUserAccount: "Pool111",
+              tokenAmount: 1000
+            }
+          ],
+          nativeTransfers: [
+            {
+              fromUserAccount: "Pool111",
+              toUserAccount: "SellerWallet111",
+              amount: 2_000_000_000
+            }
+          ]
+        }
+      ],
+      mint
+    );
+    expect(sells).toHaveLength(1);
+    expect(sells[0]).toMatchObject({
+      buyer: "SellerWallet111",
+      side: "sell",
+      amountSol: 2
+    });
+  });
+
+  it("skips transfers without a SOL leg (airdrop / pool noise)", () => {
+    const buys = parseHeliusBuyCandidates(
+      [
+        {
+          signature: "sigAir",
+          tokenTransfers: [
+            {
+              mint,
+              toUserAccount: "BuyerWallet111",
+              fromUserAccount: "Pool111",
+              tokenAmount: 1
+            }
+          ],
+          nativeTransfers: []
+        }
+      ],
+      mint
+    );
+    expect(buys).toHaveLength(0);
   });
 
   it("ignores other mints", () => {
@@ -114,6 +165,9 @@ describe("parseHeliusBuyCandidates", () => {
               toUserAccount: "BuyerWallet111",
               tokenAmount: 1
             }
+          ],
+          nativeTransfers: [
+            { fromUserAccount: "BuyerWallet111", toUserAccount: "Pool", amount: 1e9 }
           ]
         }
       ],

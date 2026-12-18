@@ -84,14 +84,29 @@ function numOrNull(v: unknown): number | null {
   return null;
 }
 
+function solMovedBy(
+  nativeTransfers: Record<string, unknown>[],
+  wallet: string,
+  direction: "out" | "in"
+): number {
+  let total = 0;
+  for (const nat of nativeTransfers) {
+    const from = String(nat.fromUserAccount ?? nat.from ?? "");
+    const to = String(nat.toUserAccount ?? nat.to ?? "");
+    const lamports = numOrNull(nat.amount);
+    if (lamports == null) continue;
+    if (direction === "out" && from === wallet) total += lamports / 1e9;
+    if (direction === "in" && to === wallet) total += lamports / 1e9;
+  }
+  return total;
+}
+
 /**
  * Parse Helius enhanced-transaction webhook payloads into mint buys/sells.
- * Accepts an array of txs or `{ transactions: [...] }` / single object.
+ * Buy = wallet receives mint tokens and spends SOL.
+ * Sell = wallet sends mint tokens and receives SOL.
  */
-export function parseHeliusBuyCandidates(
-  body: unknown,
-  mint: string
-): NormalizedBuy[] {
+export function parseHeliusBuyCandidates(body: unknown, mint: string): NormalizedBuy[] {
   const mintLc = mint.trim().toLowerCase();
   if (!mintLc) return [];
   const txs = Array.isArray(body)
@@ -116,6 +131,9 @@ export function parseHeliusBuyCandidates(
       ? (row.nativeTransfers as Record<string, unknown>[])
       : [];
 
+    // Prefer the fee payer as the human trader (pool accounts are usually not payers).
+    const feePayer = String(row.feePayer ?? row.feePayerAccount ?? "").trim();
+
     for (const transfer of tokenTransfers) {
       const mintAddr = String(transfer.mint ?? "").toLowerCase();
       if (mintAddr !== mintLc) continue;
@@ -124,52 +142,61 @@ export function parseHeliusBuyCandidates(
       const tokenAmount = numOrNull(transfer.tokenAmount ?? transfer.amount);
       if (!toUser && !fromUser) continue;
 
-      // Heuristic: inbound mint = buy; outbound = sell
-      const isBuy = Boolean(toUser);
-      const buyer = isBuy ? toUser : fromUser;
-      if (!buyer) continue;
+      const solOutReceiver = toUser ? solMovedBy(nativeTransfers, toUser, "out") : 0;
+      const solInSender = fromUser ? solMovedBy(nativeTransfers, fromUser, "in") : 0;
 
+      let side: "buy" | "sell" | null = null;
+      let trader = "";
       let amountSol: number | null = null;
-      const counterparty = isBuy ? fromUser : toUser;
-      for (const nat of nativeTransfers) {
-        const from = String(nat.fromUserAccount ?? nat.from ?? "");
-        const to = String(nat.toUserAccount ?? nat.to ?? "");
-        const lamports = numOrNull(nat.amount);
-        if (lamports == null) continue;
-        const sol = lamports / 1e9;
-        if (isBuy && from === buyer && (!counterparty || to === counterparty || !to)) {
-          amountSol = (amountSol ?? 0) + sol;
-        }
-        if (!isBuy && to === buyer && (!counterparty || from === counterparty || !from)) {
-          amountSol = (amountSol ?? 0) + sol;
-        }
+
+      if (feePayer && toUser === feePayer && solOutReceiver > 0) {
+        side = "buy";
+        trader = feePayer;
+        amountSol = solOutReceiver;
+      } else if (feePayer && fromUser === feePayer && solInSender > 0) {
+        side = "sell";
+        trader = feePayer;
+        amountSol = solInSender;
+      } else if (!feePayer && toUser && solOutReceiver > 0 && !(fromUser && solInSender > 0)) {
+        // Fallback when feePayer missing: one-sided SOL signal only
+        side = "buy";
+        trader = toUser;
+        amountSol = solOutReceiver;
+      } else if (!feePayer && fromUser && solInSender > 0 && !(toUser && solOutReceiver > 0)) {
+        side = "sell";
+        trader = fromUser;
+        amountSol = solInSender;
+      } else {
+        continue;
       }
 
       out.push({
-        txSig: `${txSig}:${buyer}:${isBuy ? "b" : "s"}`,
-        buyer,
-        side: isBuy ? "buy" : "sell",
+        txSig: `${txSig}:${trader}:${side === "buy" ? "b" : "s"}`,
+        buyer: trader,
+        side,
         amountToken: tokenAmount,
         amountSol,
         amountUsd: numOrNull(row.amountUsd),
-        raw: { signature: txSig, transfer, nativeTransfers }
+        raw: { signature: txSig, transfer, nativeTransfers, feePayer: feePayer || null }
       });
     }
   }
   return out;
 }
 
-export function passesBuyThreshold(buy: NormalizedBuy, minUsd = buyAlertMinUsd()): boolean {
+export function passesBuyThreshold(
+  buy: NormalizedBuy,
+  minUsd = buyAlertMinUsd(),
+  opts?: { requireSize?: boolean }
+): boolean {
+  const hasUsd = buy.amountUsd != null && Number.isFinite(buy.amountUsd);
+  const hasSol = buy.amountSol != null && Number.isFinite(buy.amountSol);
+  if (opts?.requireSize && !hasUsd && !hasSol) return false;
   if (minUsd <= 0) return true;
-  if (buy.amountUsd != null && Number.isFinite(buy.amountUsd)) {
-    return buy.amountUsd >= minUsd;
-  }
-  // SOL proxy (~$100/SOL rough gate when USD missing) — only for buys
-  if (buy.amountSol != null && Number.isFinite(buy.amountSol)) {
-    return buy.amountSol * 100 >= minUsd;
-  }
-  // No size → allow (admin ingest may omit)
-  return true;
+  if (hasUsd) return (buy.amountUsd as number) >= minUsd;
+  if (hasSol) return (buy.amountSol as number) * 100 >= minUsd;
+  // Admin ingest may omit size unless requireSize is set
+  return !opts?.requireSize;
 }
 
 export async function listBuyEvents(
@@ -190,49 +217,58 @@ export async function recordBuyEvent(
   prisma: PrismaClient,
   community: { id: string; ticker: string },
   buy: NormalizedBuy,
-  opts?: { announce?: boolean; minUsd?: number }
+  opts?: { announce?: boolean; minUsd?: number; requireSize?: boolean }
 ): Promise<{ event: BuyEventDto; created: boolean } | null> {
-  if (!passesBuyThreshold(buy, opts?.minUsd ?? buyAlertMinUsd())) {
+  if (
+    !passesBuyThreshold(buy, opts?.minUsd ?? buyAlertMinUsd(), {
+      requireSize: opts?.requireSize
+    })
+  ) {
     return null;
   }
-  const existing = await prisma.buyEvent.findUnique({
-    where: { communityId_txSig: { communityId: community.id, txSig: buy.txSig } }
-  });
-  if (existing) {
-    return { event: serializeBuyEvent(existing), created: false };
-  }
 
-  const row = await prisma.buyEvent.create({
-    data: {
-      communityId: community.id,
-      txSig: buy.txSig,
-      buyer: buy.buyer,
-      side: buy.side,
-      amountToken: buy.amountToken ?? null,
-      amountSol: buy.amountSol ?? null,
-      amountUsd: buy.amountUsd ?? null,
-      raw: (buy.raw ?? undefined) as Prisma.InputJsonValue | undefined
-    }
-  });
-  const event = serializeBuyEvent(row);
-  const live: LiveBuyEvent = {
-    type: "buy",
-    communityId: community.id,
-    buy: event
-  };
-  publishLiveBuy(live);
-
-  if (opts?.announce !== false) {
-    await announceBuy(prisma, {
-      communityId: community.id,
-      ticker: community.ticker,
-      buyer: buy.buyer,
-      side: buy.side,
-      amountToken: buy.amountToken,
-      amountSol: buy.amountSol,
-      amountUsd: buy.amountUsd,
-      txSig: buy.txSig.includes(":") ? buy.txSig.split(":")[0] : buy.txSig
+  try {
+    const row = await prisma.buyEvent.create({
+      data: {
+        communityId: community.id,
+        txSig: buy.txSig,
+        buyer: buy.buyer,
+        side: buy.side,
+        amountToken: buy.amountToken ?? null,
+        amountSol: buy.amountSol ?? null,
+        amountUsd: buy.amountUsd ?? null,
+        raw: (buy.raw ?? undefined) as Prisma.InputJsonValue | undefined
+      }
     });
+    const event = serializeBuyEvent(row);
+    publishLiveBuy({
+      type: "buy",
+      communityId: community.id,
+      buy: event
+    });
+
+    if (opts?.announce !== false) {
+      await announceBuy(prisma, {
+        communityId: community.id,
+        ticker: community.ticker,
+        buyer: buy.buyer,
+        side: buy.side,
+        amountToken: buy.amountToken,
+        amountSol: buy.amountSol,
+        amountUsd: buy.amountUsd,
+        txSig: buy.txSig.includes(":") ? buy.txSig.split(":")[0] : buy.txSig
+      });
+    }
+    return { event, created: true };
+  } catch (err) {
+    // Concurrent webhook duplicates hit @@unique([communityId, txSig])
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "P2002") {
+      const existing = await prisma.buyEvent.findUnique({
+        where: { communityId_txSig: { communityId: community.id, txSig: buy.txSig } }
+      });
+      if (existing) return { event: serializeBuyEvent(existing), created: false };
+    }
+    throw err;
   }
-  return { event, created: true };
 }

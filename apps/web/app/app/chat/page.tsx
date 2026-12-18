@@ -99,12 +99,27 @@ function labelFor(user: ChatUser | null, you: boolean, kind?: ChatMessageKind): 
   return shortAddress(user.wallet);
 }
 
+function buySide(msg: ChatMessage): "buy" | "sell" {
+  const side = String(msg.meta?.side || "").toLowerCase();
+  if (side === "sell") return "sell";
+  if ((msg.body || "").trim().toUpperCase().startsWith("SELL")) return "sell";
+  return "buy";
+}
+
 function bubbleClass(msg: ChatMessage): string {
   const kind = msg.kind || "USER";
   if (kind === "RAID") return "chat-bubble chat-bubble-raid";
-  if (kind === "BUY") return "chat-bubble chat-bubble-buy";
+  if (kind === "BUY") {
+    return buySide(msg) === "sell" ? "chat-bubble chat-bubble-sell" : "chat-bubble chat-bubble-buy";
+  }
   if (kind === "SYSTEM") return "chat-bubble chat-bubble-system";
   return `chat-bubble${msg.you ? " chat-bubble-you" : ""}`;
+}
+
+function solscanTxUrl(txSig: unknown): string | null {
+  const sig = typeof txSig === "string" ? txSig.trim() : "";
+  if (!sig) return null;
+  return `https://solscan.io/tx/${encodeURIComponent(sig.split(":")[0])}`;
 }
 
 function timeLabel(iso: string): string {
@@ -675,15 +690,34 @@ function CommunityRoomInner() {
             {data.messages.length === 0 && (
               <p className="muted chat-empty">No messages yet — say gm.</p>
             )}
-            {data.messages.map((msg) => (
-              <article key={msg.id} className={bubbleClass(msg)}>
-                <div className="chat-bubble-meta">
-                  <strong>{labelFor(msg.user, msg.you, msg.kind)}</strong>
-                  <span className="muted">{timeLabel(msg.createdAt)}</span>
-                </div>
-                <p className="chat-bubble-body">{msg.body}</p>
-              </article>
-            ))}
+            {data.messages.map((msg) => {
+              const txHref = msg.kind === "BUY" ? solscanTxUrl(msg.meta?.txSig) : null;
+              const raidHref =
+                msg.kind === "RAID" && typeof msg.meta?.url === "string" ? msg.meta.url : null;
+              return (
+                <article key={msg.id} className={bubbleClass(msg)}>
+                  <div className="chat-bubble-meta">
+                    <strong>{labelFor(msg.user, msg.you, msg.kind)}</strong>
+                    <span className="muted">{timeLabel(msg.createdAt)}</span>
+                  </div>
+                  <p className="chat-bubble-body">{msg.body}</p>
+                  {(txHref || raidHref) && (
+                    <div className="chat-bubble-actions">
+                      {txHref && (
+                        <a className="chat-bubble-action" href={txHref} target="_blank" rel="noreferrer">
+                          View tx ↗
+                        </a>
+                      )}
+                      {raidHref && (
+                        <a className="chat-bubble-action" href={raidHref} target="_blank" rel="noreferrer">
+                          Open X ↗
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
             <div ref={bottomRef} />
           </div>
           <form
