@@ -13,6 +13,7 @@ export function startCron(prisma: PrismaClient) {
     { name: "end-expired-seasons",   intervalMs: 15 * 60 * 1000,      fn: () => endExpiredSeasons(prisma) },
     { name: "expire-redemptions",    intervalMs: 60 * 60 * 1000,      fn: () => expireRedemptionClaims(prisma) },
     { name: "expire-alliance-raids", intervalMs: 15 * 60 * 1000,      fn: () => expireAllianceRaids(prisma) },
+    { name: "expire-focus-raids",    intervalMs: 5 * 60 * 1000,       fn: () => expireFocusRaids(prisma) },
     // Weekly Top 100 refresh — check hourly; refreshWeeklyKolDirectory is idempotent per ISO week.
     { name: "weekly-kol-directory",  intervalMs: 60 * 60 * 1000,      fn: () => refreshWeeklyKolDirectoryJob(prisma) },
   ];
@@ -115,6 +116,38 @@ async function expireAllianceRaids(prisma: PrismaClient) {
     data: { status: "ended" },
   });
   if (result.count > 0) console.log(`[cron] expire-alliance-raids: ended ${result.count} raids`); // eslint-disable-line
+}
+
+// ── Clear stale focus raids after the 2h window and announce in chat ─
+async function expireFocusRaids(prisma: PrismaClient) {
+  const { FOCUS_RAID_MS, isFocusLive } = await import("./focus");
+  const { announceRaidCleared } = await import("./roomBot");
+  const { publishLiveFocus } = await import("./livefeed");
+  const cutoff = new Date(Date.now() - FOCUS_RAID_MS);
+  const stale = await prisma.community.findMany({
+    where: {
+      focusPostId: { not: null },
+      focusAt: { lte: cutoff }
+    },
+    select: { id: true, ticker: true, focusPostId: true, focusAt: true },
+    take: 100
+  });
+  let cleared = 0;
+  for (const community of stale) {
+    if (isFocusLive(community)) continue;
+    await prisma.community.update({
+      where: { id: community.id },
+      data: { focusPostId: null, focusAt: null, focusById: null }
+    });
+    publishLiveFocus({ type: "focus", communityId: community.id, focus: null });
+    await announceRaidCleared(prisma, {
+      communityId: community.id,
+      ticker: community.ticker,
+      reason: "expired"
+    });
+    cleared += 1;
+  }
+  if (cleared > 0) console.log(`[cron] expire-focus-raids: ended ${cleared}`); // eslint-disable-line
 }
 
 // ── Weekly Top 100 KOL directory (content + attention) ───────────

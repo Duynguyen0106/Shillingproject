@@ -120,14 +120,19 @@ export async function announceRaidProved(
 
 export async function announceRaidCleared(
   prisma: PrismaClient,
-  input: { communityId: string; ticker?: string | null }
+  input: { communityId: string; ticker?: string | null; reason?: "cleared" | "expired" }
 ) {
   const ticker = input.ticker ? ` · $${input.ticker}` : "";
+  const expired = input.reason === "expired";
   return safeAnnounce(prisma, {
     communityId: input.communityId,
     kind: "RAID",
-    body: `Raid ended${ticker}`,
-    meta: { event: "raid_cleared", ticker: input.ticker ?? null }
+    body: expired ? `Raid ended${ticker} · window closed` : `Raid ended${ticker}`,
+    meta: {
+      event: expired ? "raid_ended" : "raid_cleared",
+      ticker: input.ticker ?? null,
+      reason: input.reason ?? "cleared"
+    }
   });
 }
 

@@ -7,8 +7,8 @@ import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
 import RoomBuyTicker, { type BuyTapeItem } from "../../RoomBuyTicker";
 import RoomJoinedList from "../../RoomJoinedList";
-import RoomRaidStrip from "../../RoomRaidStrip";
-import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
+import RoomRaidPanel from "../../RoomRaidPanel";
+import type { RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
 import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
@@ -593,11 +593,13 @@ function CommunityRoomInner() {
         </div>
       )}
 
-      {data?.member && focus && (
-        <RoomRaidStrip
+      {data?.member && (
+        <RoomRaidPanel
           communityId={communityId}
           focus={focus}
           canSteer={canSteer}
+          targets={raidTargets}
+          weekKey={weekKey}
           onFocusChange={setFocus}
           onStatus={setStatus}
         />
@@ -647,18 +649,6 @@ function CommunityRoomInner() {
         <RoomShillTrack
           communityId={communityId}
           connected={connected}
-          onStatus={setStatus}
-        />
-      )}
-
-      {data?.member && (
-        <RoomRaidTargets
-          communityId={communityId}
-          targets={raidTargets}
-          weekKey={weekKey}
-          focusLive={focusLive}
-          canSteer={canSteer}
-          onFocusChange={setFocus}
           onStatus={setStatus}
         />
       )}

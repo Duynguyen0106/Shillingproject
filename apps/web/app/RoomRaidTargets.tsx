@@ -83,9 +83,9 @@ export default function RoomRaidTargets({
   }
 
   return (
-    <details className="room-raid-targets" aria-label="Raid targets" open={!focusLive}>
+    <details className="room-raid-targets" aria-label="Top 100 raid targets" open={!focusLive}>
       <summary>
-        {focusLive ? "Retarget" : "Raid targets"}
+        {focusLive ? "Next targets" : "Top 100 targets"}
         {weekKey ? ` · ${weekKey}` : ""} · {targets.length}
       </summary>
       <div className="room-targets-list">

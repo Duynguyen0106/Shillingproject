@@ -4077,6 +4077,17 @@ label {
   padding: 10px 12px;
   flex: 0 0 auto;
 }
+.room-raid-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+.room-raid-panel .room-raid-strip,
+.room-raid-panel .room-raid-targets {
+  margin: 0;
+}
 .room-buy-ticker {
   flex: 0 0 auto;
   margin: 0;
