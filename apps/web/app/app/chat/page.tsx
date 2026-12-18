@@ -19,6 +19,7 @@ import { extractXStatusUrl } from "../../../lib/playbook";
 import { startRaidFromXUrl } from "../../../lib/raidStart";
 import {
   FOCUS_EVENT,
+  PROOF_EVENT,
   type FocusRaid,
   runFocus,
   runShill
@@ -257,6 +258,39 @@ function CommunityRoomInner() {
     window.addEventListener(FOCUS_EVENT, onFocus);
     return () => window.removeEventListener(FOCUS_EVENT, onFocus);
   }, []);
+
+  useEffect(() => {
+    const onProof = (message: Event) => {
+      const event = (
+        message as CustomEvent<{
+          communityId?: string;
+          postId?: string;
+          you?: boolean;
+          provedCount?: number;
+          liveProvedCount?: number;
+        }>
+      ).detail;
+      if (event?.communityId && event.communityId !== getStoredCommunityId()) return;
+      setFocus((current) => {
+        if (!current || (event?.postId && current.postId !== event.postId)) return current;
+        return {
+          ...current,
+          youProved: event?.you ? true : current.youProved,
+          provedCount: typeof event?.provedCount === "number" ? event.provedCount : current.provedCount,
+          liveProvedCount:
+            typeof event?.liveProvedCount === "number" ? event.liveProvedCount : current.liveProvedCount
+        };
+      });
+    };
+    window.addEventListener(PROOF_EVENT, onProof);
+    return () => window.removeEventListener(PROOF_EVENT, onProof);
+  }, []);
+
+  useEffect(() => {
+    if (!status || /connect|sign in|session expired|failed|could not/i.test(status)) return;
+    const timer = window.setTimeout(() => setStatus(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   useEffect(() => {
     if (!inRoom) {
@@ -532,7 +566,11 @@ function CommunityRoomInner() {
       if (result.focus) setFocus(result.focus);
       return;
     }
-    if (result.focus) setFocus(result.focus);
+    if (result.focus) {
+      setFocus({ ...result.focus, youShilled: true });
+    } else if (focus?.postId === postId) {
+      setFocus({ ...focus, youShilled: true });
+    }
     setStatus(
       result.alreadyShilled
         ? "Already shilled — paste YOUR reply URL on the raid pin."
@@ -665,25 +703,6 @@ function CommunityRoomInner() {
         </section>
       )}
 
-      {data?.member && focus && (
-        <RoomRaidStrip
-          sticky
-          communityId={communityId}
-          focus={focus}
-          onFocusChange={setFocus}
-          onStatus={setStatus}
-        />
-      )}
-
-      {data?.member && communityId && (
-        <RoomBuyTicker
-          communityId={communityId}
-          ticker={data.community.ticker}
-          liveBuys={liveBuys}
-          collapsed={focusLive}
-        />
-      )}
-
       {!connected && communityId && data && (
         <div className="card room-join-card">
           <p className="muted" style={{ margin: 0 }}>
@@ -701,7 +720,16 @@ function CommunityRoomInner() {
         </div>
       )}
 
-      {data?.member && (
+      {/* Idle: buy tape + full Raids above chat. Live: sticky pin first so Join stays in viewport. */}
+      {data?.member && !focusLive && communityId && (
+        <RoomBuyTicker
+          communityId={communityId}
+          ticker={data.community.ticker}
+          liveBuys={liveBuys}
+        />
+      )}
+
+      {data?.member && !focusLive && (
         <RoomRaidPanel
           communityId={communityId}
           focus={focus}
@@ -711,6 +739,17 @@ function CommunityRoomInner() {
           recentPosts={posts}
           postBusy={postBusy}
           onRaidPost={(post) => void raidPost(post)}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+          status={status}
+        />
+      )}
+
+      {data?.member && focus && (
+        <RoomRaidStrip
+          sticky
+          communityId={communityId}
+          focus={focus}
           onFocusChange={setFocus}
           onStatus={setStatus}
           status={status}
@@ -731,6 +770,10 @@ function CommunityRoomInner() {
               const raidPostId = typeof msg.meta?.postId === "string" ? msg.meta.postId : "";
               const showJoinRaid =
                 msg.kind === "RAID" && raidEvent === "raid_started" && Boolean(raidPostId);
+              const joinLabel =
+                showJoinRaid && focus?.postId === raidPostId && focus.youShilled
+                  ? "Shill again"
+                  : "Join raid";
               const showActions = Boolean(txHref || raidHref || showJoinRaid);
               return (
                 <article key={msg.id} className={bubbleClass(msg)}>
@@ -748,7 +791,7 @@ function CommunityRoomInner() {
                           disabled={bubbleRaidBusy === msg.id}
                           onClick={() => void joinRaidFromBubble(msg)}
                         >
-                          {bubbleRaidBusy === msg.id ? "…" : "Join raid"}
+                          {bubbleRaidBusy === msg.id ? "…" : joinLabel}
                         </button>
                       )}
                       {txHref && (
@@ -789,6 +832,32 @@ function CommunityRoomInner() {
             </button>
           </form>
         </section>
+      )}
+
+      {/* Live declutter: tape + steer options sit below chat so pin + stream own the first viewport. */}
+      {data?.member && focusLive && communityId && (
+        <RoomBuyTicker
+          communityId={communityId}
+          ticker={data.community.ticker}
+          liveBuys={liveBuys}
+          collapsed
+        />
+      )}
+
+      {data?.member && focusLive && (
+        <RoomRaidPanel
+          communityId={communityId}
+          focus={focus}
+          canSteer={canSteer}
+          targets={raidTargets}
+          weekKey={weekKey}
+          recentPosts={posts}
+          postBusy={postBusy}
+          onRaidPost={(post) => void raidPost(post)}
+          onFocusChange={setFocus}
+          onStatus={setStatus}
+          status=""
+        />
       )}
 
       {data?.member && (

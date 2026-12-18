@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ProofPaste from "./ProofPaste";
 import RaidScoreboard from "./RaidScoreboard";
 import type { FocusRaid } from "../lib/shillAction";
@@ -15,16 +15,27 @@ export default function RoomRaidStrip({
   focus,
   onFocusChange,
   onStatus,
-  sticky = false
+  sticky = false,
+  status = ""
 }: {
   communityId: string;
   focus: FocusRaid;
   onFocusChange: (focus: FocusRaid | null) => void;
   onStatus: (message: string) => void;
   sticky?: boolean;
+  /** Live feedback (join/proof) shown on the pin so it doesn't need a separate panel. */
+  status?: string;
 }) {
   const [busy, setBusy] = useState(false);
-  const youShilled = Boolean(focus.youShilled);
+  /** Optimistic: show proof as soon as Join succeeds, even before focus.youShilled lands. */
+  const [joinedLocal, setJoinedLocal] = useState(Boolean(focus.youShilled));
+
+  useEffect(() => {
+    setJoinedLocal(Boolean(focus.youShilled));
+  }, [focus.postId, focus.youShilled]);
+
+  const youShilled = Boolean(focus.youShilled) || joinedLocal;
+  const statusWarn = /connect|sign in|session expired|failed|could not/i.test(status);
 
   async function shill() {
     setBusy(true);
@@ -35,7 +46,12 @@ export default function RoomRaidStrip({
       if (result.focus) onFocusChange(result.focus);
       return;
     }
-    if (result.focus) onFocusChange(result.focus);
+    setJoinedLocal(true);
+    if (result.focus) {
+      onFocusChange({ ...result.focus, youShilled: true });
+    } else {
+      onFocusChange({ ...focus, youShilled: true });
+    }
     onStatus(
       result.alreadyShilled
         ? "Already shilled — paste YOUR reply URL below."
@@ -83,6 +99,14 @@ export default function RoomRaidStrip({
             onStatus={onStatus}
           />
         </div>
+      ) : null}
+      {status ? (
+        <p
+          className={`room-raid-pin-status${statusWarn ? " room-raid-status-warn" : ""}`}
+          role="status"
+        >
+          {status}
+        </p>
       ) : null}
     </section>
   );

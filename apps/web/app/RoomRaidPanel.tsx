@@ -110,53 +110,42 @@ export default function RoomRaidPanel({
     </form>
   ) : null;
 
-  /* Live raid: pin owns Join/proof — panel is steer-only options (or status). */
+  /* Live raid: pin owns Join/proof/status — panel is steer-only options. */
   if (focusLive) {
-    if (!status && !hasSteerOptions) return null;
+    if (!hasSteerOptions) return null;
     return (
       <section
         id="room-raids"
         className="room-raid-panel room-raid-panel-live room-raid-panel-options"
-        aria-label="Raids"
+        aria-label="Raid options"
       >
-        {status ? (
-          <p
-            className={`room-raid-status${/connect|sign in|session expired|failed|could not/i.test(status) ? " room-raid-status-warn" : ""}`}
-            role="status"
-          >
-            {status}
-          </p>
-        ) : null}
-
-        {hasSteerOptions ? (
-          <details className="room-raid-retarget room-raid-options">
-            <summary>Raid options</summary>
-            <div className="room-raid-options-body">
-              {canSteer ? (
-                <button
-                  className="btn secondary btn-compact"
-                  type="button"
-                  disabled={clearBusy}
-                  onClick={() => void clear()}
-                >
-                  {clearBusy ? "…" : "Clear raid"}
-                </button>
-              ) : null}
-              {pasteForm}
-              {showTargets ? (
-                <RoomRaidTargets
-                  communityId={communityId}
-                  targets={targets}
-                  weekKey={weekKey}
-                  focusLive={focusLive}
-                  canSteer={canSteer}
-                  onFocusChange={onFocusChange}
-                  onStatus={onStatus}
-                />
-              ) : null}
-            </div>
-          </details>
-        ) : null}
+        <details className="room-raid-retarget room-raid-options">
+          <summary>Raid options</summary>
+          <div className="room-raid-options-body">
+            {canSteer ? (
+              <button
+                className="btn secondary btn-compact"
+                type="button"
+                disabled={clearBusy}
+                onClick={() => void clear()}
+              >
+                {clearBusy ? "…" : "Clear raid"}
+              </button>
+            ) : null}
+            {pasteForm}
+            {showTargets ? (
+              <RoomRaidTargets
+                communityId={communityId}
+                targets={targets}
+                weekKey={weekKey}
+                focusLive={focusLive}
+                canSteer={canSteer}
+                onFocusChange={onFocusChange}
+                onStatus={onStatus}
+              />
+            ) : null}
+          </div>
+        </details>
       </section>
     );
   }

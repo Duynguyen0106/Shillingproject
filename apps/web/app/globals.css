@@ -4026,6 +4026,7 @@ label {
   gap: 10px;
   /* Fill viewport under mobile top + bottom chrome so chat is always reachable */
   min-height: calc(100dvh - var(--nav-mobile-top) - var(--nav-mobile-bottom) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  scroll-padding-top: calc(var(--nav-mobile-top, 56px) + env(safe-area-inset-top, 0px) + 8px);
 }
 .room-coin-header {
   display: flex;
@@ -4356,20 +4357,32 @@ label {
   position: sticky;
   top: calc(var(--nav-mobile-top, 56px) + env(safe-area-inset-top, 0px));
   z-index: 28;
-  margin: 0 -2px;
+  margin: 0;
   padding: 8px 10px;
   border-radius: calc(var(--radius) + 2px);
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent-muted) 55%, var(--ink, #050706) 45%);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--ink, #050706) 35%, transparent);
+  /* Opaque so scrolled chat never bleeds through the pin. */
+  background: color-mix(in srgb, var(--accent-muted) 22%, var(--surface));
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--border) 80%, transparent),
+    0 10px 24px color-mix(in srgb, var(--ink, #050706) 45%, transparent);
 }
 .room-raid-sticky .room-raid-actions {
   margin: 4px 0 0;
+  gap: 8px;
+}
+.room-raid-sticky .room-raid-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .room-raid-sticky .room-raid-actions .btn:not(.secondary) {
   min-height: 40px;
   padding-inline: 16px;
+  flex: 1.4 1 auto;
+}
+.room-raid-sticky .room-raid-actions .btn.secondary {
+  min-height: 40px;
+  flex: 0.8 1 auto;
 }
 .room-raid-proof {
   display: flex;
@@ -4380,6 +4393,15 @@ label {
 .room-raid-proof-label {
   margin: 0;
   font-size: 0.78rem;
+}
+.room-raid-pin-status {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
 }
 .room-raid-strip-top {
   display: flex;
