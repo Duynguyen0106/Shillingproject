@@ -28,6 +28,7 @@ describe("serializeChatMessage", () => {
         id: "m1",
         communityId: "c1",
         body: "gm",
+        kind: "USER",
         createdAt: new Date("2026-12-17T12:00:00Z"),
         user: { id: "u1", wallet: "0xabc", displayName: "Ada", xHandle: "ada" }
       },
@@ -35,7 +36,26 @@ describe("serializeChatMessage", () => {
     );
     expect(dto.you).toBe(true);
     expect(dto.body).toBe("gm");
-    expect(dto.user.displayName).toBe("Ada");
+    expect(dto.kind).toBe("USER");
+    expect(dto.user?.displayName).toBe("Ada");
+  });
+
+  it("serializes system raid lines without a user", () => {
+    const dto = serializeChatMessage(
+      {
+        id: "m2",
+        communityId: "c1",
+        body: "RAID LIVE · @kol",
+        kind: "RAID",
+        meta: { event: "raid_started" },
+        createdAt: new Date("2026-12-17T12:00:00Z"),
+        user: null
+      },
+      null
+    );
+    expect(dto.kind).toBe("RAID");
+    expect(dto.user).toBeNull();
+    expect(dto.meta).toEqual({ event: "raid_started" });
   });
 });
 
@@ -51,7 +71,9 @@ describe("chat pubsub", () => {
       message: {
         id: "m1",
         communityId: "c1",
+        kind: "USER",
         body: "hello",
+        meta: null,
         createdAt: new Date().toISOString(),
         you: false,
         user: { id: "u2", wallet: "0x2", displayName: null, xHandle: null }
@@ -63,7 +85,9 @@ describe("chat pubsub", () => {
       message: {
         id: "m2",
         communityId: "other",
+        kind: "USER",
         body: "nope",
+        meta: null,
         createdAt: new Date().toISOString(),
         you: false,
         user: { id: "u3", wallet: "0x3", displayName: null, xHandle: null }

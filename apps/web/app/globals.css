@@ -4077,6 +4077,42 @@ label {
   padding: 10px 12px;
   flex: 0 0 auto;
 }
+.room-buy-ticker {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+.room-buy-ticker-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 10px;
+  scrollbar-width: thin;
+}
+.room-buy-chip {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  text-decoration: none;
+  color: inherit;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.room-buy-chip-buy {
+  border-color: color-mix(in srgb, #3dba7e 45%, var(--border));
+  color: color-mix(in srgb, #3dba7e 85%, var(--text));
+}
+.room-buy-chip-sell {
+  border-color: color-mix(in srgb, #e35d6a 45%, var(--border));
+  color: color-mix(in srgb, #e35d6a 85%, var(--text));
+}
 .room-raid-strip {
   margin: 0;
   padding: 10px 12px;
@@ -4092,6 +4128,11 @@ label {
   justify-content: space-between;
   gap: 6px 10px;
   margin-bottom: 6px;
+}
+.room-raid-strip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .room-raid-text {
   margin: 0 0 8px;
@@ -4304,6 +4345,25 @@ label {
   border-radius: 12px 12px 4px 12px;
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   background: color-mix(in srgb, var(--accent) 14%, var(--surface, #12121a));
+}
+.chat-bubble-raid {
+  align-self: stretch;
+  max-width: 100%;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent-muted) 55%, var(--surface));
+}
+.chat-bubble-buy {
+  align-self: stretch;
+  max-width: 100%;
+  border-color: color-mix(in srgb, #3dba7e 40%, var(--border));
+  background: color-mix(in srgb, #3dba7e 10%, var(--surface));
+}
+.chat-bubble-system {
+  align-self: center;
+  max-width: min(96%, 480px);
+  text-align: center;
+  background: transparent;
+  border-style: dashed;
 }
 .chat-bubble-meta {
   display: flex;

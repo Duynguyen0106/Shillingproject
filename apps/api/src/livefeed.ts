@@ -75,7 +75,23 @@ export type LiveProofEvent = {
   liveProvedCount: number;
 };
 
-export type LiveBusEvent = LiveFeedEvent | LiveRaidEvent | LiveFocusEvent | LiveProofEvent;
+export type LiveBuyEvent = {
+  type: "buy";
+  communityId: string;
+  buy: {
+    id: string;
+    communityId: string;
+    txSig: string;
+    buyer: string;
+    side: string;
+    amountToken: number | null;
+    amountSol: number | null;
+    amountUsd: number | null;
+    createdAt: string;
+  };
+};
+
+export type LiveBusEvent = LiveFeedEvent | LiveRaidEvent | LiveFocusEvent | LiveProofEvent | LiveBuyEvent;
 
 type LiveListener = (event: LiveBusEvent) => void;
 
@@ -165,6 +181,10 @@ export function publishLiveFocus(event: LiveFocusEvent) {
 }
 
 export function publishLiveProof(event: LiveProofEvent) {
+  for (const listener of listeners.get(event.communityId) ?? []) listener(event);
+}
+
+export function publishLiveBuy(event: LiveBuyEvent) {
   for (const listener of listeners.get(event.communityId) ?? []) listener(event);
 }
 

@@ -1,13 +1,17 @@
-import type { PrismaClient } from "@prisma/client";
+import type { ChatMessageKind, Prisma, PrismaClient } from "@prisma/client";
 
 export const CHAT_BODY_MAX = 500;
 export const CHAT_PAGE_DEFAULT = 50;
 export const CHAT_PAGE_MAX = 100;
 
+export type ChatMessageMeta = Record<string, unknown>;
+
 export type ChatMessageDto = {
   id: string;
   communityId: string;
+  kind: ChatMessageKind | "USER" | "RAID" | "BUY" | "SYSTEM";
   body: string;
+  meta: ChatMessageMeta | null;
   createdAt: string;
   you: boolean;
   user: {
@@ -15,7 +19,7 @@ export type ChatMessageDto = {
     wallet: string;
     displayName: string | null;
     xHandle: string | null;
-  };
+  } | null;
 };
 
 export type LiveChatEvent = {
@@ -28,6 +32,13 @@ type ChatListener = (event: LiveChatEvent) => void;
 
 const listeners = new Map<string, Set<ChatListener>>();
 
+const SYSTEM_USER = {
+  id: "system",
+  wallet: "system",
+  displayName: "Room",
+  xHandle: null as string | null
+};
+
 export function sanitizeChatBody(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, CHAT_BODY_MAX);
 }
@@ -37,28 +48,38 @@ export function serializeChatMessage(
     id: string;
     communityId: string;
     body: string;
+    kind?: ChatMessageKind | string | null;
+    meta?: Prisma.JsonValue | null;
     createdAt: Date;
-    user: {
+    user?: {
       id: string;
       wallet: string;
       displayName: string | null;
       xHandle: string | null;
-    };
+    } | null;
   },
   viewerUserId?: string | null
 ): ChatMessageDto {
+  const kind = (row.kind as ChatMessageKind) || "USER";
+  const user = row.user
+    ? {
+        id: row.user.id,
+        wallet: row.user.wallet,
+        displayName: row.user.displayName,
+        xHandle: row.user.xHandle
+      }
+    : kind === "USER"
+      ? SYSTEM_USER
+      : null;
   return {
     id: row.id,
     communityId: row.communityId,
+    kind,
     body: row.body,
+    meta: (row.meta as ChatMessageMeta | null) ?? null,
     createdAt: row.createdAt.toISOString(),
-    you: Boolean(viewerUserId && row.user.id === viewerUserId),
-    user: {
-      id: row.user.id,
-      wallet: row.user.wallet,
-      displayName: row.user.displayName,
-      xHandle: row.user.xHandle
-    }
+    you: Boolean(viewerUserId && row.user?.id === viewerUserId),
+    user
   };
 }
 
@@ -83,9 +104,7 @@ export async function listChatMessages(
     take
   });
   // Return chronological (oldest → newest) for the UI
-  return rows
-    .reverse()
-    .map((row) => serializeChatMessage(row, opts.viewerUserId));
+  return rows.reverse().map((row) => serializeChatMessage(row, opts.viewerUserId));
 }
 
 export async function postChatMessage(
@@ -98,6 +117,7 @@ export async function postChatMessage(
     data: {
       communityId: input.communityId,
       userId: input.userId,
+      kind: "USER",
       body
     },
     include: {
@@ -105,6 +125,35 @@ export async function postChatMessage(
     }
   });
   const message = serializeChatMessage(row, input.userId);
+  publishChatMessage({ type: "chat", communityId: input.communityId, message });
+  return message;
+}
+
+/** Room-bot / system lines (raid lifecycle, buys). No member user required. */
+export async function postSystemChatMessage(
+  prisma: PrismaClient,
+  input: {
+    communityId: string;
+    kind: Exclude<ChatMessageKind, "USER"> | "RAID" | "BUY" | "SYSTEM";
+    body: string;
+    meta?: ChatMessageMeta | null;
+  }
+) {
+  const body = sanitizeChatBody(input.body);
+  if (!body) throw new Error("empty");
+  const row = await prisma.communityChatMessage.create({
+    data: {
+      communityId: input.communityId,
+      userId: null,
+      kind: input.kind as ChatMessageKind,
+      body,
+      meta: (input.meta ?? undefined) as Prisma.InputJsonValue | undefined
+    },
+    include: {
+      user: { select: { id: true, wallet: true, displayName: true, xHandle: true } }
+    }
+  });
+  const message = serializeChatMessage(row, null);
   publishChatMessage({ type: "chat", communityId: input.communityId, message });
   return message;
 }

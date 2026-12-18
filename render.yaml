@@ -58,6 +58,10 @@ services:
         sync: false
       - key: HELIUS_API_KEY
         sync: false
+      - key: HELIUS_WEBHOOK_SECRET
+        sync: false
+      - key: BUY_ALERT_MIN_USD
+        value: "50"
       - key: ETHERSCAN_API_KEY
         sync: false
       - key: ETHPLORER_API_KEY

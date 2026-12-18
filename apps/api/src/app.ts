@@ -1019,6 +1019,15 @@ async function setFocusRaid(
   void publishLeaderboardSnapshot(prisma, community.id, community.ticker, "focus",
     { wallet: user.wallet, displayName: user.displayName ?? null });
   if (opts?.announce !== false) {
+    const { announceRaidStarted } = await import("./roomBot");
+    await announceRaidStarted(prisma, {
+      communityId: community.id,
+      ticker: community.ticker,
+      authorHandle: post.authorHandle,
+      postId: post.id,
+      url: post.url,
+      by: { wallet: user.wallet, displayName: user.displayName ?? null }
+    });
     await dispatchAlert(
       `🎯 Focus raid for ${community.ticker}\nEveryone reply to @${post.authorHandle}\n${post.url}\nRoom: ${appUrl}/app/chat`
     );
@@ -1444,6 +1453,57 @@ export function createApp(prisma: PrismaClient) {
   }
 
   // TwittrAPI account monitor → raid feed (HMAC: X-TwittrAPI-Signature)
+  // Helius enhanced txs → room buy tape (auth: Authorization bearer or X-Helius-Secret)
+  app.post("/webhooks/helius", webhookLimiter, asyncRoute(async (req, res) => {
+    const secret = process.env.HELIUS_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: "HELIUS_WEBHOOK_SECRET not configured" });
+    const auth =
+      req.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
+      req.get("x-helius-secret") ||
+      req.get("x-api-key") ||
+      "";
+    if (auth !== secret) return res.status(401).json({ error: "Invalid Helius webhook secret" });
+
+    const mintHint =
+      (typeof req.query.mint === "string" && req.query.mint) ||
+      (typeof req.body?.mint === "string" && req.body.mint) ||
+      null;
+
+    const communities = mintHint
+      ? await prisma.community.findMany({
+          where: {
+            chainId: { in: ["solana", "sol"] },
+            contractAddress: { equals: mintHint, mode: "insensitive" }
+          },
+          select: { id: true, ticker: true, contractAddress: true }
+        })
+      : await prisma.community.findMany({
+          where: {
+            chainId: { in: ["solana", "sol"] },
+            contractAddress: { not: null }
+          },
+          select: { id: true, ticker: true, contractAddress: true },
+          take: 200
+        });
+
+    if (!communities.length) {
+      return res.json({ ok: true, recorded: 0, note: "No matching Solana communities" });
+    }
+
+    const { parseHeliusBuyCandidates, recordBuyEvent } = await import("./buys");
+    let recorded = 0;
+    for (const community of communities) {
+      const mint = community.contractAddress;
+      if (!mint) continue;
+      const candidates = parseHeliusBuyCandidates(req.body, mint);
+      for (const buy of candidates) {
+        const result = await recordBuyEvent(prisma, community, buy);
+        if (result?.created) recorded += 1;
+      }
+    }
+    res.json({ ok: true, recorded, communities: communities.length });
+  }));
+
   app.post("/webhooks/twittrapi", webhookLimiter, asyncRoute(async (req, res) => {
     const secret = process.env.TWITTRAPI_WEBHOOK_SECRET;
     if (!secret) return res.status(503).json({ error: "TWITTRAPI_WEBHOOK_SECRET not configured" });
@@ -3254,6 +3314,18 @@ export function createApp(prisma: PrismaClient) {
     const focus = prior === 0 && !isFocusLive(community)
       ? await setFocusRaid(prisma, community, post, user)
       : await loadFocusPayload(prisma, community, [post]);
+    if (prior === 0) {
+      const { announceRaidJoined } = await import("./roomBot");
+      await announceRaidJoined(prisma, {
+        communityId: community.id,
+        postId: post.id,
+        url: post.url,
+        raider: { wallet, displayName: user.displayName ?? null, xHandle: user.xHandle ?? null },
+        liveRaiderCount,
+        raiderCount,
+        reshill: false
+      });
+    }
     // Schedule auto-score if user has a verified X handle
     if (user.xVerified && user.xHandle && prior === 0) {
       scheduleReplyAutoScore(prisma, {
@@ -3346,6 +3418,8 @@ export function createApp(prisma: PrismaClient) {
       data: { focusPostId: null, focusAt: null, focusById: null }
     });
     publishLiveFocus({ type: "focus", communityId: community.id, focus: null });
+    const { announceRaidCleared } = await import("./roomBot");
+    await announceRaidCleared(prisma, { communityId: community.id, ticker: community.ticker });
     if (user) await touchMemberActivity(prisma, user.id, community.id);
     res.json({ focus: null, cleared: true });
   }));
@@ -3440,6 +3514,15 @@ export function createApp(prisma: PrismaClient) {
       provedCount,
       liveProvedCount
     });
+    const { announceRaidProved } = await import("./roomBot");
+    await announceRaidProved(prisma, {
+      communityId: community.id,
+      postId: post.id,
+      url: post.url,
+      raider: { wallet, displayName: user.displayName ?? null, xHandle: user.xHandle ?? null },
+      pointsAwarded: submission.pointsAwarded,
+      provedCount
+    });
     // Publish leaderboard snapshot so global leaderboard updates in real time
     void publishLeaderboardSnapshot(prisma, community.id, community.ticker, "proof",
       { wallet, displayName: user.displayName ?? null }, submission.pointsAwarded);
@@ -3518,12 +3601,33 @@ export function createApp(prisma: PrismaClient) {
     if (feedCommunity) {
       await recordSignalOnFeed(prisma, feedCommunity, signal, mission.id);
     }
+    let buy = null;
+    if (type === SignalType.WHALE_BUY && feedCommunity) {
+      const { parseBuyFromSignalMetadata, recordBuyEvent } = await import("./buys");
+      const normalized = parseBuyFromSignalMetadata(mergedMetadata, sourceRef);
+      if (normalized) {
+        buy = await recordBuyEvent(prisma, feedCommunity, normalized);
+      }
+    }
     const actorWallet = resolveActorWallet(req);
     if (actorWallet) {
       const actor = await prisma.user?.findUnique?.({ where: { wallet: actorWallet } });
       if (actor) await touchMemberActivity(prisma, actor.id, communityId);
     }
-    res.json({ signal, mission });
+    res.json({ signal, mission, buy: buy?.event ?? null });
+  }));
+
+  app.get("/communities/:id/buys", asyncRoute(async (req, res) => {
+    const community = await prisma.community.findUnique({
+      where: { id: req.params.id },
+      select: { id: true }
+    });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    const { listBuyEvents } = await import("./buys");
+    const buys = await listBuyEvents(prisma, community.id, {
+      limit: Math.min(Number(req.query.limit) || 30, 100)
+    });
+    res.json({ communityId: community.id, buys });
   }));
 
   app.get("/communities/:id/signals", asyncRoute(async (req, res) => {

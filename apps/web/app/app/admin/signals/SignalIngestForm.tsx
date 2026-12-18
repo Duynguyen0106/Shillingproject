@@ -15,6 +15,10 @@ export default function SignalIngestForm() {
   const [ticker, setTicker] = useState("PEPE");
   const [spikePct, setSpikePct] = useState("28");
   const [token, setToken] = useState("PEPE");
+  const [buyer, setBuyer] = useState("BuyerWalletDemo1111111111111111111");
+  const [amountSol, setAmountSol] = useState("12.4");
+  const [amountToken, setAmountToken] = useState("2100000");
+  const [amountUsd, setAmountUsd] = useState("1800");
   const [mint, setMint] = useState("");
   const [status, setStatus] = useState("");
   const [bindPath, setBindPath] = useState<string | null>(null);
@@ -38,7 +42,15 @@ export default function SignalIngestForm() {
     setBindPath(null);
     const metadata =
       type === "WHALE_BUY"
-        ? { token, ...(targetUrl.trim() ? { targetUrl: targetUrl.trim() } : {}) }
+        ? {
+            token,
+            buyer: buyer.trim(),
+            txSig: sourceRef.trim() || `demo-tx-${Date.now()}`,
+            amountSol: Number(amountSol) || undefined,
+            amountToken: Number(amountToken) || undefined,
+            amountUsd: Number(amountUsd) || undefined,
+            ...(targetUrl.trim() ? { targetUrl: targetUrl.trim() } : {})
+          }
         : type === "MENTION_SPIKE"
           ? { ticker, spikePct: Number(spikePct), ...(targetUrl.trim() ? { targetUrl: targetUrl.trim() } : {}) }
           : { ticker, ...(targetUrl.trim() ? { targetUrl: targetUrl.trim() } : {}) };
@@ -123,10 +135,28 @@ export default function SignalIngestForm() {
         />
       </label>
       {type === "WHALE_BUY" ? (
-        <label>
-          Token
-          <input value={token} onChange={(e) => setToken(e.target.value)} />
-        </label>
+        <>
+          <label>
+            Token
+            <input value={token} onChange={(e) => setToken(e.target.value)} />
+          </label>
+          <label>
+            Buyer wallet
+            <input value={buyer} onChange={(e) => setBuyer(e.target.value)} />
+          </label>
+          <label>
+            SOL spent
+            <input value={amountSol} onChange={(e) => setAmountSol(e.target.value)} />
+          </label>
+          <label>
+            Token amount
+            <input value={amountToken} onChange={(e) => setAmountToken(e.target.value)} />
+          </label>
+          <label>
+            USD size
+            <input value={amountUsd} onChange={(e) => setAmountUsd(e.target.value)} />
+          </label>
+        </>
       ) : (
         <label>
           Ticker

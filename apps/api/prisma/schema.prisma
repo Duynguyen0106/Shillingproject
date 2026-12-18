@@ -44,6 +44,13 @@ enum FeedPostKind {
   MENTION
 }
 
+enum ChatMessageKind {
+  USER
+  RAID
+  BUY
+  SYSTEM
+}
+
 model User {
   id           String      @id @default(cuid())
   wallet       String      @unique
@@ -119,22 +126,45 @@ model Community {
   redemptionClaims   RedemptionClaim[]
   chatMessages       CommunityChatMessage[]
   campaigns          CommunityCampaign[]
+  buyEvents          BuyEvent[]
 
   @@unique([chainId, contractAddress])
 }
 
 /// Member chat inside a coin community — join first, then talk with the room.
+/// System/raid/buy lines may omit userId (room bot announcer).
 model CommunityChatMessage {
-  id          String   @id @default(cuid())
+  id          String          @id @default(cuid())
   communityId String
-  userId      String
+  userId      String?
+  kind        ChatMessageKind @default(USER)
   body        String
-  createdAt   DateTime @default(now())
-  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meta        Json?
+  createdAt   DateTime        @default(now())
+  community   Community       @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([communityId, createdAt])
   @@index([userId, createdAt])
+  @@index([communityId, kind, createdAt])
+}
+
+/// On-chain buy/sell tape for a mint community (Telegram buy-bot style).
+model BuyEvent {
+  id          String    @id @default(cuid())
+  communityId String
+  txSig       String
+  buyer       String
+  side        String    @default("buy")
+  amountToken Float?
+  amountSol   Float?
+  amountUsd   Float?
+  raw         Json?
+  createdAt   DateTime  @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, txSig])
+  @@index([communityId, createdAt])
 }
 
 model KolWatch {

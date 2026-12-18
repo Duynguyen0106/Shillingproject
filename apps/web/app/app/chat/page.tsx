@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import ConnectWalletButton from "../../ConnectWalletButton";
 import EmptyState from "../../EmptyState";
+import RoomBuyTicker, { type BuyTapeItem } from "../../RoomBuyTicker";
 import RoomJoinedList from "../../RoomJoinedList";
 import RoomRaidStrip from "../../RoomRaidStrip";
 import RoomRaidTargets, { type RaidTarget } from "../../RoomRaidTargets";
@@ -27,13 +28,17 @@ type ChatUser = {
   xHandle: string | null;
 };
 
+type ChatMessageKind = "USER" | "RAID" | "BUY" | "SYSTEM";
+
 type ChatMessage = {
   id: string;
   communityId: string;
+  kind?: ChatMessageKind;
   body: string;
+  meta?: Record<string, unknown> | null;
   createdAt: string;
   you: boolean;
-  user: ChatUser;
+  user: ChatUser | null;
 };
 
 type RoomCommunity = {
@@ -81,11 +86,23 @@ type MarketData = {
   dexUrl: string;
 };
 
-function labelFor(user: ChatUser, you: boolean): string {
+function labelFor(user: ChatUser | null, you: boolean, kind?: ChatMessageKind): string {
+  if (kind === "RAID") return "raid";
+  if (kind === "BUY") return "buy";
+  if (kind === "SYSTEM") return "room";
   if (you) return "you";
+  if (!user) return "room";
   if (user.displayName?.trim()) return user.displayName.trim();
   if (user.xHandle) return `@${user.xHandle.replace(/^@/, "")}`;
   return shortAddress(user.wallet);
+}
+
+function bubbleClass(msg: ChatMessage): string {
+  const kind = msg.kind || "USER";
+  if (kind === "RAID") return "chat-bubble chat-bubble-raid";
+  if (kind === "BUY") return "chat-bubble chat-bubble-buy";
+  if (kind === "SYSTEM") return "chat-bubble chat-bubble-system";
+  return `chat-bubble${msg.you ? " chat-bubble-you" : ""}`;
 }
 
 function timeLabel(iso: string): string {
@@ -129,6 +146,7 @@ function CommunityRoomInner() {
   const [postBusy, setPostBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [roomLoading, setRoomLoading] = useState(false);
+  const [liveBuys, setLiveBuys] = useState<BuyTapeItem[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenIds = useRef(new Set<string>());
 
@@ -307,6 +325,15 @@ function CommunityRoomInner() {
                 }
               : current
           );
+        } catch {
+          /* ignore */
+        }
+      });
+      feedSource.addEventListener("buy", (ev) => {
+        try {
+          const payload = JSON.parse((ev as MessageEvent).data) as { buy?: BuyTapeItem };
+          if (!payload.buy?.id) return;
+          setLiveBuys((prev) => [payload.buy!, ...prev].slice(0, 24));
         } catch {
           /* ignore */
         }
@@ -541,6 +568,14 @@ function CommunityRoomInner() {
         </section>
       )}
 
+      {data?.member && communityId && (
+        <RoomBuyTicker
+          communityId={communityId}
+          ticker={data.community.ticker}
+          liveBuys={liveBuys}
+        />
+      )}
+
       {!connected && communityId && data && (
         <div className="card room-join-card">
           <p className="muted" style={{ margin: 0 }}>
@@ -575,12 +610,9 @@ function CommunityRoomInner() {
               <p className="muted chat-empty">No messages yet — say gm.</p>
             )}
             {data.messages.map((msg) => (
-              <article
-                key={msg.id}
-                className={`chat-bubble${msg.you ? " chat-bubble-you" : ""}`}
-              >
+              <article key={msg.id} className={bubbleClass(msg)}>
                 <div className="chat-bubble-meta">
-                  <strong>{labelFor(msg.user, msg.you)}</strong>
+                  <strong>{labelFor(msg.user, msg.you, msg.kind)}</strong>
                   <span className="muted">{timeLabel(msg.createdAt)}</span>
                 </div>
                 <p className="chat-bubble-body">{msg.body}</p>

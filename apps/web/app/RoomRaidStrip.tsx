@@ -53,7 +53,10 @@ export default function RoomRaidStrip({
   return (
     <section className="room-raid-strip" aria-label="Live focus raid">
       <div className="room-raid-strip-top">
-        <strong>@{focus.authorHandle}</strong>
+        <div className="room-raid-strip-title">
+          <span className="badge paid">RAID</span>
+          <strong>@{focus.authorHandle}</strong>
+        </div>
         <RaidScoreboard
           compact
           provedCount={focus.provedCount}
@@ -64,7 +67,7 @@ export default function RoomRaidStrip({
       {focus.text ? <p className="room-raid-text">{focus.text.slice(0, 160)}</p> : null}
       <div className="row room-raid-actions">
         <button className="btn btn-compact" type="button" disabled={busy} onClick={() => void shill()}>
-          {busy ? "…" : focus.youShilled ? "Shill again" : "Shill"}
+          {busy ? "…" : focus.youShilled ? "Shill again" : "Join raid"}
         </button>
         <a className="btn secondary btn-compact" href={focus.url} target="_blank" rel="noreferrer">
           Open X
