@@ -227,6 +227,8 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const [mounted, setMounted] = useState(false);
   const [ownsModal, setOwnsModal] = useState(false);
   const hostId = useRef(Symbol("wallet-modal-host"));
+  /** Ignore backdrop dismiss right after open — Join's click can land on the new overlay. */
+  const openedAt = useRef(0);
 
   useEffect(() => {
     setMounted(true);
@@ -255,7 +257,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
 
   useEffect(() => {
     if (!ownsModal) return;
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      openedAt.current = Date.now();
+      setOpen(true);
+    };
     window.addEventListener(OPEN_CONNECT_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_CONNECT_EVENT, onOpen);
   }, [ownsModal]);
@@ -423,7 +428,14 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
   const modal =
     open && mounted && ownsModal
       ? createPortal(
-          <div className="modal-backdrop" onClick={() => !busy && setOpen(false)}>
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              if (busy) return;
+              if (Date.now() - openedAt.current < 450) return;
+              setOpen(false);
+            }}
+          >
             <div
               className="card modal wallet-modal"
               role="dialog"
@@ -557,8 +569,10 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
         className={`btn${compact ? " btn-compact" : ""}`}
         disabled={busy}
         onClick={() => {
-          if (ownsModal) setOpen(true);
-          else openConnectWallet();
+          if (ownsModal) {
+            openedAt.current = Date.now();
+            setOpen(true);
+          } else openConnectWallet();
         }}
       >
         {compact ? "Connect" : "Connect wallet"}
