@@ -2315,11 +2315,13 @@ label {
   }
   .modal-backdrop {
     align-items: flex-end;
-    padding: 0;
+    padding: 0 0 calc(var(--nav-mobile-bottom, 68px) + env(safe-area-inset-bottom, 0px));
   }
   .modal-backdrop .modal {
     border-radius: 16px 16px 0 0;
-    max-height: 85vh;
+    max-height: calc(100dvh - var(--nav-mobile-top, 56px) - var(--nav-mobile-bottom, 68px) - env(safe-area-inset-bottom, 0px));
+    overflow: auto;
+    padding-bottom: 16px;
   }
 }
 
@@ -3583,6 +3585,33 @@ label {
 .coin-hub-status {
   margin-top: 12px;
 }
+.coin-hub-status-inline {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.coin-hub-chg-window {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.coin-hub-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.coin-hub-missing-ca {
+  display: block;
+  word-break: break-all;
+}
+.coin-hub-missing-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coin-hub-xbind input {
+  font-size: 16px;
+}
 .coin-hub-skeleton {
   display: flex;
   flex-direction: column;
@@ -3837,7 +3866,7 @@ label {
 }
 @media (max-width: 640px) {
   .holder-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto auto;
     gap: 8px;
   }
   .holder-row strong {
@@ -3847,6 +3876,9 @@ label {
   .holder-row span:last-child {
     min-width: 3.2rem;
     text-align: right;
+  }
+  .coin-hub-chart .dex-chart {
+    height: 280px;
   }
   .coin-intel-head {
     flex-wrap: wrap;

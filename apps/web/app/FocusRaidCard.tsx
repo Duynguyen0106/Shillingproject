@@ -10,13 +10,15 @@ export default function FocusRaidCard({
   focus,
   compact = false,
   /** When false, hide the room CTA (e.g. hub already has a primary room button). */
-  showRoomLink = true
+  showRoomLink = true,
+  communityId: communityIdProp
 }: {
   focus: FocusRaid;
   compact?: boolean;
   showRoomLink?: boolean;
+  communityId?: string | null;
 }) {
-  const communityId = getStoredCommunityId();
+  const communityId = communityIdProp || getStoredCommunityId();
   return (
     <div className="card focus-raid">
       <div className="kicker">Focus raid — everyone here</div>

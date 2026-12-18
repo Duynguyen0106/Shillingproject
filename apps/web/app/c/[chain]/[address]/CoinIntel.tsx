@@ -91,6 +91,18 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
+function friendlyHoldersMessage(raw?: string, error?: string): string {
+  const text = (raw || error || "").trim();
+  if (!text) return "No holder list for this chain yet — open the explorer link above.";
+  if (/429|rate.?limit/i.test(text)) {
+    return "Holder list is rate-limited right now. Retry in a moment, or open Explorer.";
+  }
+  if (/^rpc\b/i.test(text) || /\brpc\b/i.test(text)) {
+    return "Holder list unavailable right now. Retry, or open Explorer.";
+  }
+  return text;
+}
+
 function clipText(text: string, max = 160): string {
   const cleaned = text.replace(/\s+/g, " ").trim();
   if (cleaned.length <= max) return cleaned;
@@ -240,9 +252,7 @@ export default function CoinIntel({
             ) : (
               <>
                 <p className="muted">
-                  {intel?.holders.message ||
-                    error ||
-                    "No holder list for this chain yet — open the explorer link above."}
+                  {friendlyHoldersMessage(intel?.holders.message, error)}
                 </p>
                 {(error || intel?.holders.message) && (
                   <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>

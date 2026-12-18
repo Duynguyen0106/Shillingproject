@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { API_BASE } from "../../../../lib/config";
-import { storeCommunity } from "../../../../lib/community";
+import { ROOM_ENTER_HREF, storeCommunity } from "../../../../lib/community";
 import { formatRemaining } from "../../../../lib/missionTime";
-import { authHeaders, getStoredWallet, shortAddress } from "../../../../lib/session";
+import { authHeaders, getStoredWallet, handleAuthFailure, shortAddress } from "../../../../lib/session";
 import { useConnectedWallet } from "../../../../lib/useConnectedWallet";
 import { openConnectWallet } from "../../../ConnectWalletButton";
 import FocusRaidCard from "../../../FocusRaidCard";
@@ -156,26 +156,40 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const [busy, setBusy] = useState(false);
   const [xUrl, setXUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  const [loadKind, setLoadKind] = useState<"ok" | "missing" | "unavailable">("ok");
+  const [reloadKey, setReloadKey] = useState(0);
   const pendingJoin = useRef(false);
 
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      setStatus("Loading mint…");
-      const walletQs = getStoredWallet() ? `&wallet=${encodeURIComponent(getStoredWallet())}` : "";
+  const load = useCallback(async () => {
+    setLoading(true);
+    setStatus("Loading mint…");
+    setLoadKind("ok");
+    const walletQs = getStoredWallet() ? `&wallet=${encodeURIComponent(getStoredWallet())}` : "";
+    try {
       const res = await fetch(
         `${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`
       );
+      if (res.status === 404) {
+        setData(null);
+        setLoadKind("missing");
+        setLoading(false);
+        setStatus("This contract isn’t on DexScreener. Check the chain and address, then retry.");
+        return;
+      }
       if (!res.ok) {
         setData(null);
+        setLoadKind("unavailable");
         setLoading(false);
-        setStatus("Token not found on DexScreener. Check the chain and contract.");
+        setStatus("Couldn’t load this mint right now. DexScreener may be busy — retry in a moment.");
         return;
       }
       const body = (await res.json()) as LookupResponse;
       setData(body);
+      setLoadKind("ok");
       if (body.community?.xCommunityUrl) setXUrl(body.community.xCommunityUrl);
-      if (body.community) {
+      // Only persist the room when this wallet is already a member — browsing a hub
+      // must not hijack the stored community for the Room tab.
+      if (body.community && body.you) {
         storeCommunity({
           id: body.community.id,
           name: body.community.name,
@@ -187,9 +201,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       }
       setLoading(false);
       setStatus("");
-    };
-    void load();
+    } catch {
+      setData(null);
+      setLoadKind("unavailable");
+      setLoading(false);
+      setStatus("Network error loading this mint. Check your connection and retry.");
+    }
   }, [chain, address, wallet]);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
 
   useEffect(() => {
     const communityId = data?.community?.id;
@@ -225,6 +247,13 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         wallet: activeWallet
       })
     });
+    if (res.status === 401) {
+      handleAuthFailure();
+      setStatus("Session expired — connect your wallet again.");
+      setBusy(false);
+      openConnectWallet();
+      return;
+    }
     if (!res.ok) {
       setStatus("Could not join the community. Connect and try again.");
       setBusy(false);
@@ -252,7 +281,10 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     setStatus(body.created ? "Community created — opening the room." : "Joined — opening the room.");
     setBusy(false);
     window.setTimeout(() => {
-      window.location.href = "/app/chat?enter=1";
+      const id = body.community?.id;
+      window.location.href = id
+        ? `/app/chat?enter=1&c=${encodeURIComponent(id)}`
+        : "/app/chat?enter=1";
     }, 400);
   }
 
@@ -277,6 +309,12 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       body: JSON.stringify({ wallet: getStoredWallet() })
     });
     const body = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      handleAuthFailure();
+      setStatus("Session expired — connect your wallet again.");
+      setBusy(false);
+      return;
+    }
     if (res.status === 409) {
       setStatus(body.error || "An active CTO already holds this mint.");
       if (body.lead) setData((current) => (current ? { ...current, lead: body.lead } : current));
@@ -365,7 +403,14 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const change = token?.priceChange24h;
   const changeUp = typeof change === "number" ? change >= 0 : null;
   const age = token ? pairAge(token.pairCreatedAt) : null;
-  const ticker = token?.symbol || community?.ticker || "TOKEN";
+  const ticker = token?.symbol || community?.ticker || "";
+  const roomHref = community?.id
+    ? `${ROOM_ENTER_HREF}&c=${encodeURIComponent(community.id)}`
+    : ROOM_ENTER_HREF;
+  const mcapOrFdv = token?.marketCapUsd ?? token?.fdvUsd ?? null;
+  const mcapLabel = token?.marketCapUsd != null ? "MCap" : "FDV";
+  const shortCa =
+    address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 
   async function copyCa() {
     if (!token?.address) return;
@@ -394,7 +439,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   return (
     <main className="container coin-hub">
       <div className="kicker">ShillBuff · mint hub</div>
-      <h1>{loading && !token ? "…" : `$${ticker}`}</h1>
+      <h1>{loading && !token ? "…" : ticker ? `$${ticker}` : shortCa}</h1>
       <p className="muted coin-hub-sub">
         {token ? (
           <>
@@ -406,10 +451,31 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </>
         ) : loading ? (
           "Fetching DexScreener market data…"
+        ) : loadKind === "unavailable" ? (
+          "Market data is temporarily unavailable for this contract"
         ) : (
-          "Contract-bound community for this mint"
+          "No DexScreener pair for this chain + contract"
         )}
       </p>
+
+      {!loading && !token && (
+        <div className="card coin-hub-missing" role="alert">
+          <p className="muted" style={{ margin: 0 }}>
+            {status || "Could not load this mint."}
+          </p>
+          <code className="ca-full coin-hub-missing-ca" title={address}>
+            {chain} · {address}
+          </code>
+          <div className="row coin-hub-missing-actions">
+            <button type="button" className="btn" onClick={() => setReloadKey((n) => n + 1)}>
+              Retry
+            </button>
+            <Link className="btn secondary" href="/app/leaderboard">
+              Back to trending
+            </Link>
+          </div>
+        </div>
+      )}
 
       {loading && !token && (
         <div className="card coin-hub-identity coin-hub-skeleton" aria-busy="true">
@@ -468,6 +534,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                 {typeof change === "number" && (
                   <span className={changeUp ? "price-change up" : "price-change down"}>
                     {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
+                    <span className="muted coin-hub-chg-window"> 24h</span>
                   </span>
                 )}
               </div>
@@ -484,8 +551,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               <strong>{formatUsd(token.volume24hUsd)}</strong>
             </div>
             <div className="coin-hub-stat">
-              <span className="muted">MCap</span>
-              <strong>{formatUsd(token.marketCapUsd ?? undefined)}</strong>
+              <span className="muted">{mcapLabel}</span>
+              <strong>{formatUsd(mcapOrFdv ?? undefined)}</strong>
             </div>
             <div className="coin-hub-stat">
               <span className="muted">Buys / Sells 24h</span>
@@ -528,7 +595,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
 
           <div className="coin-hub-join">
             {isMember ? (
-              <Link className="btn coin-hub-join-btn" href="/app/chat">
+              <Link className="btn coin-hub-join-btn" href={roomHref}>
                 Open room
               </Link>
             ) : (
@@ -550,8 +617,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                     : "First joiner binds this CA to the ShillBuff room."
                   : "Connect a wallet to join — we’ll ask you next."}
             </p>
+            {status && token ? (
+              <p className="coin-hub-status coin-hub-status-inline" role="status">
+                {status}
+              </p>
+            ) : null}
           </div>
         </section>
+      )}
+
+      {data?.focus && (
+        <FocusRaidCard focus={data.focus} showRoomLink={false} communityId={community?.id} />
       )}
 
       {/* Market stack: Chart + holders sit directly under the coin card */}
@@ -564,6 +640,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                 {typeof change === "number" ? (
                   <span className={changeUp ? "price-change up" : "price-change down"}>
                     {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
+                    <span className="muted coin-hub-chg-window"> 24h</span>
                   </span>
                 ) : (
                   <span className="muted">DexScreener</span>
@@ -638,9 +715,15 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </div>
           )}
 
+          {status ? (
+            <p className="coin-hub-status coin-hub-status-inline" role="status">
+              {status}
+            </p>
+          ) : null}
+
           <div className="row coin-hub-cta-row">
             {isMember && (
-              <Link className="btn secondary" href="/app/chat?enter=1">
+              <Link className="btn secondary" href={roomHref}>
                 Open room
               </Link>
             )}
@@ -657,8 +740,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </div>
         </section>
       ) : null}
-
-      {data?.focus && <FocusRaidCard focus={data.focus} showRoomLink={false} />}
 
       {community && missions.length > 0 && (
         <section className="card coin-hub-missions" aria-label="Live missions">
@@ -685,7 +766,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       )}
 
       {trust && trust.reasons.length > 0 && (
-        <details className="card coin-hub-trust" open={trust.level !== "ok"}>
+        <details className="card coin-hub-trust">
           <summary>Trust signals · {trustLabel(trust.level)}</summary>
           <p className="muted">DexScreener market signals — not a guarantee. Always match the CA.</p>
           <ul>
@@ -720,7 +801,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </Link>
       </div>
 
-      {status && <p className="coin-hub-status">{status}</p>}
     </main>
   );
 }
