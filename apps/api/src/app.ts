@@ -1465,26 +1465,23 @@ export function createApp(prisma: PrismaClient) {
     if (auth !== secret) return res.status(401).json({ error: "Invalid Helius webhook secret" });
 
     const mintHint =
-      (typeof req.query.mint === "string" && req.query.mint) ||
-      (typeof req.body?.mint === "string" && req.body.mint) ||
+      (typeof req.query.mint === "string" && req.query.mint.trim()) ||
+      (typeof req.body?.mint === "string" && req.body.mint.trim()) ||
       null;
+    if (!mintHint) {
+      return res.status(400).json({
+        error: "Pass ?mint=<solanaMint> (or body.mint) so buys route to one community"
+      });
+    }
 
-    const communities = mintHint
-      ? await prisma.community.findMany({
-          where: {
-            chainId: { in: ["solana", "sol"] },
-            contractAddress: { equals: mintHint, mode: "insensitive" }
-          },
-          select: { id: true, ticker: true, contractAddress: true }
-        })
-      : await prisma.community.findMany({
-          where: {
-            chainId: { in: ["solana", "sol"] },
-            contractAddress: { not: null }
-          },
-          select: { id: true, ticker: true, contractAddress: true },
-          take: 200
-        });
+    // Solana addresses are base58 and case-sensitive — exact match only.
+    const communities = await prisma.community.findMany({
+      where: {
+        chainId: { in: ["solana", "sol"] },
+        contractAddress: mintHint
+      },
+      select: { id: true, ticker: true, contractAddress: true }
+    });
 
     if (!communities.length) {
       return res.json({ ok: true, recorded: 0, note: "No matching Solana communities" });
@@ -1497,7 +1494,7 @@ export function createApp(prisma: PrismaClient) {
       if (!mint) continue;
       const candidates = parseHeliusBuyCandidates(req.body, mint);
       for (const buy of candidates) {
-        const result = await recordBuyEvent(prisma, community, buy);
+        const result = await recordBuyEvent(prisma, community, buy, { requireSize: true });
         if (result?.created) recorded += 1;
       }
     }

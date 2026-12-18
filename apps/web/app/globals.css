@@ -4419,12 +4419,35 @@ label {
   border-color: color-mix(in srgb, #3dba7e 40%, var(--border));
   background: color-mix(in srgb, #3dba7e 10%, var(--surface));
 }
+.chat-bubble-sell {
+  align-self: stretch;
+  max-width: 100%;
+  border-color: color-mix(in srgb, #e35d6a 40%, var(--border));
+  background: color-mix(in srgb, #e35d6a 10%, var(--surface));
+}
 .chat-bubble-system {
   align-self: center;
   max-width: min(96%, 480px);
   text-align: center;
   background: transparent;
   border-style: dashed;
+}
+.chat-bubble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+.chat-bubble-action {
+  font-size: 0.78rem;
+  color: var(--muted, #9aa3ad);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.chat-bubble-action:hover,
+.chat-bubble-action:focus-visible {
+  color: inherit;
+  border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .chat-bubble-meta {
   display: flex;

@@ -25,7 +25,9 @@ async function safeAnnounce(
 ) {
   try {
     return await postSystemChatMessage(prisma, input);
-  } catch {
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(`[roomBot] announce ${input.kind} failed for ${input.communityId}:`, err);
     return null;
   }
 }
