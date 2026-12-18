@@ -69,6 +69,13 @@ type IntelResponse = {
 
 const MENTIONS_VISIBLE = 8;
 
+function formatHolderPct(pct: number | null | undefined): string {
+  if (pct == null || Number.isNaN(pct)) return "—";
+  if (pct > 0 && pct < 0.1) return "<0.1%";
+  if (pct < 1) return `${pct.toFixed(2)}%`;
+  return `${pct.toFixed(1)}%`;
+}
+
 function formatCompact(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   const trim1 = (value: number, suffix: string) => {
@@ -239,7 +246,7 @@ export default function CoinIntel({
                   <span className="muted">#{h.rank}</span>
                   <code title={h.address}>{shortAddress(h.address)}</code>
                   <strong>{h.uiAmount != null ? formatCompact(h.uiAmount) : formatCompact(h.amount)}</strong>
-                  <span className="muted">{h.pct != null ? `${h.pct.toFixed(1)}%` : "—"}</span>
+                  <span className="muted">{formatHolderPct(h.pct)}</span>
                 </div>
               ))}
             </div>

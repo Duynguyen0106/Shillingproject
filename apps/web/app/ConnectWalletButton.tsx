@@ -488,7 +488,7 @@ export default function ConnectWalletButton({ compact = false }: { compact?: boo
               {injected.length === 0 && (
                 <p className="muted">No browser wallets detected. Pick a popular wallet or scan a WalletConnect QR.</p>
               )}
-              <button className="btn secondary" onClick={() => setOpen(false)}>
+              <button className="btn secondary wallet-modal-close" onClick={() => setOpen(false)}>
                 Close
               </button>
               <p>{status}</p>

@@ -795,11 +795,13 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </details>
       )}
 
-      <div className="row coin-hub-footer-nav">
-        <Link href="/app/leaderboard" className="btn secondary">
-          Back to trending
-        </Link>
-      </div>
+      {token ? (
+        <div className="row coin-hub-footer-nav">
+          <Link href="/app/leaderboard" className="btn secondary">
+            Back to trending
+          </Link>
+        </div>
+      ) : null}
 
     </main>
   );

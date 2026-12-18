@@ -2660,7 +2660,18 @@ label {
     overflow-wrap: anywhere;
   }
   .modal {
-    max-height: min(85vh, 85dvh);
+    max-height: calc(
+      100dvh - var(--nav-mobile-top, 56px) - var(--nav-mobile-bottom, 68px) - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px) - 8px
+    );
+  }
+  .wallet-modal-close {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    width: 100%;
+    margin-top: 10px;
+    background: var(--surface, #0e1210);
   }
   .bottom-nav-label {
     font-size: 0.8rem;
