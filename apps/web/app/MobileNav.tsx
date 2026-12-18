@@ -65,19 +65,6 @@ export default function MobileNav({ showOps = false }: { showOps?: boolean }) {
         <HeaderSearch className="header-search-mobile" />
         <div className="mobile-topbar-actions">
           <ConnectWalletButton compact />
-          <button
-            className="hamburger-btn"
-            onClick={() => setOpen((o) => !o)}
-            aria-label="Menu"
-            aria-expanded={open}
-            aria-controls="mobile-drawer"
-          >
-            <span className={`hamburger-icon ${open ? "open" : ""}`}>
-              <span />
-              <span />
-              <span />
-            </span>
-          </button>
         </div>
       </nav>
 
