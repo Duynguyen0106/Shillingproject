@@ -6,55 +6,32 @@ export type NavLink = {
   mark: string;
 };
 
-/** Primary destinations. Home = trending; Room = coin community. */
+/** Primary destinations. Home = trending; Room = coin community; Me = profile. */
 export const PRIMARY_NAV: NavLink[] = [
   { href: "/app/leaderboard", label: "Home", mark: "★" },
   { href: "/app/chat", label: "Room", mark: "◈" },
   { href: "/app/me", label: "Me", mark: "●" }
 ];
 
-/** Mobile bottom tabs — Home → Room → Me. */
-export const BOTTOM_NAV: NavLink[] = [
-  { href: "/app/leaderboard", label: "Home", mark: "★" },
-  { href: "/app/chat", label: "Room", mark: "◈" },
-  { href: "/app/me", label: "Me", mark: "●" }
-];
+/** Mobile bottom tabs — same as primary (More opens the drawer). */
+export const BOTTOM_NAV: NavLink[] = PRIMARY_NAV;
 
-/** Desktop overflow + drawer secondary links. */
+/**
+ * Secondary links for desktop More + mobile drawer.
+ * Do not include Home / Room / Me — those live in primary / bottom tabs.
+ */
 export const MORE_NAV: NavLink[] = [
-  { href: "/app/discover", label: "Find", mark: "find" },
-  { href: "/app/kols", label: "KOLs", mark: "kols" },
-  { href: "/app/seasons", label: "Seasons", mark: "szn" },
-  { href: "/app/notifications", label: "Alerts", mark: "ping" },
-  { href: "/app/alliances", label: "Alliances", mark: "ally" },
-  { href: "/app/redeem", label: "Redeem", mark: "coin" },
-  { href: "/app/referral", label: "Referrals", mark: "ref" },
-  { href: "/app/proof-gallery", label: "Gallery", mark: "proof" }
-];
-
-export const DRAWER_SHILL: NavLink[] = [
-  { href: "/app/leaderboard", label: "Home", mark: "★" },
-  { href: "/app/chat", label: "Room", mark: "◈" },
+  { href: "/app/discover", label: "Find coin", mark: "◇" },
   { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/alliances", label: "Alliances", mark: "◎" }
-];
-
-export const DRAWER_YOU: NavLink[] = [
-  { href: "/app/me", label: "Me", mark: "●" },
+  { href: "/app/notifications", label: "Alerts", mark: "!" },
   { href: "/app/redeem", label: "Redeem", mark: "◇" },
   { href: "/app/referral", label: "Referrals", mark: "→" },
-  { href: "/app/notifications", label: "Alerts", mark: "!" },
+  { href: "/app/seasons", label: "Seasons", mark: "◷" },
+  { href: "/app/alliances", label: "Alliances", mark: "◎" },
   { href: "/app/proof-gallery", label: "Gallery", mark: "▣" }
 ];
 
-export const DRAWER_EXPLORE: NavLink[] = [
-  { href: "/app/leaderboard", label: "Home", mark: "★" },
-  { href: "/app/chat", label: "Room", mark: "◈" },
-  { href: "/app/discover", label: "Find", mark: "◇" },
-  { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/seasons", label: "Seasons", mark: "◷" }
-];
-
+/** Lead / admin tools — only when ops access is granted. */
 export const DRAWER_OPS: NavLink[] = [
   { href: "/app/admin/dashboard", label: "Ops dashboard", mark: "ops" },
   { href: "/app/admin/mission-builder", label: "Mission Builder", mark: "build" },
