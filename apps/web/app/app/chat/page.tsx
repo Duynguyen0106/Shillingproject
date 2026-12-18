@@ -634,6 +634,7 @@ function CommunityRoomInner() {
           onRaidPost={(post) => void raidPost(post)}
           onFocusChange={setFocus}
           onStatus={setStatus}
+          status={status}
         />
       )}
 
@@ -717,7 +718,8 @@ function CommunityRoomInner() {
         </details>
       )}
 
-      {status && data ? <p className="muted room-status">{status}</p> : null}
+      {/* Status for lobby / non-member flows; in-room status lives in Raids. */}
+      {status && data && !data.member ? <p className="muted room-status">{status}</p> : null}
     </main>
   );
 }

@@ -15,8 +15,8 @@ type RecentPost = {
 };
 
 /**
- * Always-visible Raids section above chat: paste X URL, live Join-raid strip,
- * Top 100 targets, or recent-post Start raid CTAs.
+ * Always-visible Raids section above chat: live Join-raid strip first,
+ * then paste / Top 100 targets when idle (or retarget when you can steer).
  */
 export default function RoomRaidPanel({
   communityId,
@@ -28,7 +28,8 @@ export default function RoomRaidPanel({
   postBusy = null,
   onRaidPost,
   onFocusChange,
-  onStatus
+  onStatus,
+  status = ""
 }: {
   communityId: string;
   focus: FocusRaid | null;
@@ -40,6 +41,7 @@ export default function RoomRaidPanel({
   onRaidPost?: (post: RecentPost) => void;
   onFocusChange: (focus: FocusRaid | null) => void;
   onStatus: (message: string) => void;
+  status?: string;
 }) {
   const [pasteUrl, setPasteUrl] = useState("");
   const [pasteBusy, setPasteBusy] = useState(false);
@@ -71,8 +73,30 @@ export default function RoomRaidPanel({
     );
   }
 
+  const pasteForm = canPaste ? (
+    <form className="room-raid-paste" onSubmit={(e) => void submitPaste(e)}>
+      <label className="room-raid-paste-label" htmlFor="room-raid-x-url">
+        {focusLive ? "Retarget with an X link" : "Paste an X post to raid"}
+      </label>
+      <div className="room-raid-paste-row">
+        <input
+          id="room-raid-x-url"
+          className="input"
+          value={pasteUrl}
+          onChange={(e) => setPasteUrl(e.target.value)}
+          placeholder="https://x.com/user/status/…"
+          aria-label="X status URL to raid"
+          disabled={pasteBusy}
+        />
+        <button className="btn btn-compact" type="submit" disabled={pasteBusy || !pasteUrl.trim()}>
+          {pasteBusy ? "…" : focusLive ? "Retarget" : "Start raid"}
+        </button>
+      </div>
+    </form>
+  ) : null;
+
   return (
-    <section id="room-raids" className="room-raid-panel" aria-label="Raids">
+    <section id="room-raids" className={`room-raid-panel${focusLive ? " room-raid-panel-live" : ""}`} aria-label="Raids">
       <div className="room-raid-panel-head">
         <strong>Raids</strong>
         {focusLive ? (
@@ -94,26 +118,23 @@ export default function RoomRaidPanel({
         />
       )}
 
-      {canPaste && (
-        <form className="room-raid-paste" onSubmit={(e) => void submitPaste(e)}>
-          <label className="room-raid-paste-label" htmlFor="room-raid-x-url">
-            {focusLive ? "Retarget with an X link" : "Paste an X post to raid"}
-          </label>
-          <div className="room-raid-paste-row">
-            <input
-              id="room-raid-x-url"
-              className="input"
-              value={pasteUrl}
-              onChange={(e) => setPasteUrl(e.target.value)}
-              placeholder="https://x.com/user/status/…"
-              aria-label="X status URL to raid"
-              disabled={pasteBusy}
-            />
-            <button className="btn btn-compact" type="submit" disabled={pasteBusy || !pasteUrl.trim()}>
-              {pasteBusy ? "…" : focusLive ? "Retarget" : "Start raid"}
-            </button>
-          </div>
-        </form>
+      {status ? (
+        <p
+          className={`room-raid-status${/connect|sign in|session expired|failed|could not/i.test(status) ? " room-raid-status-warn" : ""}`}
+          role="status"
+        >
+          {status}
+        </p>
+      ) : null}
+
+      {/* When a raid is live, keep Join raid primary — tuck retarget away. */}
+      {focusLive && canPaste ? (
+        <details className="room-raid-retarget">
+          <summary>Retarget raid</summary>
+          {pasteForm}
+        </details>
+      ) : (
+        pasteForm
       )}
 
       {showTargets && (
