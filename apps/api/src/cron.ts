@@ -152,7 +152,7 @@ async function expireFocusRaids(prisma: PrismaClient) {
 
 // ── Weekly Top 100 KOL directory (content + attention) ───────────
 async function refreshWeeklyKolDirectoryJob(prisma: PrismaClient) {
-  const { isoWeekKey, refreshWeeklyKolDirectory } = await import("./kolWeek");
+  const { isoWeekKey, refreshWeeklyKolDirectory, weeklyRankNeedsRefresh } = await import("./kolWeek");
   const { ensureGlobalKolsSeeded } = await import("./globalKolFeed");
   const weekKey = isoWeekKey();
   const activeCount = await prisma.globalKol.count({ where: { active: true } });
@@ -160,13 +160,23 @@ async function refreshWeeklyKolDirectoryJob(prisma: PrismaClient) {
     const seeded = await ensureGlobalKolsSeeded(prisma).catch(() => 0);
     console.log(`[cron] weekly-kol-directory: seeded ${seeded} handles from top-crypto-kols.json`); // eslint-disable-line
   }
-  const sample = await prisma.globalKol.findFirst({
+  const ranked = await prisma.globalKol.findMany({
     where: { active: true, rank: { not: null } },
-    select: { weekKey: true },
+    select: { weekKey: true, attentionScore: true, followers: true },
     orderBy: { rank: "asc" }
   });
-  // Skip only when this ISO week is already ranked AND we have rows.
-  if (sample?.weekKey === weekKey && activeCount > 0) return;
+  // Re-run when the week is new, or ranks exist but scores/followers never landed.
+  if (
+    activeCount > 0 &&
+    !weeklyRankNeedsRefresh({
+      weekKey: ranked[0]?.weekKey,
+      currentWeek: weekKey,
+      scores: ranked.map((row) => row.attentionScore ?? 0),
+      followers: ranked.map((row) => row.followers)
+    })
+  ) {
+    return;
+  }
   const result = await refreshWeeklyKolDirectory(prisma);
   console.log(`[cron] weekly-kol-directory: ranked ${result.ranked} for ${result.weekKey} (${result.provider})`); // eslint-disable-line
 }

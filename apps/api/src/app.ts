@@ -4913,7 +4913,10 @@ export function createApp(prisma: PrismaClient) {
       updatedAt: directory.updatedAt ? new Date(directory.updatedAt).toISOString() : null,
       count: directory.count,
       source: "apps/api/data/top-crypto-kols.json",
-      note: "Weekly Top 100 ranked by followers + recent engagement. Open each handle on X to shill — no live post stream.",
+      statsReady: directory.statsReady,
+      note: directory.statsReady
+        ? "Weekly Top 100 ranked by followers + recent engagement. Open each handle on X to shill — no live post stream."
+        : "Weekly Top 100 is seeded. Follower and engagement stats fill in after the next profile refresh.",
       kols: directory.kols.map((k) => ({
         id: k.id,
         handle: k.handle,
@@ -4924,10 +4927,13 @@ export function createApp(prisma: PrismaClient) {
         following: k.following,
         statusesCount: k.statusesCount,
         verified: k.verified,
+        kind: k.kind === "org" ? "org" : "person",
         rank: k.rank,
         attentionScore: k.attentionScore,
         weekKey: k.weekKey,
         lastFetchedAt: k.lastFetchedAt,
+        posts7d: k.posts7d ?? 0,
+        lastPostedAt: k.lastPostedAt ? new Date(k.lastPostedAt).toISOString() : null,
         xUrl: `https://x.com/${k.handle}`
       }))
     });

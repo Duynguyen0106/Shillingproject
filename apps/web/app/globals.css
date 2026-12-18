@@ -215,6 +215,21 @@ a.btn,
 .campaign-progress .health-bar-wrap {
   margin: 0;
 }
+.kol-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.kol-filter-panel .screener-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kol-filter-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
 .kol-directory-list {
   list-style: none;
   margin: 16px 0 24px;

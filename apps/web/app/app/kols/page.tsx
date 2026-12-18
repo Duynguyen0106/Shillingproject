@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { API_BASE } from "../../../lib/config";
+import { filterKolDirectory, type KolDirectoryKind } from "../../../lib/kolFilters";
 import EmptyState from "../../EmptyState";
 
 type WeeklyKol = {
@@ -13,8 +15,10 @@ type WeeklyKol = {
   profileImageUrl?: string | null;
   followers?: number | null;
   verified?: boolean;
+  kind?: KolDirectoryKind | string | null;
   rank?: number | null;
   attentionScore?: number;
+  posts7d?: number | null;
   weekKey?: string | null;
   xUrl: string;
 };
@@ -23,9 +27,18 @@ type DirectoryResponse = {
   weekKey: string;
   updatedAt?: string | null;
   count: number;
+  statsReady?: boolean;
   note?: string;
   kols: WeeklyKol[];
 };
+
+const FOLLOWER_CHIPS = [
+  { value: 0, label: "Any" },
+  { value: 10_000, label: "10k+" },
+  { value: 50_000, label: "50k+" },
+  { value: 100_000, label: "100k+" },
+  { value: 500_000, label: "500k+" }
+] as const;
 
 function compact(value?: number | null): string {
   if (value == null) return "—";
@@ -34,11 +47,33 @@ function compact(value?: number | null): string {
   return String(value);
 }
 
-export default function WeeklyKolsPage() {
+function WeeklyKolsInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [data, setData] = useState<DirectoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+
+  const query = searchParams.get("q") || "";
+  const kindParam = searchParams.get("kind");
+  const kind = kindParam === "person" || kindParam === "org" ? kindParam : "all";
+  const minFollowers = Number(searchParams.get("minFollowers") || 0) || 0;
+  const verifiedOnly = searchParams.get("verified") === "1";
+  const activeThisWeek = searchParams.get("active") === "1";
+  const minAttention = Number(searchParams.get("minAttention") || 0) || 0;
+
+  const setFilter = useCallback(
+    (patch: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(patch)) {
+        if (!value) params.delete(key);
+        else params.set(key, value);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `/app/kols?${qs}` : "/app/kols", { scroll: false });
+    },
+    [router, searchParams]
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,17 +98,29 @@ export default function WeeklyKolsPage() {
     void load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const q = query.replace(/^@/, "").toLowerCase().trim();
-    const list = data?.kols ?? [];
-    if (!q) return list;
-    return list.filter(
-      (k) =>
-        k.handle.toLowerCase().includes(q) ||
-        (k.displayName || "").toLowerCase().includes(q) ||
-        (k.bio || "").toLowerCase().includes(q)
-    );
-  }, [data?.kols, query]);
+  const statsReady = Boolean(data?.statsReady);
+  const hasScores = (data?.kols ?? []).some((k) => (k.attentionScore ?? 0) > 0);
+  const filtersActive =
+    Boolean(query.trim()) ||
+    kind !== "all" ||
+    minFollowers > 0 ||
+    verifiedOnly ||
+    activeThisWeek ||
+    minAttention > 0;
+
+  const filtered = useMemo(
+    () =>
+      filterKolDirectory(data?.kols ?? [], {
+        q: query,
+        kind,
+        minFollowers,
+        verifiedOnly,
+        activeThisWeek,
+        minAttention: hasScores ? minAttention : 0,
+        statsReady
+      }),
+    [data?.kols, query, kind, minFollowers, verifiedOnly, activeThisWeek, minAttention, hasScores, statsReady]
+  );
 
   return (
     <main className="container">
@@ -81,32 +128,102 @@ export default function WeeklyKolsPage() {
         <div className="kicker">weekly directory</div>
         <h1>top 100 kols</h1>
         <p className="muted page-lead">
-          Ranked each week by attention. In a joined Room, pick a Top 100 tweet and Raid this — the whole community stacks one thread.
+          Ranked each week by attention. Filter to the accounts that match your bar, then open a handle on X.
         </p>
       </header>
 
       <div className="row feed-toolbar">
         {data?.weekKey && <span className="badge paid">{data.weekKey}</span>}
-        {typeof data?.count === "number" && <span className="badge">{data.count} KOLs</span>}
+        {typeof data?.count === "number" && (
+          <span className="badge">
+            {filtered.length} / {data.count} KOLs
+          </span>
+        )}
         <button className="btn secondary btn-compact" type="button" disabled={loading} onClick={() => void load()}>
           Refresh
         </button>
         <Link className="btn secondary btn-compact" href="/app/chat">
           Open room
         </Link>
-        <Link className="btn secondary btn-compact" href="/app/chat">
-          Shill track
-        </Link>
       </div>
 
-      <div className="discover-controls" style={{ marginTop: 12 }}>
+      <div className="kol-filter-panel">
         <input
           className="input discover-search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setFilter({ q: e.target.value || null })}
           placeholder="Search handle or name…"
           aria-label="Search KOLs"
         />
+
+        <div className="screener-filter-group" role="group" aria-label="Account type">
+          {(
+            [
+              ["all", "All"],
+              ["person", "People"],
+              ["org", "Orgs"]
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`screener-chip${kind === value ? " active" : ""}`}
+              onClick={() => setFilter({ kind: value === "all" ? null : value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="screener-filter-group" role="group" aria-label="Minimum followers">
+          {FOLLOWER_CHIPS.map((chip) => (
+            <button
+              key={chip.value}
+              type="button"
+              className={`screener-chip${minFollowers === chip.value ? " active" : ""}`}
+              onClick={() => setFilter({ minFollowers: chip.value ? String(chip.value) : null })}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="screener-filter-group" role="group" aria-label="Quality">
+          <button
+            type="button"
+            className={`screener-chip${verifiedOnly ? " active" : ""}`}
+            onClick={() => setFilter({ verified: verifiedOnly ? null : "1" })}
+          >
+            Verified
+          </button>
+          <button
+            type="button"
+            className={`screener-chip${activeThisWeek ? " active" : ""}`}
+            onClick={() => setFilter({ active: activeThisWeek ? null : "1" })}
+          >
+            Active this week
+          </button>
+          {hasScores && (
+            <button
+              type="button"
+              className={`screener-chip${minAttention > 0 ? " active" : ""}`}
+              onClick={() => setFilter({ minAttention: minAttention > 0 ? null : "100" })}
+            >
+              Attention 100+
+            </button>
+          )}
+          {filtersActive && (
+            <button type="button" className="screener-chip" onClick={() => router.replace("/app/kols", { scroll: false })}>
+              Clear
+            </button>
+          )}
+        </div>
+
+        {data && !statsReady && (
+          <p className="muted kol-filter-note">
+            Profile stats are still loading, so follower filters stay off until counts arrive.
+          </p>
+        )}
       </div>
 
       {error && <p className="muted">{error}</p>}
@@ -127,18 +244,18 @@ export default function WeeklyKolsPage() {
           <EmptyState
             icon="feed"
             title="No KOLs match"
-            description="Try another search, or clear the filter."
+            description="No KOLs match — clear filters."
           />
         </div>
       )}
 
       <ol className="kol-directory-list">
-        {filtered.map((kol, idx) => {
-          const rank = kol.rank ?? idx + 1;
+        {filtered.map((kol) => {
+          const rank = kol.rank ?? 0;
           return (
             <li key={kol.id} className="kol-directory-row">
-              <span className="kol-directory-rank" aria-label={`Rank ${rank}`}>
-                #{rank}
+              <span className="kol-directory-rank" aria-label={`Rank ${rank || "unranked"}`}>
+                {rank ? `#${rank}` : "—"}
               </span>
               {kol.profileImageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -150,14 +267,16 @@ export default function WeeklyKolsPage() {
                 <div className="kol-directory-name">
                   <strong>@{kol.handle}</strong>
                   {kol.verified && <span className="badge ok">Verified</span>}
+                  {kol.kind === "org" && <span className="badge">Org</span>}
                   {kol.displayName && <span className="muted">{kol.displayName}</span>}
                 </div>
                 {kol.bio && <p className="muted kol-directory-bio">{kol.bio}</p>}
                 <div className="feed-callout-meta">
                   <span>{compact(kol.followers)} followers</span>
-                  {typeof kol.attentionScore === "number" && (
+                  {typeof kol.attentionScore === "number" && kol.attentionScore > 0 && (
                     <span>{compact(kol.attentionScore)} attention</span>
                   )}
+                  {typeof kol.posts7d === "number" && kol.posts7d > 0 && <span>{kol.posts7d} posts this week</span>}
                 </div>
               </div>
               <a className="btn" href={kol.xUrl} target="_blank" rel="noreferrer">
@@ -174,5 +293,19 @@ export default function WeeklyKolsPage() {
         <Link href="/app/discover">find</Link>
       </nav>
     </main>
+  );
+}
+
+export default function WeeklyKolsPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="container">
+          <p className="muted">Loading weekly Top 100…</p>
+        </main>
+      }
+    >
+      <WeeklyKolsInner />
+    </Suspense>
   );
 }

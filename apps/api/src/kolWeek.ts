@@ -14,6 +14,20 @@ export function isoWeekKey(date = new Date()): string {
   return `${target.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
 }
 
+/** True when this week's ranks exist but profiles/scores never landed. */
+export function weeklyRankNeedsRefresh(input: {
+  weekKey?: string | null;
+  currentWeek: string;
+  scores: number[];
+  followers: Array<number | null | undefined>;
+}): boolean {
+  if (!input.scores.length) return true;
+  if (input.weekKey !== input.currentWeek) return true;
+  if (input.scores.every((score) => !score)) return true;
+  if (input.followers.every((count) => count == null || count === 0)) return true;
+  return false;
+}
+
 export function attentionScoreFromSignals(input: {
   followers: number;
   likeCount: number;
@@ -128,28 +142,54 @@ export async function refreshWeeklyKolDirectory(prisma: PrismaClient) {
   return { weekKey, ranked: top.length, provider };
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+
+async function loadRankedKols(prisma: PrismaClient) {
+  const since = new Date(Date.now() - WEEK_MS);
+  return prisma.globalKol.findMany({
+    where: { active: true, rank: { not: null } },
+    orderBy: [{ rank: "asc" }, { handle: "asc" }],
+    take: GLOBAL_KOL_CAP,
+    include: {
+      posts: {
+        where: { postedAt: { gte: since } },
+        select: { postedAt: true },
+        orderBy: { postedAt: "desc" }
+      }
+    }
+  });
+}
+
 export async function listWeeklyKols(prisma: PrismaClient) {
   await ensureGlobalKolsSeeded(prisma).catch(() => 0);
   const weekKey = isoWeekKey();
-  let kols = await prisma.globalKol.findMany({
-    where: { active: true, rank: { not: null } },
-    orderBy: [{ rank: "asc" }, { handle: "asc" }],
-    take: GLOBAL_KOL_CAP
+  let kols = await loadRankedKols(prisma);
+  const stale = weeklyRankNeedsRefresh({
+    weekKey: kols[0]?.weekKey,
+    currentWeek: weekKey,
+    scores: kols.map((k) => k.attentionScore ?? 0),
+    followers: kols.map((k) => k.followers)
   });
-  if (kols.length === 0 || kols[0]?.weekKey !== weekKey) {
+  if (kols.length === 0 || stale) {
     await refreshWeeklyKolDirectory(prisma).catch(() => null);
-    kols = await prisma.globalKol.findMany({
-      where: { active: true, rank: { not: null } },
-      orderBy: [{ rank: "asc" }, { handle: "asc" }],
-      take: GLOBAL_KOL_CAP
-    });
+    kols = await loadRankedKols(prisma);
   }
   if (kols.length === 0) {
-    kols = await prisma.globalKol.findMany({
+    const fallback = await prisma.globalKol.findMany({
       where: { active: true },
       orderBy: [{ followers: "desc" }, { handle: "asc" }],
       take: GLOBAL_KOL_CAP
     });
+    return {
+      weekKey: fallback[0]?.weekKey || weekKey,
+      updatedAt: fallback.reduce((max, k) => {
+        const t = k.lastFetchedAt?.getTime() ?? 0;
+        return t > max ? t : max;
+      }, 0),
+      count: fallback.length,
+      statsReady: fallback.some((k) => (k.followers ?? 0) > 0),
+      kols: fallback.map((k) => ({ ...k, posts7d: 0, lastPostedAt: null as Date | null }))
+    };
   }
   return {
     weekKey: kols[0]?.weekKey || weekKey,
@@ -158,6 +198,11 @@ export async function listWeeklyKols(prisma: PrismaClient) {
       return t > max ? t : max;
     }, 0),
     count: kols.length,
-    kols
+    statsReady: kols.some((k) => (k.followers ?? 0) > 0),
+    kols: kols.map((k) => ({
+      ...k,
+      posts7d: k.posts.length,
+      lastPostedAt: k.posts[0]?.postedAt ?? null
+    }))
   };
 }

@@ -1,402 +1,502 @@
 [
   {
     "handle": "VitalikButerin",
-    "displayName": "Vitalik Buterin"
+    "displayName": "Vitalik Buterin",
+    "kind": "person"
   },
   {
     "handle": "cz_binance",
-    "displayName": "CZ"
+    "displayName": "CZ",
+    "kind": "org"
   },
   {
     "handle": "elonmusk",
-    "displayName": "Elon Musk"
+    "displayName": "Elon Musk",
+    "kind": "person"
   },
   {
     "handle": "aantonop",
-    "displayName": "Andreas Antonopoulos"
+    "displayName": "Andreas Antonopoulos",
+    "kind": "person"
   },
   {
     "handle": "naval",
-    "displayName": "Naval"
+    "displayName": "Naval",
+    "kind": "person"
   },
   {
     "handle": "balajis",
-    "displayName": "Balaji"
+    "displayName": "Balaji",
+    "kind": "person"
   },
   {
     "handle": "cdixon",
-    "displayName": "Chris Dixon"
+    "displayName": "Chris Dixon",
+    "kind": "person"
   },
   {
     "handle": "pmarca",
-    "displayName": "Marc Andreessen"
+    "displayName": "Marc Andreessen",
+    "kind": "person"
   },
   {
     "handle": "brian_armstrong",
-    "displayName": "Brian Armstrong"
+    "displayName": "Brian Armstrong",
+    "kind": "person"
   },
   {
     "handle": "jessepollak",
-    "displayName": "Jesse Pollak"
+    "displayName": "Jesse Pollak",
+    "kind": "person"
   },
   {
     "handle": "saylor",
-    "displayName": "Michael Saylor"
+    "displayName": "Michael Saylor",
+    "kind": "person"
   },
   {
     "handle": "APompliano",
-    "displayName": "Anthony Pompliano"
+    "displayName": "Anthony Pompliano",
+    "kind": "person"
   },
   {
     "handle": "DocumentingBTC",
-    "displayName": "Documenting Bitcoin"
+    "displayName": "Documenting Bitcoin",
+    "kind": "person"
   },
   {
     "handle": "WhalePanda",
-    "displayName": "WhalePanda"
+    "displayName": "WhalePanda",
+    "kind": "person"
   },
   {
     "handle": "CryptoCred",
-    "displayName": "Crypto Cred"
+    "displayName": "Crypto Cred",
+    "kind": "person"
   },
   {
     "handle": "CryptoHayes",
-    "displayName": "Arthur Hayes"
+    "displayName": "Arthur Hayes",
+    "kind": "person"
   },
   {
     "handle": "tyler",
-    "displayName": "Tyler Winklevoss"
+    "displayName": "Tyler Winklevoss",
+    "kind": "person"
   },
   {
     "handle": "cameron",
-    "displayName": "Cameron Winklevoss"
+    "displayName": "Cameron Winklevoss",
+    "kind": "person"
   },
   {
     "handle": "BarrySilbert",
-    "displayName": "Barry Silbert"
+    "displayName": "Barry Silbert",
+    "kind": "person"
   },
   {
     "handle": "RaoulGMI",
-    "displayName": "Raoul Pal"
+    "displayName": "Raoul Pal",
+    "kind": "person"
   },
   {
     "handle": "CryptoCobain",
-    "displayName": "CryptoCobain"
+    "displayName": "CryptoCobain",
+    "kind": "person"
   },
   {
     "handle": "HsakaTrades",
-    "displayName": "Hsaka"
+    "displayName": "Hsaka",
+    "kind": "person"
   },
   {
     "handle": "CryptoKaleo",
-    "displayName": "Kaleo"
+    "displayName": "Kaleo",
+    "kind": "person"
   },
   {
     "handle": "TheCryptoDog",
-    "displayName": "The Crypto Dog"
+    "displayName": "The Crypto Dog",
+    "kind": "person"
   },
   {
     "handle": "AltcoinGordon",
-    "displayName": "Gordon"
+    "displayName": "Gordon",
+    "kind": "person"
   },
   {
     "handle": "CryptoCapo_",
-    "displayName": "Crypto Capo"
+    "displayName": "Crypto Capo",
+    "kind": "person"
   },
   {
     "handle": "Pentosh1",
-    "displayName": "Pentoshi"
+    "displayName": "Pentoshi",
+    "kind": "person"
   },
   {
     "handle": "smartcontracter",
-    "displayName": "Smart Contracter"
+    "displayName": "Smart Contracter",
+    "kind": "person"
   },
   {
     "handle": "loomdart",
-    "displayName": "Loomdart"
+    "displayName": "Loomdart",
+    "kind": "person"
   },
   {
     "handle": "inversebrah",
-    "displayName": "inversebrah"
+    "displayName": "inversebrah",
+    "kind": "person"
   },
   {
     "handle": "blknoiz06",
-    "displayName": "Ansem"
+    "displayName": "Ansem",
+    "kind": "person"
   },
   {
     "handle": "0xMert_",
-    "displayName": "Mert"
+    "displayName": "Mert",
+    "kind": "person"
   },
   {
     "handle": "solana",
-    "displayName": "Solana"
+    "displayName": "Solana",
+    "kind": "org"
   },
   {
     "handle": "aeyakovenko",
-    "displayName": "Anatoly Yakovenko"
+    "displayName": "Anatoly Yakovenko",
+    "kind": "person"
   },
   {
     "handle": "rajgokal",
-    "displayName": "Raj Gokal"
+    "displayName": "Raj Gokal",
+    "kind": "person"
   },
   {
     "handle": "tomhschmidt",
-    "displayName": "Tom Schmidt"
+    "displayName": "Tom Schmidt",
+    "kind": "person"
   },
   {
     "handle": "cobie",
-    "displayName": "Cobie"
+    "displayName": "Cobie",
+    "kind": "person"
   },
   {
     "handle": "Hasufl",
-    "displayName": "Hasu"
+    "displayName": "Hasu",
+    "kind": "person"
   },
   {
     "handle": "StaniKulechov",
-    "displayName": "Stani Kulechov"
+    "displayName": "Stani Kulechov",
+    "kind": "person"
   },
   {
     "handle": "haydenzadams",
-    "displayName": "Hayden Adams"
+    "displayName": "Hayden Adams",
+    "kind": "person"
   },
   {
     "handle": "kaiynne",
-    "displayName": "Kain Warwick"
+    "displayName": "Kain Warwick",
+    "kind": "person"
   },
   {
     "handle": "bantg",
-    "displayName": "banteg"
+    "displayName": "banteg",
+    "kind": "person"
   },
   {
     "handle": "punk6529",
-    "displayName": "punk6529"
+    "displayName": "punk6529",
+    "kind": "person"
   },
   {
     "handle": "pranksy",
-    "displayName": "Pranksy"
+    "displayName": "Pranksy",
+    "kind": "person"
   },
   {
     "handle": "garyvee",
-    "displayName": "Gary Vaynerchuk"
+    "displayName": "Gary Vaynerchuk",
+    "kind": "person"
   },
   {
     "handle": "SatoshiLite",
-    "displayName": "Charlie Lee"
+    "displayName": "Charlie Lee",
+    "kind": "person"
   },
   {
     "handle": "justinsuntron",
-    "displayName": "Justin Sun"
+    "displayName": "Justin Sun",
+    "kind": "person"
   },
   {
     "handle": "IOHK_Charles",
-    "displayName": "Charles Hoskinson"
+    "displayName": "Charles Hoskinson",
+    "kind": "person"
   },
   {
     "handle": "gavofyork",
-    "displayName": "Gavin Wood"
+    "displayName": "Gavin Wood",
+    "kind": "person"
   },
   {
     "handle": "ethereumJoseph",
-    "displayName": "Joseph Lubin"
+    "displayName": "Joseph Lubin",
+    "kind": "person"
   },
   {
     "handle": "evan_van_ness",
-    "displayName": "Evan Van Ness"
+    "displayName": "Evan Van Ness",
+    "kind": "person"
   },
   {
     "handle": "lopp",
-    "displayName": "Jameson Lopp"
+    "displayName": "Jameson Lopp",
+    "kind": "person"
   },
   {
     "handle": "nic__carter",
-    "displayName": "Nic Carter"
+    "displayName": "Nic Carter",
+    "kind": "person"
   },
   {
     "handle": "danheld",
-    "displayName": "Dan Held"
+    "displayName": "Dan Held",
+    "kind": "person"
   },
   {
     "handle": "adam3us",
-    "displayName": "Adam Back"
+    "displayName": "Adam Back",
+    "kind": "person"
   },
   {
     "handle": "jack",
-    "displayName": "Jack Dorsey"
+    "displayName": "Jack Dorsey",
+    "kind": "person"
   },
   {
     "handle": "CathieDWood",
-    "displayName": "Cathie Wood"
+    "displayName": "Cathie Wood",
+    "kind": "person"
   },
   {
     "handle": "MikeNovogratz",
-    "displayName": "Mike Novogratz"
+    "displayName": "Mike Novogratz",
+    "kind": "person"
   },
   {
     "handle": "fredwilson",
-    "displayName": "Fred Wilson"
+    "displayName": "Fred Wilson",
+    "kind": "person"
   },
   {
     "handle": "ErikVoorhees",
-    "displayName": "Erik Voorhees"
+    "displayName": "Erik Voorhees",
+    "kind": "person"
   },
   {
     "handle": "ToneVays",
-    "displayName": "Tone Vays"
+    "displayName": "Tone Vays",
+    "kind": "person"
   },
   {
     "handle": "CryptoDonAlt",
-    "displayName": "DonAlt"
+    "displayName": "DonAlt",
+    "kind": "person"
   },
   {
     "handle": "Trader_XO",
-    "displayName": "Trader XO"
+    "displayName": "Trader XO",
+    "kind": "person"
   },
   {
     "handle": "CryptoMichNL",
-    "displayName": "Michael van de Poppe"
+    "displayName": "Michael van de Poppe",
+    "kind": "person"
   },
   {
     "handle": "Rewkang",
-    "displayName": "Rewkang"
+    "displayName": "Rewkang",
+    "kind": "person"
   },
   {
     "handle": "MuroCrypto",
-    "displayName": "Muro"
+    "displayName": "Muro",
+    "kind": "person"
   },
   {
     "handle": "IncomeSharks",
-    "displayName": "IncomeSharks"
+    "displayName": "IncomeSharks",
+    "kind": "person"
   },
   {
     "handle": "CryptoTony__",
-    "displayName": "Crypto Tony"
+    "displayName": "Crypto Tony",
+    "kind": "person"
   },
   {
     "handle": "Ashcryptoreal",
-    "displayName": "Ashley"
+    "displayName": "Ashley",
+    "kind": "person"
   },
   {
     "handle": "CoinBureau",
-    "displayName": "Coin Bureau"
+    "displayName": "Coin Bureau",
+    "kind": "person"
   },
   {
     "handle": "WatcherGuru",
-    "displayName": "Watcher.Guru"
+    "displayName": "Watcher.Guru",
+    "kind": "org"
   },
   {
     "handle": "whale_alert",
-    "displayName": "Whale Alert"
+    "displayName": "Whale Alert",
+    "kind": "org"
   },
   {
     "handle": "lookonchain",
-    "displayName": "Lookonchain"
+    "displayName": "Lookonchain",
+    "kind": "org"
   },
   {
     "handle": "arkham",
-    "displayName": "Arkham"
+    "displayName": "Arkham",
+    "kind": "org"
   },
   {
     "handle": "spotonchain",
-    "displayName": "Spot On Chain"
+    "displayName": "Spot On Chain",
+    "kind": "org"
   },
   {
     "handle": "DexScreener",
-    "displayName": "DexScreener"
+    "displayName": "DexScreener",
+    "kind": "org"
   },
   {
     "handle": "birdeye_so",
-    "displayName": "Birdeye"
+    "displayName": "Birdeye",
+    "kind": "org"
   },
   {
     "handle": "pumpdotfun",
-    "displayName": "pump.fun"
+    "displayName": "pump.fun",
+    "kind": "org"
   },
   {
     "handle": "Phantom",
-    "displayName": "Phantom"
+    "displayName": "Phantom",
+    "kind": "org"
   },
   {
     "handle": "JupiterExchange",
-    "displayName": "Jupiter"
+    "displayName": "Jupiter",
+    "kind": "org"
   },
   {
     "handle": "RaydiumProtocol",
-    "displayName": "Raydium"
+    "displayName": "Raydium",
+    "kind": "org"
   },
   {
     "handle": "Uniswap",
-    "displayName": "Uniswap"
+    "displayName": "Uniswap",
+    "kind": "org"
   },
   {
     "handle": "aaveaave",
-    "displayName": "Aave"
+    "displayName": "Aave",
+    "kind": "org"
   },
   {
     "handle": "MakerDAO",
-    "displayName": "MakerDAO"
+    "displayName": "MakerDAO",
+    "kind": "org"
   },
   {
     "handle": "optimismFND",
-    "displayName": "Optimism"
+    "displayName": "Optimism",
+    "kind": "org"
   },
   {
     "handle": "arbitrum",
-    "displayName": "Arbitrum"
+    "displayName": "Arbitrum",
+    "kind": "org"
   },
   {
     "handle": "0xPolygon",
-    "displayName": "Polygon"
+    "displayName": "Polygon",
+    "kind": "org"
   },
   {
     "handle": "Avalancheavax",
-    "displayName": "Avalanche"
+    "displayName": "Avalanche",
+    "kind": "org"
   },
   {
     "handle": "cosmos",
-    "displayName": "Cosmos"
+    "displayName": "Cosmos",
+    "kind": "org"
   },
   {
     "handle": "NEARProtocol",
-    "displayName": "NEAR"
+    "displayName": "NEAR",
+    "kind": "org"
   },
   {
     "handle": "SuiNetwork",
-    "displayName": "Sui"
+    "displayName": "Sui",
+    "kind": "org"
   },
   {
     "handle": "Aptos",
-    "displayName": "Aptos"
+    "displayName": "Aptos",
+    "kind": "org"
   },
   {
     "handle": "Ripple",
-    "displayName": "Ripple"
+    "displayName": "Ripple",
+    "kind": "org"
   },
   {
     "handle": "Tether_to",
-    "displayName": "Tether"
+    "displayName": "Tether",
+    "kind": "org"
   },
   {
     "handle": "circle",
-    "displayName": "Circle"
+    "displayName": "Circle",
+    "kind": "org"
   },
   {
     "handle": "krakenfx",
-    "displayName": "Kraken"
+    "displayName": "Kraken",
+    "kind": "org"
   },
   {
     "handle": "coinbase",
-    "displayName": "Coinbase"
+    "displayName": "Coinbase",
+    "kind": "org"
   },
   {
     "handle": "Binance",
-    "displayName": "Binance"
+    "displayName": "Binance",
+    "kind": "org"
   },
   {
     "handle": "OKX_Official",
-    "displayName": "OKX"
+    "displayName": "OKX",
+    "kind": "org"
   },
   {
     "handle": "Bybit_Official",
-    "displayName": "Bybit"
+    "displayName": "Bybit",
+    "kind": "org"
   }
 ]

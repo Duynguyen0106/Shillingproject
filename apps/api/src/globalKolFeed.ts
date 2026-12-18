@@ -13,7 +13,13 @@ import {
 const PROFILE_REFRESH_MS = 6 * 60 * 60 * 1000; // 6h
 export const GLOBAL_KOL_CAP = 100;
 
-type SeedKol = { handle: string; displayName?: string };
+export type GlobalKolKind = "person" | "org";
+
+type SeedKol = { handle: string; displayName?: string; kind?: string };
+
+export function normalizeKolKind(raw?: string | null): GlobalKolKind {
+  return raw === "org" ? "org" : "person";
+}
 
 export function loadTopCryptoKolSeed(): SeedKol[] {
   const candidates = [
@@ -43,15 +49,18 @@ export async function ensureGlobalKolsSeeded(prisma: PrismaClient) {
   for (const row of seed) {
     const handle = row.handle.trim().replace(/^@/, "").toLowerCase();
     if (!handle) continue;
+    const kind = normalizeKolKind(row.kind);
     await prisma.globalKol.upsert({
       where: { handle },
       create: {
         handle,
         displayName: row.displayName || null,
+        kind,
         active: true
       },
       update: {
         displayName: row.displayName || undefined,
+        kind,
         active: true
       }
     });
@@ -95,11 +104,19 @@ export async function pollGlobalKols(prisma: PrismaClient, hooks?: FeedHooks) {
 
   await ensureGlobalKolsSeeded(prisma).catch(() => 0);
 
-  const kols = await prisma.globalKol.findMany({
-    where: { active: true },
-    orderBy: [{ lastFetchedAt: "asc" }, { handle: "asc" }],
+  const ranked = await prisma.globalKol.findMany({
+    where: { active: true, rank: { not: null } },
+    orderBy: [{ rank: "asc" }, { handle: "asc" }],
     take: GLOBAL_KOL_CAP
   });
+  const kols =
+    ranked.length > 0
+      ? ranked
+      : await prisma.globalKol.findMany({
+          where: { active: true },
+          orderBy: [{ lastFetchedAt: "asc" }, { handle: "asc" }],
+          take: GLOBAL_KOL_CAP
+        });
 
   const communities = await prisma.community.findMany({
     select: { id: true, ticker: true, chainId: true, contractAddress: true }
