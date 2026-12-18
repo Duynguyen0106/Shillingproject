@@ -3999,21 +3999,24 @@ label {
   min-height: calc(100dvh - 56px - 60px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 .room-coin-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 8px;
-  padding-bottom: 8px;
+  padding: 12px 0 12px;
   border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
 }
 .room-identity {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   min-width: 0;
 }
 .room-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -4022,7 +4025,7 @@ label {
 .room-avatar-fallback {
   display: grid;
   place-items: center;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   font-weight: 800;
   color: var(--accent);
   background: var(--accent-muted);
@@ -4039,20 +4042,52 @@ label {
 }
 .room-title {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: 1.35rem;
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
-.room-stats-inline {
+.room-ca {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-market-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.room-market-cell {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: baseline;
-  margin-top: 2px;
-  font-size: 0.8rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.room-market-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #9aa3ad);
+}
+.room-market-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-market-empty {
+  margin: 0;
+  font-size: 0.85rem;
 }
 .room-chg {
-  font-size: 0.8rem;
   font-weight: 700;
 }
 .room-chg.up {
@@ -4061,11 +4096,25 @@ label {
 .room-chg.down {
   color: var(--danger);
 }
-.room-actions-compact {
+/* Hub / Dex sit apart from Raids — quiet text links under market track */
+.room-ext-links {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0 2px;
+}
+.room-ext-link {
+  font-size: 0.8rem;
+  color: var(--muted, #9aa3ad);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.room-ext-link:hover,
+.room-ext-link:focus-visible {
+  color: var(--text, inherit);
+  border-bottom-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .room-join-card {
   margin: 0;
@@ -4080,13 +4129,14 @@ label {
 .room-raid-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   flex: 0 0 auto;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent-muted) 28%, var(--surface));
+  margin: 4px 0 0;
+  padding: 14px 14px 16px;
+  min-height: 140px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--accent-muted) 40%, var(--surface));
 }
 .room-raid-panel-head {
   display: flex;
@@ -4094,9 +4144,25 @@ label {
   justify-content: space-between;
   gap: 8px;
   margin: 0;
+  font-size: 1.05rem;
 }
 .room-raid-panel-hint {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+}
+.room-raid-panel .room-raid-strip {
+  padding: 12px;
+}
+.room-raid-panel .room-raid-actions .btn {
+  min-height: 36px;
+  padding-inline: 14px;
+}
+.room-raid-panel .room-raid-paste-row .input {
+  min-height: 40px;
+  font-size: 0.95rem;
+}
+.room-raid-panel .room-raid-paste-row .btn {
+  min-height: 40px;
+  padding-inline: 14px;
 }
 .room-raid-empty {
   display: flex;

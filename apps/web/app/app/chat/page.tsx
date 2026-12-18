@@ -253,16 +253,22 @@ function CommunityRoomInner() {
       return;
     }
     let cancelled = false;
-    fetch(`${API_BASE}/price?contract=${encodeURIComponent(ca)}&chain=${encodeURIComponent(chain)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d) setMarket(d as MarketData);
-      })
-      .catch(() => {
-        if (!cancelled) setMarket(null);
-      });
+    const loadMarket = () => {
+      if (document.visibilityState === "hidden") return;
+      fetch(`${API_BASE}/price?contract=${encodeURIComponent(ca)}&chain=${encodeURIComponent(chain)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!cancelled && d) setMarket(d as MarketData);
+        })
+        .catch(() => {
+          if (!cancelled) setMarket(null);
+        });
+    };
+    loadMarket();
+    const timer = window.setInterval(loadMarket, 15_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [data?.community?.contractAddress, data?.community?.chainId, inRoom]);
 
@@ -557,43 +563,69 @@ function CommunityRoomInner() {
               <div className="room-identity-top">
                 <h1 className="room-title">${data.community.ticker}</h1>
                 {typeof data.memberCount === "number" && (
-                  <span className="badge">{data.memberCount}</span>
+                  <span className="badge">{data.memberCount} members</span>
                 )}
-                {focusLive && <span className="badge paid">Raid</span>}
+                {focusLive && <span className="badge paid">Raid live</span>}
                 {data.member && live && <span className="badge ok">Live</span>}
               </div>
-              <div className="room-stats room-stats-inline" aria-label="Market">
-                {market ? (
-                  <>
-                    <span className={`room-chg ${up ? "up" : "down"}`}>
-                      {up ? "▲" : "▼"} {Math.abs(market.priceChange24h).toFixed(2)}%
-                    </span>
-                    <span className="muted">Liq {formatCompact(parseFloat(market.liquidity))}</span>
-                    <span className="muted">Vol {formatCompact(parseFloat(market.volume24h))}</span>
-                  </>
-                ) : (
-                  <span className="muted">{ca ? "…" : "No CA"}</span>
-                )}
-              </div>
+              {ca ? (
+                <p className="room-ca muted" title={ca}>
+                  {chainId ? `${chainId} · ` : ""}
+                  {ca.length > 16 ? `${ca.slice(0, 6)}…${ca.slice(-4)}` : ca}
+                </p>
+              ) : null}
             </div>
-            <div className="room-actions room-actions-compact">
-              {data.member && (
-                <a className="btn btn-compact" href="#room-raids">
-                  {focusLive ? "Join raid" : "Raids"}
-                </a>
-              )}
+          </div>
+
+          <div className="room-market-track" aria-label="Market">
+            {market ? (
+              <>
+                <div className="room-market-cell">
+                  <span className="room-market-label">Price</span>
+                  <strong className="room-market-value">
+                    ${parseFloat(market.priceUsd) > 0 ? Number(market.priceUsd).toPrecision(4) : "—"}
+                  </strong>
+                </div>
+                <div className="room-market-cell">
+                  <span className="room-market-label">24h</span>
+                  <strong className={`room-market-value room-chg ${up ? "up" : "down"}`}>
+                    {up ? "▲" : "▼"} {Math.abs(market.priceChange24h).toFixed(2)}%
+                  </strong>
+                </div>
+                <div className="room-market-cell">
+                  <span className="room-market-label">Liq</span>
+                  <strong className="room-market-value">{formatCompact(parseFloat(market.liquidity))}</strong>
+                </div>
+                <div className="room-market-cell">
+                  <span className="room-market-label">Vol</span>
+                  <strong className="room-market-value">{formatCompact(parseFloat(market.volume24h))}</strong>
+                </div>
+                {market.fdv && parseFloat(market.fdv) > 0 ? (
+                  <div className="room-market-cell">
+                    <span className="room-market-label">FDV</span>
+                    <strong className="room-market-value">{formatCompact(parseFloat(market.fdv))}</strong>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="muted room-market-empty">{ca ? "Loading market…" : "No contract bound yet"}</p>
+            )}
+          </div>
+
+          {(chainId && ca) || dexHref ? (
+            <nav className="room-ext-links" aria-label="External links">
               {chainId && ca && (
-                <Link className="btn secondary btn-compact" href={`/c/${chainId}/${ca}`}>
-                  Hub
+                <Link className="room-ext-link" href={`/c/${chainId}/${ca}`}>
+                  Coin hub →
                 </Link>
               )}
               {dexHref && (
-                <a className="btn secondary btn-compact" href={dexHref} target="_blank" rel="noreferrer">
-                  Dex
+                <a className="room-ext-link" href={dexHref} target="_blank" rel="noreferrer">
+                  Dex chart ↗
                 </a>
               )}
-            </div>
-          </div>
+            </nav>
+          ) : null}
         </section>
       )}
 
