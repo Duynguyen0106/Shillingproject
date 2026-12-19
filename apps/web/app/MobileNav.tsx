@@ -14,7 +14,7 @@ function DrawerLinks({
   pathname,
   title
 }: {
-  links: Array<{ href: string; label: string; mark: string }>;
+  links: Array<{ href: string; label: string; mark: string; hint?: string }>;
   pathname: string | null;
   title?: string;
 }) {
@@ -27,8 +27,10 @@ function DrawerLinks({
           href={l.href}
           className={`drawer-link ${isNavActive(l.href, pathname ?? "") ? "active" : ""}`}
         >
-          <span className="drawer-icon">{l.mark}</span>
-          {l.label}
+          <span className="drawer-copy">
+            <span className="drawer-label">{l.label}</span>
+            {l.hint ? <span className="drawer-hint">{l.hint}</span> : null}
+          </span>
         </Link>
       ))}
     </div>

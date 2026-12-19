@@ -17,7 +17,7 @@ export default function PWAInit() {
     void navigator.serviceWorker
       .register("/sw.js")
       .then((reg) => {
-        // Force an update check on load so deploys aren't stuck behind shillops-v1.
+        // Force an update check on load so deploys aren't stuck behind an old cache.
         void reg.update();
         if (reg.waiting) {
           reg.waiting.postMessage({ type: "SKIP_WAITING" });

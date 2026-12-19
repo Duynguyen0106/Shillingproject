@@ -4,6 +4,7 @@ export type NavLink = {
   href: string;
   label: string;
   mark: string;
+  hint?: string;
 };
 
 /** Primary destinations. Home = trending; Room = coin community; Me = profile. */
@@ -18,17 +19,21 @@ export const BOTTOM_NAV: NavLink[] = PRIMARY_NAV;
 
 /**
  * Secondary links for desktop More + mobile drawer.
- * Do not include Home / Room / Me — those live in primary / bottom tabs.
+ * Keep this short: Home / Room / Me stay in primary tabs.
+ * Coin search lives in the header Paste CA control.
  */
 export const MORE_NAV: NavLink[] = [
-  { href: "/app/discover", label: "Find coin", mark: "◇" },
-  { href: "/app/kols", label: "KOLs", mark: "◎" },
-  { href: "/app/notifications", label: "Alerts", mark: "!" },
-  { href: "/app/redeem", label: "Redeem", mark: "◇" },
-  { href: "/app/referral", label: "Referrals", mark: "→" },
-  { href: "/app/seasons", label: "Seasons", mark: "◷" },
-  { href: "/app/alliances", label: "Alliances", mark: "◎" },
-  { href: "/app/proof-gallery", label: "Gallery", mark: "▣" }
+  { href: "/app/kols", label: "KOLs", mark: "KOL", hint: "Top 100 accounts to watch" },
+  { href: "/app/notifications", label: "Alerts", mark: "!", hint: "Proofs, raids, and announcements" }
+];
+
+/** Account and community pages that used to crowd the More column. */
+export const ME_SHORTCUTS: NavLink[] = [
+  { href: "/app/redeem", label: "Redeem", mark: "RDM", hint: "Turn points into a claim" },
+  { href: "/app/referral", label: "Referrals", mark: "REF", hint: "Invite friends" },
+  { href: "/app/proof-gallery", label: "Gallery", mark: "GAL", hint: "Verified community proofs" },
+  { href: "/app/seasons", label: "Seasons", mark: "SZN", hint: "Season ranks for this coin" },
+  { href: "/app/alliances", label: "Alliances", mark: "ALY", hint: "Raid with another community" }
 ];
 
 /** Lead / admin tools — only when ops access is granted. */

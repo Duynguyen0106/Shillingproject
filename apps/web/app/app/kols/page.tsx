@@ -307,8 +307,7 @@ function WeeklyKolsInner() {
 
       <nav className="ops-links" aria-label="Related">
         <Link href="/app/chat">room</Link>
-        <Link href="/app/leaderboard">legends</Link>
-        <Link href="/app/discover">find</Link>
+        <Link href="/app/leaderboard">home</Link>
       </nav>
     </main>
   );
