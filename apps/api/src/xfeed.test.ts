@@ -44,6 +44,7 @@ describe("raid feed targeting", () => {
     expect(mentionMatches("$PEPE is moving", "PEPE", null)).toBe(true);
     expect(mentionMatches("buy 0x6982508145454ce325ddbe47a25d4ec3d2311933 now", "PEPE", "0x6982508145454ce325ddbe47a25d4ec3d2311933")).toBe(true);
     expect(mentionMatches("nice weather", "PEPE", "0x6982")).toBe(false);
+    expect(mentionMatches("buy $WIF+", "WIF+", null)).toBe(true);
   });
 
   it("builds a mention search from ticker and CA", () => {
