@@ -88,11 +88,17 @@ export function parseXStatusUrl(input: string): { handle?: string; id: string; u
   }
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function mentionMatches(text: string, ticker?: string | null, contractAddress?: string | null): boolean {
   const body = text || "";
   if (ticker && ticker.length >= 2) {
-    const cashtag = new RegExp(`\\$${ticker}\\b`, "i");
-    const word = new RegExp(`(?:^|[^a-zA-Z0-9_])${ticker}\\b`, "i");
+    const safe = escapeRegExp(ticker);
+    const end = /[A-Za-z0-9_]$/.test(ticker) ? "\\b" : "(?![A-Za-z0-9_])";
+    const cashtag = new RegExp(`\\$${safe}${end}`, "i");
+    const word = new RegExp(`(?:^|[^a-zA-Z0-9_])${safe}${end}`, "i");
     if (cashtag.test(body) || word.test(body)) return true;
   }
   if (contractAddress && contractAddress.length >= 8) {

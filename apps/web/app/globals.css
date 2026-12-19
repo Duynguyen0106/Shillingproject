@@ -3781,6 +3781,33 @@ button.btn.secondary.wallet-modal-close {
   gap: 12px;
   margin: 0;
 }
+.buff-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.buff-ai-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.buff-ai-stat strong {
+  font-size: 1.05rem;
+}
+.buff-ai-meta {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+@media (max-width: 768px) {
+  .buff-ai-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .coin-intel-card {
   padding: 14px 16px;
 }
