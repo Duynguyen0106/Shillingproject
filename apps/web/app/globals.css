@@ -3677,7 +3677,6 @@ button.btn.secondary.wallet-modal-close {
   margin: 4px 0 0;
   font-size: 0.85rem;
 }
-.coin-hub-trust summary,
 .coin-hub-chart summary,
 .coin-hub-other summary {
   cursor: pointer;
@@ -3803,6 +3802,47 @@ button.btn.secondary.wallet-modal-close {
   overflow-wrap: anywhere;
   font-size: 12px;
 }
+.buff-audit-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.buff-audit-block h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.buff-tax-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.buff-tax-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.buff-audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.buff-audit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 3px solid var(--border);
+}
+.buff-audit-item.pass { border-left-color: var(--accent); }
+.buff-audit-item.risk { border-left-color: #f59e0b; }
+.buff-audit-note { margin: 12px 0 0; font-size: 12px; }
 @media (max-width: 768px) {
   .buff-ai-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

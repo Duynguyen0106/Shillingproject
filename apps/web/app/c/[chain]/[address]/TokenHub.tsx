@@ -797,18 +797,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </section>
       )}
 
-      {trust && trust.reasons.length > 0 && (
-        <details className="card coin-hub-trust">
-          <summary>Trust signals · {trustLabel(trust.level)}</summary>
-          <p className="muted">DexScreener market signals — not a guarantee. Always match the CA.</p>
-          <ul>
-            {trust.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-
       {otherChains.length > 0 && (
         <details className="card coin-hub-other">
           <summary>Same ticker on other chains ({otherChains.length})</summary>
