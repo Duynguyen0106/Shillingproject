@@ -10,9 +10,14 @@ export type DexPair = {
   fdv?: number;
   marketCap?: number;
   liquidity?: { usd?: number };
-  volume?: { h24?: number; h6?: number; h1?: number };
-  priceChange?: { h24?: number; h6?: number; h1?: number };
-  txns?: { h24?: { buys?: number; sells?: number }; h6?: { buys?: number; sells?: number }; h1?: { buys?: number; sells?: number } };
+  volume?: { m5?: number; h24?: number; h6?: number; h1?: number };
+  priceChange?: { m5?: number; h24?: number; h6?: number; h1?: number };
+  txns?: {
+    m5?: { buys?: number; sells?: number };
+    h24?: { buys?: number; sells?: number };
+    h6?: { buys?: number; sells?: number };
+    h1?: { buys?: number; sells?: number };
+  };
   info?: {
     imageUrl?: string;
     websites?: { url?: string }[];
@@ -30,7 +35,19 @@ export type CanonicalToken = {
   volume24hUsd: number;
   fdvUsd: number | null;
   marketCapUsd: number | null;
+  priceChange5m: number | null;
+  priceChange1h: number | null;
+  priceChange6h: number | null;
   priceChange24h: number | null;
+  volume5mUsd: number | null;
+  volume1hUsd: number | null;
+  volume6hUsd: number | null;
+  buys5m: number | null;
+  sells5m: number | null;
+  buys1h: number | null;
+  sells1h: number | null;
+  buys6h: number | null;
+  sells6h: number | null;
   buys24h: number | null;
   sells24h: number | null;
   pairCreatedAt: number | null;
@@ -155,7 +172,19 @@ function toCanonical(pair: DexPair, preferredAddress?: string, matchedBy: Canoni
     volume24hUsd: pair.volume?.h24 ?? 0,
     fdvUsd: typeof pair.fdv === "number" ? pair.fdv : null,
     marketCapUsd: typeof pair.marketCap === "number" ? pair.marketCap : null,
+    priceChange5m: typeof pair.priceChange?.m5 === "number" ? pair.priceChange.m5 : null,
+    priceChange1h: typeof pair.priceChange?.h1 === "number" ? pair.priceChange.h1 : null,
+    priceChange6h: typeof pair.priceChange?.h6 === "number" ? pair.priceChange.h6 : null,
     priceChange24h: typeof pair.priceChange?.h24 === "number" ? pair.priceChange.h24 : null,
+    volume5mUsd: typeof pair.volume?.m5 === "number" ? pair.volume.m5 : null,
+    volume1hUsd: typeof pair.volume?.h1 === "number" ? pair.volume.h1 : null,
+    volume6hUsd: typeof pair.volume?.h6 === "number" ? pair.volume.h6 : null,
+    buys5m: typeof pair.txns?.m5?.buys === "number" ? pair.txns.m5.buys : null,
+    sells5m: typeof pair.txns?.m5?.sells === "number" ? pair.txns.m5.sells : null,
+    buys1h: typeof pair.txns?.h1?.buys === "number" ? pair.txns.h1.buys : null,
+    sells1h: typeof pair.txns?.h1?.sells === "number" ? pair.txns.h1.sells : null,
+    buys6h: typeof pair.txns?.h6?.buys === "number" ? pair.txns.h6.buys : null,
+    sells6h: typeof pair.txns?.h6?.sells === "number" ? pair.txns.h6.sells : null,
     buys24h: typeof pair.txns?.h24?.buys === "number" ? pair.txns.h24.buys : null,
     sells24h: typeof pair.txns?.h24?.sells === "number" ? pair.txns.h24.sells : null,
     pairCreatedAt: pair.pairCreatedAt ?? null,

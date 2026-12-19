@@ -65,7 +65,15 @@ type LookupResponse = {
     volume24hUsd?: number;
     fdvUsd?: number | null;
     marketCapUsd?: number | null;
+    priceChange5m?: number | null;
+    priceChange1h?: number | null;
+    priceChange6h?: number | null;
     priceChange24h?: number | null;
+    volume5mUsd?: number | null;
+    volume1hUsd?: number | null;
+    volume6hUsd?: number | null;
+    buys1h?: number | null;
+    sells1h?: number | null;
     buys24h?: number | null;
     sells24h?: number | null;
     pairCreatedAt?: number | null;
@@ -684,9 +692,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               chain: token.chainId,
               address: token.address,
               priceUsd: token.priceUsd,
+              priceChange5m: token.priceChange5m,
+              priceChange1h: token.priceChange1h,
+              priceChange6h: token.priceChange6h,
               priceChange24h: token.priceChange24h,
               liquidityUsd: token.liquidityUsd,
+              volume5mUsd: token.volume5mUsd,
+              volume1hUsd: token.volume1hUsd,
+              volume6hUsd: token.volume6hUsd,
               volume24hUsd: token.volume24hUsd,
+              buys1h: token.buys1h,
+              sells1h: token.sells1h,
               buys24h: token.buys24h,
               sells24h: token.sells24h,
               pairCreatedAt: token.pairCreatedAt,
