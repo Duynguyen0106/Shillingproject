@@ -3531,6 +3531,13 @@ button.btn.secondary.wallet-modal-close {
   font-size: 0.98rem;
   letter-spacing: -0.01em;
 }
+.coin-hub-windows {
+  margin: 0 0 8px;
+}
+.coin-hub-hour-flow {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+}
 .coin-hub-ca {
   display: flex;
   flex-wrap: wrap;
@@ -3818,6 +3825,22 @@ button.btn.secondary.wallet-modal-close {
   word-break: break-all;
   font-family: var(--font-mono), monospace;
   font-size: 12px;
+}
+@media (max-width: 640px) {
+  .coin-hub .coin-hub-ca {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .coin-hub .coin-hub-ca .ca-full {
+    flex: none;
+    width: 100%;
+    font-size: 10px;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .coin-hub .coin-hub-ca .btn {
+    align-self: flex-start;
+  }
 }
 .coin-intel {
   display: flex;

@@ -172,6 +172,11 @@ function formatPrice(raw: string | null | undefined): string {
   return `$${n.toExponential(2)}`;
 }
 
+function changeLabel(value: number | null | undefined): string {
+  if (typeof value !== "number" || Number.isNaN(value)) return "—";
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
 function formatCompactCount(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
@@ -692,6 +697,30 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </div>
           </div>
 
+          <div className="buff-window-row coin-hub-windows" aria-label="Price change windows">
+            <div>
+              <span className="muted">5m</span>
+              <strong>{changeLabel(token.priceChange5m)}</strong>
+            </div>
+            <div>
+              <span className="muted">1h</span>
+              <strong>{changeLabel(token.priceChange1h)}</strong>
+            </div>
+            <div>
+              <span className="muted">6h</span>
+              <strong>{changeLabel(token.priceChange6h)}</strong>
+            </div>
+            <div>
+              <span className="muted">24h</span>
+              <strong>{changeLabel(token.priceChange24h)}</strong>
+            </div>
+          </div>
+          <p className="muted coin-hub-hour-flow">
+            Last hour {formatCompactCount(token.buys1h)} buys / {formatCompactCount(token.sells1h)} sells
+            {typeof token.volume1hUsd === "number" ? ` · volume ${formatUsd(token.volume1hUsd)}` : ""}.
+            These are transaction counts, not dollar net flow.
+          </p>
+
           {trust && trust.level !== "ok" && trust.reasons[0] ? (
             <p className="coin-hub-trust-inline" role="status">
               {trust.reasons[0]}
@@ -766,68 +795,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </div>
         </section>
       )}
-
-      {data?.focus && (
-        <FocusRaidCard focus={data.focus} showRoomLink={false} communityId={community?.id} />
-      )}
-
-      {/* Market stack: Chart + holders sit directly under the coin card */}
-      {token ? (
-        <div className="coin-hub-market" aria-label="Market chart and holders">
-          {token.chartUrl ? (
-            <details className="card coin-hub-chart" open>
-              <summary className="coin-hub-chart-summary">
-                <span className="coin-hub-chart-title">Chart</span>
-                {typeof change === "number" ? (
-                  <span className={changeUp ? "price-change up" : "price-change down"}>
-                    {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
-                    <span className="muted coin-hub-chg-window"> 24h</span>
-                  </span>
-                ) : (
-                  <span className="muted">DexScreener</span>
-                )}
-              </summary>
-              <iframe
-                className="dex-chart"
-                src={token.chartUrl}
-                title="DexScreener chart"
-                allow="clipboard-write"
-                loading="lazy"
-              />
-            </details>
-          ) : null}
-
-          <CoinIntel
-            chain={token.chainId}
-            address={token.address}
-            ticker={token.symbol}
-            hasCommunity={Boolean(community)}
-            snapshot={{
-              name: token.name,
-              ticker: token.symbol,
-              chain: token.chainId,
-              address: token.address,
-              priceUsd: token.priceUsd,
-              priceChange5m: token.priceChange5m,
-              priceChange1h: token.priceChange1h,
-              priceChange6h: token.priceChange6h,
-              priceChange24h: token.priceChange24h,
-              liquidityUsd: token.liquidityUsd,
-              volume5mUsd: token.volume5mUsd,
-              volume1hUsd: token.volume1hUsd,
-              volume6hUsd: token.volume6hUsd,
-              volume24hUsd: token.volume24hUsd,
-              buys1h: token.buys1h,
-              sells1h: token.sells1h,
-              buys24h: token.buys24h,
-              sells24h: token.sells24h,
-              pairCreatedAt: token.pairCreatedAt,
-              trustLevel: trust ? trustLabel(trust.level) : null,
-              trustReason: trust?.reasons[0] ?? null
-            }}
-          />
-        </div>
-      ) : null}
 
       {token && !community ? (
         <section className="card coin-hub-community" aria-label="Community">
@@ -958,6 +925,68 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </ul>
         </section>
       )}
+
+      {data?.focus && (
+        <FocusRaidCard focus={data.focus} showRoomLink={false} communityId={community?.id} />
+      )}
+
+      {/* Chart sits under the room. Audit, holders, X, and Buff AI follow as separate cards. */}
+      {token ? (
+        <div className="coin-hub-market" aria-label="Market chart">
+          {token.chartUrl ? (
+            <details className="card coin-hub-chart" open>
+              <summary className="coin-hub-chart-summary">
+                <span className="coin-hub-chart-title">Chart</span>
+                {typeof change === "number" ? (
+                  <span className={changeUp ? "price-change up" : "price-change down"}>
+                    {changeUp ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
+                    <span className="muted coin-hub-chg-window"> 24h</span>
+                  </span>
+                ) : (
+                  <span className="muted">DexScreener</span>
+                )}
+              </summary>
+              <iframe
+                className="dex-chart"
+                src={token.chartUrl}
+                title="DexScreener chart"
+                allow="clipboard-write"
+                loading="lazy"
+              />
+            </details>
+          ) : null}
+
+          <CoinIntel
+            chain={token.chainId}
+            address={token.address}
+            ticker={token.symbol}
+            hasCommunity={Boolean(community)}
+            snapshot={{
+              name: token.name,
+              ticker: token.symbol,
+              chain: token.chainId,
+              address: token.address,
+              priceUsd: token.priceUsd,
+              priceChange5m: token.priceChange5m,
+              priceChange1h: token.priceChange1h,
+              priceChange6h: token.priceChange6h,
+              priceChange24h: token.priceChange24h,
+              liquidityUsd: token.liquidityUsd,
+              volume5mUsd: token.volume5mUsd,
+              volume1hUsd: token.volume1hUsd,
+              volume6hUsd: token.volume6hUsd,
+              volume24hUsd: token.volume24hUsd,
+              buys1h: token.buys1h,
+              sells1h: token.sells1h,
+              buys24h: token.buys24h,
+              sells24h: token.sells24h,
+              pairCreatedAt: token.pairCreatedAt,
+              trustLevel: trust ? trustLabel(trust.level) : null,
+              trustReason: trust?.reasons[0] ?? null
+            }}
+          />
+        </div>
+      ) : null}
 
       {otherChains.length > 0 && (
         <details className="card coin-hub-other">

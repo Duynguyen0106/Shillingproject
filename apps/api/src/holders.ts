@@ -231,7 +231,7 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
     totalHolders: holderCount(row?.holder_count),
     explorerUrl: solanaExplorerHolders(mint),
     message: filled.recomputed
-      ? "Share % is of the listed top holders (provider supply % was missing)."
+      ? "Share % is of the listed holders (provider supply % was missing)."
       : undefined
   };
 }
@@ -510,7 +510,7 @@ async function fetchEtherscanHolders(chainKey: string, tokenAddress: string): Pr
     totalSupply: total || null,
     pctBasis: "top_n",
     explorerUrl: meta.explorerHolders(tokenAddress),
-    message: "Share % is of the listed top holders page (not always full supply)."
+    message: "Share % is of the listed holders page (not always full supply)."
   };
 }
 
@@ -600,7 +600,7 @@ async function fetchBlockscoutHolders(chainKey: string, tokenAddress: string): P
     message:
       pctBasis === "supply"
         ? undefined
-        : "Share % is of the listed top holders (full supply unavailable)."
+        : "Share % is of the listed holders (full supply unavailable)."
   };
 }
 
