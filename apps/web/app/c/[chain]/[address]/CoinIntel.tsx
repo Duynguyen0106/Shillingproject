@@ -47,6 +47,18 @@ type HoldingMember = {
   holderMultiplier: number;
 };
 
+type BuffAttention = {
+  mentionCount: number;
+  uniqueAuthors: number;
+  kolMentionCount: number;
+  kolAuthorCount: number;
+  likes: number;
+  replies: number;
+  reposts: number;
+  engagement: number;
+  latestPostedAt: string | null;
+};
+
 type IntelResponse = {
   chainId: string;
   address: string;
@@ -64,8 +76,25 @@ type IntelResponse = {
   holdingMembers: HoldingMember[];
   mentions: Mention[];
   kolMentions: Mention[];
+  buff?: BuffAttention;
   provider: string;
   mentionSearch?: "ok" | "failed" | "none";
+};
+
+export type BuffSnapshot = {
+  name?: string | null;
+  ticker?: string | null;
+  chain: string;
+  address: string;
+  priceUsd?: string | null;
+  priceChange24h?: number | null;
+  liquidityUsd?: number | null;
+  volume24hUsd?: number | null;
+  buys24h?: number | null;
+  sells24h?: number | null;
+  pairCreatedAt?: number | null;
+  trustLevel?: string | null;
+  trustReason?: string | null;
 };
 
 const MENTIONS_VISIBLE = 8;
@@ -96,6 +125,31 @@ function timeAgo(iso: string): string {
   if (mins < 60) return `${Math.max(0, mins)}m`;
   const hours = Math.floor(mins / 60);
   if (hours < 48) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+function formatUsd(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${n.toFixed(n >= 10 ? 0 : 2)}`;
+}
+
+function formatPrice(price: string | null | undefined): string {
+  if (!price) return "—";
+  const n = Number(price);
+  if (!Number.isFinite(n)) return price;
+  if (n >= 1) return `$${n.toFixed(4)}`;
+  if (n >= 0.0001) return `$${n.toFixed(6)}`;
+  return `$${n.toExponential(2)}`;
+}
+
+function pairAge(createdAt?: number | null): string {
+  if (!createdAt) return "—";
+  const ms = Date.now() - createdAt;
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 48) return `${Math.max(1, hours)}h`;
   return `${Math.floor(hours / 24)}d`;
 }
 
@@ -153,13 +207,15 @@ export default function CoinIntel({
   chain,
   address,
   ticker,
-  hasCommunity = false
+  hasCommunity = false,
+  snapshot
 }: {
   chain: string;
   address: string;
   ticker?: string | null;
   /** When false, hide empty KOL watchlist (no community to attach watches to). */
   hasCommunity?: boolean;
+  snapshot?: BuffSnapshot;
 }) {
   const [intel, setIntel] = useState<IntelResponse | null>(null);
   const [status, setStatus] = useState("loading");
@@ -233,9 +289,97 @@ export default function CoinIntel({
   const loading = status === "loading";
   const searchFailed = intel?.mentionSearch === "failed";
   const searchOff = intel?.mentionSearch === "none" || intel?.provider === "none";
+  const buff = intel?.buff;
+  const searchLabel = searchFailed
+    ? "Live X search unavailable"
+    : searchOff
+      ? "Live X search not configured"
+      : "Live X search on";
 
   return (
-    <section className="coin-intel" aria-label="Coin intelligence">
+    <section className="coin-intel" aria-label="Buff AI">
+      <div className="card coin-intel-card buff-ai-card">
+        <div className="row coin-intel-head">
+          <h3>Buff AI</h3>
+          <span className="muted">{searchLabel}</span>
+        </div>
+        <p className="muted">Coin facts, stored X attention, and Top 100 KOL mentions for this mint.</p>
+        <div className="buff-ai-grid">
+          <div className="buff-ai-stat">
+            <span className="muted">Price</span>
+            <strong>{formatPrice(snapshot?.priceUsd)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">24h</span>
+            <strong>
+              {typeof snapshot?.priceChange24h === "number"
+                ? `${snapshot.priceChange24h > 0 ? "+" : ""}${snapshot.priceChange24h.toFixed(2)}%`
+                : "—"}
+            </strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Liquidity</span>
+            <strong>{formatUsd(snapshot?.liquidityUsd)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Vol 24h</span>
+            <strong>{formatUsd(snapshot?.volume24hUsd)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Buys / sells</span>
+            <strong>
+              {formatCompact(snapshot?.buys24h)} / {formatCompact(snapshot?.sells24h)}
+            </strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Pair age</span>
+            <strong>{pairAge(snapshot?.pairCreatedAt)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">X mentions</span>
+            <strong>{loading ? "…" : formatCompact(buff?.mentionCount ?? 0)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Authors</span>
+            <strong>{loading ? "…" : formatCompact(buff?.uniqueAuthors ?? 0)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">KOL mentions</span>
+            <strong>{loading ? "…" : formatCompact(buff?.kolMentionCount ?? 0)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">KOLs posting</span>
+            <strong>{loading ? "…" : formatCompact(buff?.kolAuthorCount ?? 0)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Engagement</span>
+            <strong>{loading ? "…" : formatCompact(buff?.engagement ?? 0)}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Latest mention</span>
+            <strong>{buff?.latestPostedAt ? timeAgo(buff.latestPostedAt) : "—"}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Top 10 holders</span>
+            <strong>{holders.length > 0 && topShare > 0 ? `${topShare.toFixed(0)}%` : "—"}</strong>
+          </div>
+          <div className="buff-ai-stat">
+            <span className="muted">Trust</span>
+            <strong>{snapshot?.trustLevel || "—"}</strong>
+          </div>
+        </div>
+        <p className="muted buff-ai-meta">
+          ${displayTicker || snapshot?.ticker || "mint"} · {snapshot?.chain || chain} · {snapshot?.address || address}
+          {snapshot?.trustReason ? ` · ${snapshot.trustReason}` : ""}
+          {buff?.latestPostedAt ? ` · last stored mention ${timeAgo(buff.latestPostedAt)} ago` : ""}
+        </p>
+        {searchFailed && (
+          <p className="muted">
+            Live X search is unavailable, so these counts use posts already stored in ShillBuff. This is not proof that nobody posted about it.
+          </p>
+        )}
+      </div>
+
       <div className="card coin-intel-card">
         <div className="row coin-intel-head">
           <h3>Top holders</h3>
@@ -292,7 +436,7 @@ export default function CoinIntel({
         )}
       </div>
 
-      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0 || kolMentions.length > 0) && (
+      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0 || kolMentions.length > 0 || (buff?.kolMentionCount ?? 0) > 0) && (
         <div className="card coin-intel-card">
           <div className="row coin-intel-head">
             <h3>KOL watchlist</h3>

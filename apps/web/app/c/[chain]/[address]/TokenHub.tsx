@@ -661,6 +661,21 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             address={token.address}
             ticker={token.symbol}
             hasCommunity={Boolean(community)}
+            snapshot={{
+              name: token.name,
+              ticker: token.symbol,
+              chain: token.chainId,
+              address: token.address,
+              priceUsd: token.priceUsd,
+              priceChange24h: token.priceChange24h,
+              liquidityUsd: token.liquidityUsd,
+              volume24hUsd: token.volume24hUsd,
+              buys24h: token.buys24h,
+              sells24h: token.sells24h,
+              pairCreatedAt: token.pairCreatedAt,
+              trustLevel: trust ? trustLabel(trust.level) : null,
+              trustReason: trust?.reasons[0] ?? null
+            }}
           />
         </div>
       ) : null}

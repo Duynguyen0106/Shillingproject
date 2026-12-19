@@ -52,6 +52,7 @@ import {
   focusUntil
 } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import { matchingBuffPosts, summarizeBuffAttention, type BuffPost } from "./buffAttention";
 import {
   getTrendingCommunities,
   parseTrendChain,
@@ -2073,14 +2074,46 @@ export function createApp(prisma: PrismaClient) {
     let kols: Array<Record<string, unknown>> = [];
     let feedMentions: IntelMention[] = [];
     let holdingMembers: Array<Record<string, unknown>> = [];
+    const storedPosts: BuffPost[] = [];
+
+    const [globalKols, globalPosts] = await Promise.all([
+      prisma.globalKol.findMany({
+        where: { active: true },
+        select: { handle: true },
+        take: 200
+      }),
+      prisma.globalKolPost.findMany({
+        orderBy: { postedAt: "desc" },
+        take: 400,
+        select: {
+          id: true,
+          url: true,
+          authorHandle: true,
+          authorName: true,
+          authorFollowers: true,
+          text: true,
+          postedAt: true,
+          likeCount: true,
+          replyCount: true,
+          retweetCount: true,
+          quoteCount: true
+        }
+      })
+    ]);
+    storedPosts.push(
+      ...globalPosts.map((post) => ({
+        ...post,
+        heat: postHeat(post)
+      }))
+    );
 
     if (community) {
       const [rawKols, rawPosts, members] = await Promise.all([
         prisma.kolWatch.findMany({ where: { communityId: community.id }, orderBy: { followers: "desc" } }),
         prisma.feedPost.findMany({
-          where: { communityId: community.id, kind: FeedPostKind.MENTION },
+          where: { communityId: community.id },
           orderBy: { postedAt: "desc" },
-          take: 24
+          take: 80
         }),
         prisma.communityMember.findMany({
           where: { communityId: community.id, user: { holderMultiplier: { gt: 1 } } },
@@ -2100,20 +2133,38 @@ export function createApp(prisma: PrismaClient) {
         postCount: kol.stats.posts,
         engagement: kol.stats.heat
       }));
-      feedMentions = rawPosts.map((post) => ({
-        id: post.id,
-        url: post.url,
-        authorHandle: post.authorHandle,
-        authorName: post.authorName,
-        authorFollowers: post.authorFollowers,
-        text: post.text,
-        postedAt: post.postedAt,
-        likeCount: post.likeCount,
-        replyCount: post.replyCount,
-        retweetCount: post.retweetCount,
-        kind: post.kind,
-        heat: postHeat(post)
-      }));
+      feedMentions = rawPosts
+        .filter((post) => post.kind === FeedPostKind.MENTION || mentionMatches(post.text, ticker, normalized))
+        .map((post) => ({
+          id: post.id,
+          url: post.url,
+          authorHandle: post.authorHandle,
+          authorName: post.authorName,
+          authorFollowers: post.authorFollowers,
+          text: post.text,
+          postedAt: post.postedAt,
+          likeCount: post.likeCount,
+          replyCount: post.replyCount,
+          retweetCount: post.retweetCount,
+          kind: post.kind,
+          heat: postHeat(post)
+        }));
+      storedPosts.push(
+        ...rawPosts.map((post) => ({
+          id: post.id,
+          url: post.url,
+          authorHandle: post.authorHandle,
+          authorName: post.authorName,
+          authorFollowers: post.authorFollowers,
+          text: post.text,
+          postedAt: post.postedAt,
+          likeCount: post.likeCount,
+          replyCount: post.replyCount,
+          retweetCount: post.retweetCount,
+          quoteCount: post.quoteCount,
+          heat: postHeat(post)
+        }))
+      );
       holdingMembers = (members as Array<{ user: { wallet: string; displayName: string | null; xHandle: string | null; holderMultiplier: number } }>).map((row) => ({
         wallet: row.user.wallet,
         displayName: row.user.displayName,
@@ -2140,16 +2191,65 @@ export function createApp(prisma: PrismaClient) {
         live: true
       }));
 
+    const liveBuff: BuffPost[] = live.map((post) => ({
+      id: post.id,
+      url: post.url,
+      authorHandle: post.authorHandle,
+      authorName: post.authorName,
+      authorFollowers: post.authorFollowers,
+      text: post.text,
+      postedAt: post.postedAt,
+      likeCount: post.likeCount,
+      replyCount: post.replyCount,
+      retweetCount: post.retweetCount,
+      heat: post.heat,
+      live: true
+    }));
+    const matchedPosts = matchingBuffPosts([...storedPosts, ...liveBuff], ticker, normalized);
+    const kolHandles = new Set([
+      ...globalKols.map((kol) => kol.handle.toLowerCase()),
+      ...kols.map((kol) => String(kol.handle).toLowerCase())
+    ]);
+    const { attention, kolPosts } = summarizeBuffAttention(matchedPosts, kolHandles);
+
     // Prefer stored feed mentions; fill with live search when sparse; drop near-duplicate spam
     const seen = new Set(feedMentions.map((p) => p.url));
     const merged: IntelMention[] = [
       ...feedMentions,
-      ...live.filter((p) => !seen.has(p.url))
+      ...matchedPosts
+        .filter((post) => !seen.has(post.url))
+        .map((post) => ({
+          id: post.id,
+          url: post.url,
+          authorHandle: post.authorHandle,
+          authorName: post.authorName,
+          authorFollowers: post.authorFollowers,
+          text: post.text,
+          postedAt: post.postedAt,
+          likeCount: post.likeCount,
+          replyCount: post.replyCount,
+          retweetCount: post.retweetCount,
+          kind: "MENTION",
+          heat: post.heat ?? postHeat(post),
+          live: post.live
+        }))
     ];
     const mentions = dedupeMentionPosts(merged, 16);
-
-    const kolHandles = new Set(kols.map((k) => String(k.handle).toLowerCase()));
-    const kolMentionPosts = mentions.filter((p) => kolHandles.has(String(p.authorHandle).toLowerCase()));
+    const kolMentionPosts = kolPosts.slice(0, 16).map((post) => ({
+      id: post.id,
+      url: post.url,
+      authorHandle: post.authorHandle,
+      authorName: post.authorName,
+      authorFollowers: post.authorFollowers,
+      text: post.text,
+      postedAt: post.postedAt,
+      likeCount: post.likeCount,
+      replyCount: post.replyCount,
+      retweetCount: post.retweetCount,
+      kind: "MENTION",
+      heat: post.heat ?? postHeat(post),
+      live: post.live
+    }));
 
     res.json({
       chainId: chain,
@@ -2162,6 +2262,7 @@ export function createApp(prisma: PrismaClient) {
       holdingMembers,
       mentions,
       kolMentions: kolMentionPosts,
+      buff: attention,
       provider,
       mentionSearch
     });
