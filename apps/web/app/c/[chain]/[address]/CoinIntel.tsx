@@ -90,6 +90,7 @@ type IntelResponse = {
     pctBasis?: "supply" | "top_n";
     explorerUrl?: string | null;
     message?: string;
+    totalHolders?: number | null;
   };
   kols: Kol[];
   holdingMembers: HoldingMember[];
@@ -561,7 +562,10 @@ export default function CoinIntel({
 
       <div className="card coin-intel-card">
         <div className="row coin-intel-head">
-          <h3>Top holders</h3>
+          <h3>
+            Top holders
+            {typeof intel?.holders.totalHolders === "number" ? ` (${formatCompact(intel.holders.totalHolders)})` : ""}
+          </h3>
           <div className="row coin-intel-links">
             {explorerUrl && (
               <a href={explorerUrl} target="_blank" rel="noreferrer">

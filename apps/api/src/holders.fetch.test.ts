@@ -19,6 +19,7 @@ describe("fetchTopHolders solana", () => {
             code: 1,
             result: {
               [mint]: {
+                holder_count: 12840,
                 holders: [
                   { account: "OwnerA", balance: "70", percent: "0.70", token_account: "AtaA" },
                   { account: "OwnerB", balance: "30", percent: "0.30", token_account: "AtaB" }
@@ -39,6 +40,7 @@ describe("fetchTopHolders solana", () => {
     expect(result.holders[0].address).toBe("OwnerA");
     expect(result.holders[0].pct).toBeCloseTo(70);
     expect(result.holders[0].tags).toContain("Whale");
+    expect(result.totalHolders).toBe(12840);
   });
 
   it("tags KOL, smart money, and bundle wallets from tracked labels", async () => {

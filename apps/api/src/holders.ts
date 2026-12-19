@@ -29,6 +29,8 @@ export type HoldersResult = {
     | "rugcheck"
     | "none";
   totalSupply?: number | null;
+  /** Total holder count reported by the holder source, when available. */
+  totalHolders?: number | null;
   /** How `pct` was computed. */
   pctBasis?: "supply" | "top_n";
   explorerUrl?: string | null;
@@ -189,6 +191,7 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
     result?: Record<
       string,
       {
+        holder_count?: number | string;
         holders?: Array<{
           account?: string;
           balance?: string;
@@ -225,11 +228,17 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
     holders: filled.holders,
     source: "goplus",
     pctBasis: filled.recomputed ? "top_n" : "supply",
+    totalHolders: holderCount(row?.holder_count),
     explorerUrl: solanaExplorerHolders(mint),
     message: filled.recomputed
       ? "Share % is of the listed top holders (provider supply % was missing)."
       : undefined
   };
+}
+
+function holderCount(value: unknown): number | null {
+  const count = Number(value);
+  return Number.isFinite(count) && count > 0 ? Math.round(count) : null;
 }
 
 function fillMissingHolderPct(holders: TokenHolder[]): { holders: TokenHolder[]; recomputed: boolean } {
@@ -254,6 +263,7 @@ async function fetchRugcheckSolanaHolders(mint: string): Promise<HoldersResult |
   });
   if (!res.ok) return null;
   const body = (await res.json()) as {
+    totalHolders?: number | string;
     topHolders?: Array<{
       address?: string;
       owner?: string;
@@ -288,6 +298,7 @@ async function fetchRugcheckSolanaHolders(mint: string): Promise<HoldersResult |
     holders,
     source: "rugcheck",
     pctBasis: "supply",
+    totalHolders: holderCount(body.totalHolders),
     explorerUrl: solanaExplorerHolders(mint)
   };
 }
@@ -405,6 +416,7 @@ async function fetchGoPlusEvmHolders(chainKey: string, tokenAddress: string): Pr
     result?: Record<
       string,
       {
+        holder_count?: number | string;
         holders?: Array<{
           address?: string;
           balance?: string;
@@ -442,6 +454,7 @@ async function fetchGoPlusEvmHolders(chainKey: string, tokenAddress: string): Pr
     holders,
     source: "goplus",
     totalSupply: row?.total_supply ? Number(row.total_supply) : null,
+    totalHolders: holderCount(row?.holder_count),
     pctBasis: "supply",
     explorerUrl: meta.explorerHolders(tokenAddress)
   };
@@ -693,6 +706,7 @@ async function tagSolanaHolders(mint: string, result: HoldersResult): Promise<Ho
   const insiders = new Set<string>();
   const pools = new Set<string>();
   const lockers = new Set<string>();
+  let totalHoldersFromReport: number | string | undefined;
   try {
     const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(mint)}/report`, {
       headers: { accept: "application/json" },
@@ -704,9 +718,11 @@ async function tagSolanaHolders(mint: string, result: HoldersResult): Promise<Ho
         knownAccounts?: Record<string, { name?: string; type?: string }>;
         topHolders?: Array<{ owner?: string; address?: string; insider?: boolean }>;
         markets?: Array<{ pubkey?: string; liquidityA?: string; liquidityB?: string }>;
+        totalHolders?: number | string;
       };
       known = body.knownAccounts ?? {};
       creator = String(body.creator || "");
+      totalHoldersFromReport = body.totalHolders;
       for (const [address, info] of Object.entries(known)) {
         const type = String(info?.type || "").toUpperCase();
         if (type === "AMM") pools.add(address.toLowerCase());
@@ -729,6 +745,7 @@ async function tagSolanaHolders(mint: string, result: HoldersResult): Promise<Ho
 
   return {
     ...result,
+    totalHolders: result.totalHolders ?? holderCount(totalHoldersFromReport),
     holders: result.holders.map((holder) => {
       const ids = holderIds(holder);
       const tags: HolderTag[] = [];
@@ -745,6 +762,7 @@ async function tagEvmHolders(chain: string, tokenAddress: string, result: Holder
   if (!result.holders.length) return result;
   const pools = new Set<string>();
   const tagged = new Map<string, HolderTag[]>();
+  let totalHolders = result.totalHolders ?? null;
   const meta = EVM_META[chain];
   if (meta) {
     try {
@@ -755,6 +773,7 @@ async function tagEvmHolders(chain: string, tokenAddress: string, result: Holder
       if (res.ok) {
         const body = (await res.json()) as {
           result?: Record<string, {
+            holder_count?: number | string;
             holders?: Array<{ address?: string; tag?: string; is_contract?: number | string }>;
             lp_holders?: Array<{ address?: string; tag?: string }>;
           }>;
@@ -762,6 +781,7 @@ async function tagEvmHolders(chain: string, tokenAddress: string, result: Holder
         const key = Object.keys(body.result || {}).find((item) => item.toLowerCase() === tokenAddress.toLowerCase())
           || Object.keys(body.result || {})[0];
         const row = key ? body.result?.[key] : undefined;
+        totalHolders = totalHolders ?? holderCount(row?.holder_count);
         for (const holder of row?.holders ?? []) {
           if (holder.address) tagged.set(holder.address.toLowerCase(), evmHolderTags(holder));
         }
@@ -775,6 +795,7 @@ async function tagEvmHolders(chain: string, tokenAddress: string, result: Holder
   }
   return {
     ...result,
+    totalHolders,
     holders: result.holders.map((holder) => {
       const tags = [...(tagged.get(holder.address.toLowerCase()) ?? holder.tags ?? [])];
       if (pools.has(holder.address.toLowerCase())) tags.push("Pool");
