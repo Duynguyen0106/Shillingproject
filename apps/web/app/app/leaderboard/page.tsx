@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { needsRoomName } from "../../JoinNameCard";
 import { API_BASE } from "../../../lib/config";
 import { storeCommunity } from "../../../lib/community";
 import {
@@ -565,6 +566,16 @@ function CommunityBoardInner() {
 
   async function joinTrend(row: TrendRow, e?: MouseEvent) {
     e?.stopPropagation();
+    if (!getStoredWallet() || !getStoredToken()) {
+      setJoinStatus("Connect a wallet to join — opening the coin hub.");
+      openTrendHub(row);
+      return;
+    }
+    if (needsRoomName()) {
+      setJoinStatus("Choose a room name on the coin hub, then join.");
+      openTrendHub(row);
+      return;
+    }
     if (!row.communityId) {
       await startTrendCommunity(row);
       return;

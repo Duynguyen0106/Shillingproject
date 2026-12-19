@@ -175,6 +175,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const [reloadKey, setReloadKey] = useState(0);
   const pendingJoin = useRef(false);
   const [askName, setAskName] = useState(false);
+  const nameCardRef = useRef<HTMLDivElement | null>(null);
   const loadedToken = useRef(false);
 
   const load = useCallback(async () => {
@@ -326,6 +327,11 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         : "/app/chat?enter=1";
     }, 400);
   }
+
+  useEffect(() => {
+    if (!askName) return;
+    nameCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [askName]);
 
   useEffect(() => {
     if (!connected || !pendingJoin.current) return;
@@ -647,6 +653,17 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                 {busy ? "Joining…" : "Join community"}
               </button>
             )}
+            {askName ? (
+              <div ref={nameCardRef}>
+                <JoinNameCard
+                  ticker={ticker || "this coin"}
+                  onReady={() => {
+                    setAskName(false);
+                    void bindCommunity();
+                  }}
+                />
+              </div>
+            ) : null}
             <p className="muted coin-hub-join-hint">
               {isMember
                 ? "You’re in — open the room for chat and raids."
@@ -725,16 +742,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             }}
           />
         </div>
-      ) : null}
-
-      {askName ? (
-        <JoinNameCard
-          ticker={ticker || "this coin"}
-          onReady={() => {
-            setAskName(false);
-            void bindCommunity();
-          }}
-        />
       ) : null}
 
       {token && !community ? (

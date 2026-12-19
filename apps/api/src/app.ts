@@ -141,6 +141,12 @@ const joinCommunitySchema = z.object({
   displayName: z.string().optional()
 });
 
+function cleanDisplayName(value?: string) {
+  const name = value?.trim();
+  if (!name || name.toLowerCase() === "raider") return undefined;
+  return name.slice(0, 32);
+}
+
 const chatPostSchema = z.object({
   body: z.string().min(1).max(500)
 });
@@ -2035,12 +2041,15 @@ export function createApp(prisma: PrismaClient) {
       proof: token ? proof : null,
       trust: token ? tokenTrustSignals(token, parsedQuery.kind === "search", proof) : null,
       community: community ? { ...community, memberCount } : null,
-      members: members.map((row) => ({
-        wallet: row.user.wallet,
-        displayName: row.user.displayName,
-        xHandle: row.user.xHandle,
-        role: row.role
-      })),
+      members: members
+        .filter((row) => row.user?.wallet)
+        .sort((a, b) => Number(b.role === "lead") - Number(a.role === "lead"))
+        .map((row) => ({
+          wallet: row.user.wallet,
+          displayName: row.user.displayName,
+          xHandle: row.user.xHandle,
+          role: row.role
+        })),
       lead,
       you,
       focus: await loadCommunityFocus(prisma, community, viewer?.id),
@@ -2313,9 +2322,10 @@ export function createApp(prisma: PrismaClient) {
     if (!chainId || !contractAddress) return res.status(404).json({ error: "Token not found on DexScreener" });
     const existing = await prisma.community.findFirst({ where: { chainId, contractAddress } });
     let user = await prisma.user.findUnique({ where: { wallet } });
-    if (!user) user = await prisma.user.create({ data: { wallet, displayName: body.displayName } });
-    else if (body.displayName) {
-      user = await prisma.user.update({ where: { id: user.id }, data: { displayName: body.displayName } });
+    const displayName = cleanDisplayName(body.displayName);
+    if (!user) user = await prisma.user.create({ data: { wallet, displayName } });
+    else if (displayName) {
+      user = await prisma.user.update({ where: { id: user.id }, data: { displayName } });
     }
     if (existing) {
       await prisma.communityMember.upsert({
@@ -2483,7 +2493,7 @@ export function createApp(prisma: PrismaClient) {
   app.post("/communities/:id/join", writeLimiter, asyncRoute(async (req, res) => {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Sign in first" });
-    const { displayName } = joinCommunitySchema.parse(req.body);
+    const displayName = cleanDisplayName(joinCommunitySchema.parse(req.body).displayName);
     let user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) user = await prisma.user.create({ data: { wallet, displayName } });
     else if (displayName) {
@@ -2641,12 +2651,15 @@ export function createApp(prisma: PrismaClient) {
       },
       member: true,
       memberCount,
-      members: memberRows.map((row) => ({
-        wallet: row.user.wallet,
-        displayName: row.user.displayName,
-        xHandle: row.user.xHandle,
-        role: row.role
-      })),
+      members: memberRows
+        .filter((row) => row.user?.wallet)
+        .sort((a, b) => Number(b.role === "lead") - Number(a.role === "lead"))
+        .map((row) => ({
+          wallet: row.user.wallet,
+          displayName: row.user.displayName,
+          xHandle: row.user.xHandle,
+          role: row.role
+        })),
       messages,
       focus,
       canSteerFocus: canSteerFocus(steer),

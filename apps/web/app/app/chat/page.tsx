@@ -482,7 +482,10 @@ function CommunityRoomInner() {
     const res = await fetch(`${API_BASE}/communities/${id}/join`, {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ wallet: getStoredWallet(), displayName: getStoredDisplayName() })
+      body: JSON.stringify({
+        wallet: getStoredWallet(),
+        displayName: needsRoomName() ? undefined : getStoredDisplayName()
+      })
     });
     const body = await res.json().catch(() => ({}));
     setJoining(false);
@@ -743,7 +746,7 @@ function CommunityRoomInner() {
         </div>
       )}
 
-      {data?.member && (
+      {data?.member && ((data.memberCount ?? 0) <= 2 || data.messages.length === 0) && (
         <section className="card room-start-card" aria-label="Room start">
           <h2>Start this room</h2>
           <p className="muted">Invite people to ${data.community.ticker}, then paste an X post to start a raid.</p>
@@ -760,7 +763,7 @@ function CommunityRoomInner() {
                 void navigator.clipboard.writeText(href).then(() => {
                   setInviteCopied(true);
                   window.setTimeout(() => setInviteCopied(false), 1600);
-                });
+                }).catch(() => setStatus("Could not copy the invite link."));
               }}
             >
               {inviteCopied ? "Invite copied" : "Copy invite link"}
