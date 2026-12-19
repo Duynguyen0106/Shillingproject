@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import ConnectWalletButton from "../../ConnectWalletButton";
+import JoinNameCard, { needsRoomName } from "../../JoinNameCard";
 import EmptyState from "../../EmptyState";
 import RoomBuyTicker, { type BuyTapeItem } from "../../RoomBuyTicker";
 import RoomJoinedList from "../../RoomJoinedList";
@@ -13,7 +14,7 @@ import type { RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
 import { API_BASE } from "../../../lib/config";
 import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
-import { authHeaders, getStoredWallet, shortAddress } from "../../../lib/session";
+import { authHeaders, getStoredDisplayName, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
 import { extractXStatusUrl } from "../../../lib/playbook";
 import { startRaidFromXUrl } from "../../../lib/raidStart";
@@ -72,6 +73,12 @@ type RoomResponse = {
   community: RoomCommunity;
   member: boolean;
   memberCount?: number;
+  members?: Array<{
+    wallet: string;
+    displayName?: string | null;
+    xHandle?: string | null;
+    role?: string;
+  }>;
   messages: ChatMessage[];
   posts?: RoomPost[];
   focus?: FocusRaid | null;
@@ -162,6 +169,8 @@ function CommunityRoomInner() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [askName, setAskName] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [postBusy, setPostBusy] = useState<string | null>(null);
   const [bubbleRaidBusy, setBubbleRaidBusy] = useState<string | null>(null);
   const [live, setLive] = useState(false);
@@ -464,12 +473,19 @@ function CommunityRoomInner() {
       setStatus("Connect a wallet and sign in first.");
       return;
     }
+    if (needsRoomName()) {
+      setAskName(true);
+      return;
+    }
     const id = communityId || getStoredCommunityId();
     setJoining(true);
     const res = await fetch(`${API_BASE}/communities/${id}/join`, {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ wallet: getStoredWallet() })
+      body: JSON.stringify({
+        wallet: getStoredWallet(),
+        displayName: needsRoomName() ? undefined : getStoredDisplayName()
+      })
     });
     const body = await res.json().catch(() => ({}));
     setJoining(false);
@@ -714,10 +730,61 @@ function CommunityRoomInner() {
 
       {connected && data && !data.member && (
         <div className="card room-join-card">
-          <button className="btn" type="button" disabled={joining} onClick={() => void join()}>
-            {joining ? "Joining…" : `Join $${data.community.ticker}`}
-          </button>
+          {askName ? (
+            <JoinNameCard
+              ticker={data.community.ticker}
+              onReady={() => {
+                setAskName(false);
+                void join();
+              }}
+            />
+          ) : (
+            <button className="btn" type="button" disabled={joining} onClick={() => void join()}>
+              {joining ? "Joining…" : `Join $${data.community.ticker}`}
+            </button>
+          )}
         </div>
+      )}
+
+      {data?.member && ((data.memberCount ?? 0) <= 2 || data.messages.length === 0) && (
+        <section className="card room-start-card" aria-label="Room start">
+          <h2>Start this room</h2>
+          <p className="muted">Invite people to ${data.community.ticker}, then paste an X post to start a raid.</p>
+          <div className="row room-start-actions">
+            <button
+              type="button"
+              className="btn secondary btn-compact"
+              onClick={() => {
+                const chain = data.community.chainId;
+                const address = data.community.contractAddress;
+                const href = chain && address
+                  ? `${window.location.origin}/c/${chain}/${address}`
+                  : window.location.href;
+                void navigator.clipboard.writeText(href).then(() => {
+                  setInviteCopied(true);
+                  window.setTimeout(() => setInviteCopied(false), 1600);
+                }).catch(() => setStatus("Could not copy the invite link."));
+              }}
+            >
+              {inviteCopied ? "Invite copied" : "Copy invite link"}
+            </button>
+            {data.community.chainId && data.community.contractAddress ? (
+              <Link className="btn secondary btn-compact" href={`/c/${data.community.chainId}/${data.community.contractAddress}`}>
+                Coin hub
+              </Link>
+            ) : null}
+          </div>
+          {(data.members?.length ?? 0) > 0 && (
+            <ul className="room-roster">
+              {data.members?.map((member) => (
+                <li key={member.wallet}>
+                  {member.displayName || (member.xHandle ? `@${member.xHandle}` : shortAddress(member.wallet))}
+                  {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {/* Idle: buy tape + full Raids above chat. Live: sticky pin first so Join stays in viewport. */}
@@ -760,7 +827,9 @@ function CommunityRoomInner() {
         <section className="chat-shell room-chat" aria-label="Community chat">
           <div className="chat-stream">
             {data.messages.length === 0 && (
-              <p className="muted chat-empty">No messages yet — say gm.</p>
+              <p className="muted chat-empty">
+                No messages yet — say gm. Or paste an X post to start a ${data.community.ticker} raid.
+              </p>
             )}
             {data.messages.map((msg) => {
               const txHref = msg.kind === "BUY" ? solscanTxUrl(msg.meta?.txSig) : null;

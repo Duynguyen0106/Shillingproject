@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { needsRoomName } from "../../JoinNameCard";
 import { API_BASE } from "../../../lib/config";
 import { storeCommunity } from "../../../lib/community";
 import {
@@ -482,7 +483,7 @@ function CommunityBoardInner() {
       setJoined(input.communityId);
       setJoinStatus(`Joined $${input.ticker}. Opening community room…`);
       window.setTimeout(() => {
-        window.location.href = "/app/chat?enter=1";
+        window.location.href = `/app/chat?enter=1&c=${encodeURIComponent(input.communityId)}`;
       }, 350);
     } catch {
       setJoinStatus("Join failed. Is the API running?");
@@ -554,7 +555,7 @@ function CommunityBoardInner() {
       // Refresh row so Hub/Start flip to Room/Join after bind.
       void loadTrend(trendWindow, trendChain);
       window.setTimeout(() => {
-        window.location.href = "/app/chat?enter=1";
+        window.location.href = `/app/chat?enter=1&c=${encodeURIComponent(body.community.id)}`;
       }, 350);
     } catch {
       setJoinStatus("Could not start community. Is the API running?");
@@ -565,6 +566,16 @@ function CommunityBoardInner() {
 
   async function joinTrend(row: TrendRow, e?: MouseEvent) {
     e?.stopPropagation();
+    if (!getStoredWallet() || !getStoredToken()) {
+      setJoinStatus("Connect a wallet to join — opening the coin hub.");
+      openTrendHub(row);
+      return;
+    }
+    if (needsRoomName()) {
+      setJoinStatus("Choose a room name on the coin hub, then join.");
+      openTrendHub(row);
+      return;
+    }
     if (!row.communityId) {
       await startTrendCommunity(row);
       return;
@@ -760,14 +771,14 @@ function CommunityBoardInner() {
                     role="button"
                     tabIndex={0}
                     aria-busy={busy}
-                    aria-label={`Join $${row.ticker}`}
+                    aria-label={`Open $${row.ticker} hub`}
                     onClick={() => {
-                      if (!busy) void joinTrend(row);
+                      if (!busy) openTrendHub(row);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        if (!busy) void joinTrend(row);
+                        if (!busy) openTrendHub(row);
                       }
                     }}
                   >
@@ -807,6 +818,17 @@ function CommunityBoardInner() {
                                 <div className="screener-name" title={row.name}>
                                   {row.name}
                                 </div>
+                                <button
+                                  type="button"
+                                  className="btn secondary btn-compact screener-join"
+                                  disabled={busy}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void joinTrend(row);
+                                  }}
+                                >
+                                  {busy ? "Joining…" : row.communityId ? "Join" : "Start room"}
+                                </button>
                               </div>
                             </div>
                             <div className="screener-right">
