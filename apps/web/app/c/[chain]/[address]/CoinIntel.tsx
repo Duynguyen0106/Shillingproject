@@ -59,12 +59,29 @@ type BuffAttention = {
   latestPostedAt: string | null;
 };
 
+type AuditCheck = {
+  id: string;
+  label: string;
+  detail: string;
+  tone: "pass" | "risk" | "unknown";
+};
+
+type TokenAudit = {
+  source: string;
+  buyTaxPct: number | null;
+  sellTaxPct: number | null;
+  riskCount: number;
+  checks: AuditCheck[];
+  message?: string;
+};
+
 type IntelResponse = {
   chainId: string;
   address: string;
   communityId: string | null;
   ticker: string | null;
   bubbleMapUrl: string | null;
+  audit?: TokenAudit;
   holders: {
     holders: Holder[];
     source: string;
@@ -307,7 +324,7 @@ export default function CoinIntel({
           <h3>Buff AI</h3>
           <span className="muted">{searchLabel}</span>
         </div>
-        <p className="muted">Coin facts, stored X attention, and Top 100 KOL mentions for this mint.</p>
+        <p className="muted">Coin facts, contract security, stored X attention, and Top 100 KOL mentions for this mint.</p>
         <div className="buff-ai-grid">
           <div className="buff-ai-stat">
             <span className="muted">Price</span>
@@ -368,13 +385,12 @@ export default function CoinIntel({
             <strong>{holders.length > 0 && topShare > 0 ? `${topShare.toFixed(0)}%` : "—"}</strong>
           </div>
           <div className="buff-ai-stat">
-            <span className="muted">Trust</span>
-            <strong>{snapshot?.trustLevel || "—"}</strong>
+            <span className="muted">Audit risks</span>
+            <strong>{loading ? "…" : intel?.audit?.source === "goplus" ? String(intel.audit.riskCount) : "—"}</strong>
           </div>
         </div>
         <p className="muted buff-ai-meta">
           ${displayTicker || snapshot?.ticker || "mint"} · {snapshot?.chain || chain}
-          {snapshot?.trustReason ? ` · ${snapshot.trustReason}` : ""}
           {buff?.latestPostedAt ? ` · last stored mention ${timeAgo(buff.latestPostedAt)} ago` : ""}
         </p>
         {searchFailed && (
@@ -382,6 +398,40 @@ export default function CoinIntel({
             Live X search is unavailable, so these counts use posts already stored in ShillBuff. This is not proof that nobody posted about it.
           </p>
         )}
+
+        <div className="buff-audit-block">
+          <div className="row coin-intel-head">
+            <h4>Coin audit</h4>
+            <span className="muted">{intel?.audit?.source === "goplus" ? "GoPlus" : ""}</span>
+          </div>
+          {loading && <p className="muted">Checking contract security…</p>}
+          {!loading && (!intel?.audit || intel.audit.source === "none") && (
+            <p className="muted">{intel?.audit?.message || "Coin audit is unavailable right now."}</p>
+          )}
+          {!loading && intel?.audit && intel.audit.source !== "none" && (
+            <>
+              <div className="buff-tax-row">
+                <div>
+                  <span className="muted">Buy tax</span>
+                  <strong>{intel.audit.buyTaxPct == null ? "—" : `${intel.audit.buyTaxPct}%`}</strong>
+                </div>
+                <div>
+                  <span className="muted">Sell tax</span>
+                  <strong>{intel.audit.sellTaxPct == null ? "—" : `${intel.audit.sellTaxPct}%`}</strong>
+                </div>
+              </div>
+              <ul className="buff-audit-list">
+                {intel.audit.checks.map((item) => (
+                  <li key={item.id} className={`buff-audit-item ${item.tone}`}>
+                    <strong>{item.label}</strong>
+                    <span className="muted">{item.detail}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted buff-audit-note">Risk checks come from GoPlus and are for reference only.</p>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="card coin-intel-card">

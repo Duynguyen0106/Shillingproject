@@ -53,6 +53,7 @@ import {
 } from "./focus";
 import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
 import { matchingBuffPosts, summarizeBuffAttention, type BuffPost } from "./buffAttention";
+import { fetchTokenAudit } from "./tokenAudit";
 import {
   getTrendingCommunities,
   parseTrendChain,
@@ -2048,12 +2049,13 @@ export function createApp(prisma: PrismaClient) {
 
     const provider = configuredFeedProvider();
     let mentionSearch: "ok" | "failed" | "none" = provider === "none" ? "none" : "ok";
-    const [holders, liveMentions] = await Promise.all([
+    const [holders, liveMentions, audit] = await Promise.all([
       fetchTopHolders(chain, normalized),
       fetchMentionTweets(ticker, normalized).catch(() => {
         mentionSearch = provider === "none" ? "none" : "failed";
         return [];
-      })
+      }),
+      fetchTokenAudit(chain, normalized)
     ]);
 
     type IntelMention = {
@@ -2277,6 +2279,7 @@ export function createApp(prisma: PrismaClient) {
       mentions,
       kolMentions: kolMentionPosts,
       buff: attention,
+      audit,
       provider,
       mentionSearch
     });
