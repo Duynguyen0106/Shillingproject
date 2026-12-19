@@ -65,6 +65,7 @@ type IntelResponse = {
   mentions: Mention[];
   kolMentions: Mention[];
   provider: string;
+  mentionSearch?: "ok" | "failed" | "none";
 };
 
 const MENTIONS_VISIBLE = 8;
@@ -230,6 +231,8 @@ export default function CoinIntel({
   const visibleMentions = showAllMentions ? mentions : mentions.slice(0, MENTIONS_VISIBLE);
   const hasLive = mentions.some((p) => p.live);
   const loading = status === "loading";
+  const searchFailed = intel?.mentionSearch === "failed";
+  const searchOff = intel?.mentionSearch === "none" || intel?.provider === "none";
 
   return (
     <section className="coin-intel" aria-label="Coin intelligence">
@@ -372,8 +375,8 @@ export default function CoinIntel({
         </div>
       )}
 
-      {/* Mentions: full card when there is signal; quiet line when empty (avoid dead weight). */}
-      {loading || error || mentions.length > 0 ? (
+      {/* Mentions: full card when there is signal or search failed; quiet line when the search ran empty. */}
+      {loading || error || mentions.length > 0 || searchFailed ? (
         <div className="card coin-intel-card coin-mentions-card">
           <div className="row coin-intel-head">
             <h3>Recent X mentions</h3>
@@ -395,6 +398,17 @@ export default function CoinIntel({
           {!loading && error && (
             <div className="coin-mentions-empty">
               <p className="muted">{error}</p>
+              <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && mentions.length === 0 && searchFailed && (
+            <div className="coin-mentions-empty">
+              <p className="muted">
+                Live X search is unavailable, so mentions can’t load for this coin. This is not proof that nobody posted about it.
+              </p>
               <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
                 Retry
               </button>
@@ -427,7 +441,7 @@ export default function CoinIntel({
         <div className="card coin-intel-card coin-mentions-quiet">
           <p className="muted coin-intel-quiet">
             No recent X mentions of {displayTicker ? `$${displayTicker}` : "this mint"} yet.
-            {intel?.provider === "none" ? " Live X search isn’t configured on this server." : ""}
+            {searchOff ? " Live X search isn’t configured on this server." : ""}
           </p>
         </div>
       )}
