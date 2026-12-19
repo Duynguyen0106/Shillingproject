@@ -1713,6 +1713,22 @@ export function createApp(prisma: PrismaClient) {
     }
   }));
 
+  app.patch("/me", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Unauthorized" });
+    const displayName = cleanDisplayName(String(req.body?.displayName ?? ""));
+    if (!displayName || displayName.length < 2) {
+      return res.status(400).json({ error: "Use a display name with at least 2 characters" });
+    }
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: { displayName }
+    });
+    res.json({ displayName: updated.displayName });
+  }));
+
   app.get("/me", asyncRoute(async (req, res) => {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Unauthorized" });
@@ -1859,7 +1875,7 @@ export function createApp(prisma: PrismaClient) {
     const communityIds = memberships.map((m) => m.communityId);
     const since24h = new Date(Date.now() - 24 * 60 * 60_000);
 
-    const [shills24hRows, youShillRows, distinctPostRows] = await Promise.all([
+    const [shills24hRows, youShillRows, distinctPostRows, lastChatRows] = await Promise.all([
       communityIds.length
         ? prisma.feedShill.groupBy({
             by: ["communityId"],
@@ -1880,6 +1896,13 @@ export function createApp(prisma: PrismaClient) {
             where: { communityId: { in: communityIds } },
             _count: { _all: true }
           })
+        : Promise.resolve([]),
+      communityIds.length
+        ? (prisma.communityChatMessage?.groupBy?.({
+            by: ["communityId"],
+            where: { communityId: { in: communityIds } },
+            _max: { createdAt: true }
+          }) ?? Promise.resolve([]))
         : Promise.resolve([])
     ]);
 
@@ -1889,10 +1912,20 @@ export function createApp(prisma: PrismaClient) {
     for (const row of distinctPostRows) {
       postsShilledMap.set(row.communityId, (postsShilledMap.get(row.communityId) ?? 0) + 1);
     }
+    const lastChatMap = new Map<string, Date>();
+    for (const row of lastChatRows as Array<{ communityId: string; _max?: { createdAt?: Date | null } }>) {
+      if (row._max?.createdAt) lastChatMap.set(row.communityId, row._max.createdAt);
+    }
 
     const rows = memberships.map((m) => {
       const c = m.community;
       const live = isFocusLive({ focusPostId: c.focusPostId, focusAt: c.focusAt });
+      const lastChatAt = lastChatMap.get(c.id) ?? null;
+      const focusAt = c.focusAt ?? null;
+      const lastActivityAt =
+        lastChatAt && focusAt
+          ? (lastChatAt > focusAt ? lastChatAt : focusAt)
+          : lastChatAt || focusAt;
       const focus =
         live && c.focusPost && c.focusAt
           ? {
@@ -1928,6 +1961,12 @@ export function createApp(prisma: PrismaClient) {
         postsShilled: postsShilledMap.get(c.id) ?? 0,
         youShillCount: youShillMap.get(c.id) ?? 0,
         focusRaidLive: Boolean(focus),
+        lastActivityAt: lastActivityAt ? lastActivityAt.toISOString() : null,
+        lastActivityKind: lastActivityAt
+          ? lastChatAt && lastActivityAt.getTime() === lastChatAt.getTime()
+            ? "chat"
+            : "raid"
+          : null,
         focus
       };
     });
@@ -2486,7 +2525,7 @@ export function createApp(prisma: PrismaClient) {
       ...community,
       lead,
       focus: await loadCommunityFocus(prisma, community, viewer?.id),
-      you: membership ?? { role: "member", isLead: false }
+      you: membership
     });
   }));
 
@@ -2527,7 +2566,8 @@ export function createApp(prisma: PrismaClient) {
         description: true,
         focusPostId: true,
         focusAt: true,
-        focusById: true
+        focusById: true,
+        roomNote: true
       }
     });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -2574,7 +2614,8 @@ export function createApp(prisma: PrismaClient) {
           contractAddress: community.contractAddress,
           imageUrl: community.imageUrl,
           dexUrl: community.dexUrl,
-          description: community.description
+          description: community.description,
+          roomNote: community.roomNote ?? null
         },
         member: false,
         memberCount,
@@ -2647,9 +2688,11 @@ export function createApp(prisma: PrismaClient) {
         contractAddress: community.contractAddress,
         imageUrl: community.imageUrl,
         dexUrl: community.dexUrl,
-        description: community.description
+        description: community.description,
+        roomNote: community.roomNote ?? null
       },
       member: true,
+      you: { role: steer.isLead ? "lead" : "member", isLead: steer.isLead },
       memberCount,
       members: memberRows
         .filter((row) => row.user?.wallet)
@@ -2826,6 +2869,43 @@ export function createApp(prisma: PrismaClient) {
       }
       throw err;
     }
+  }));
+
+  app.post("/communities/:id/leave", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in first" });
+    const community = await prisma.community.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+    const member = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: user.id, communityId: community.id } }
+    });
+    if (!member) return res.status(404).json({ error: "You are not in this community" });
+    await prisma.communityMember.delete({
+      where: { userId_communityId: { userId: user.id, communityId: community.id } }
+    });
+    res.json({ left: true, lead: await loadLeadSeat(prisma, community.id) });
+  }));
+
+  app.post("/communities/:id/room-note", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = resolveActorWallet(req);
+    if (!wallet) return res.status(401).json({ error: "Connect a wallet and sign in first" });
+    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    if (!community) return res.status(404).json({ error: "Community not found" });
+    const seat = await loadLeadSeat(prisma, community.id);
+    if (seat.vacant || !sameWallet(seat.wallet, wallet)) {
+      return res.status(403).json({ error: "Only the active CTO lead can post the room note" });
+    }
+    const raw = typeof req.body?.note === "string" ? req.body.note.replace(/\s+/g, " ").trim() : "";
+    if (raw.length > 280) return res.status(400).json({ error: "Room note must be 280 characters or less" });
+    const updated = await prisma.community.update({
+      where: { id: community.id },
+      data: { roomNote: raw || null }
+    });
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (user) await touchMemberActivity(prisma, user.id, community.id);
+    res.json({ roomNote: updated.roomNote });
   }));
 
   app.post("/communities/:id/lead/resign", writeLimiter, asyncRoute(async (req, res) => {

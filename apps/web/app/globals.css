@@ -3679,6 +3679,23 @@ button.btn.secondary.wallet-modal-close {
 .coin-hub-community-name {
   margin: 2px 0 0;
 }
+.coin-hub-room-note,
+.room-note {
+  margin: 8px 0 0;
+}
+.coin-hub-room-note-form,
+.room-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.coin-hub-room-note-form label,
+.room-note-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .coin-hub-member-count {
   font-weight: 400;
   font-size: 0.9rem;

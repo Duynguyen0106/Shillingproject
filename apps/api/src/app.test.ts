@@ -2722,3 +2722,142 @@ describe("raid feed", () => {
     expect(createSubmission).not.toHaveBeenCalled();
   });
 });
+
+describe("community membership and room notes", () => {
+  it("saves a display name and rejects the Raider placeholder", async () => {
+    const update = vi.fn().mockResolvedValue({ displayName: "Ada" });
+    const app = createApp({
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET, displayName: null }),
+        update
+      }
+    } as never);
+
+    const saved = await request(app)
+      .patch("/me")
+      .set("authorization", AUTH_HEADER)
+      .send({ displayName: "Ada" });
+    expect(saved.status).toBe(200);
+    expect(saved.body.displayName).toBe("Ada");
+    expect(update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { displayName: "Ada" } });
+
+    const rejected = await request(app)
+      .patch("/me")
+      .set("authorization", AUTH_HEADER)
+      .send({ displayName: "Raider" });
+    expect(rejected.status).toBe(400);
+  });
+
+  it("returns you as null when the signed-in wallet is not a member", async () => {
+    const app = createApp({
+      community: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "demo-community",
+          ticker: "PEPE",
+          focusPostId: null,
+          focusAt: null
+        })
+      },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityMember: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(null)
+      }
+    } as never);
+
+    const res = await request(app).get("/communities/demo-community").set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(res.body.you).toBeNull();
+  });
+
+  it("lets a member leave and frees the CTO seat when the lead leaves", async () => {
+    const remove = vi.fn().mockResolvedValue({ id: "mem1" });
+    const app = createApp({
+      community: { findUnique: vi.fn().mockResolvedValue({ id: "demo-community" }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u-lead", wallet: TEST_WALLET }) },
+      communityMember: {
+        findUnique: vi.fn().mockResolvedValue({ id: "mem1", role: "lead" }),
+        delete: remove,
+        findFirst: vi.fn().mockResolvedValue(null)
+      }
+    } as never);
+
+    const res = await request(app)
+      .post("/communities/demo-community/leave")
+      .set("authorization", AUTH_HEADER)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body.left).toBe(true);
+    expect(res.body.lead.vacant).toBe(true);
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the active CTO lead save one room note", async () => {
+    const update = vi.fn().mockResolvedValue({ roomNote: "Raid at 8" });
+    const app = createApp({
+      community: {
+        findUnique: vi.fn().mockResolvedValue({ id: "demo-community" }),
+        update
+      },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET }) },
+      communityMember: {
+        findFirst: vi.fn().mockResolvedValue({
+          role: "lead",
+          lastActiveAt: new Date(),
+          user: { wallet: TEST_WALLET, displayName: "Ada" }
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 })
+      }
+    } as never);
+
+    const res = await request(app)
+      .post("/communities/demo-community/room-note")
+      .set("authorization", AUTH_HEADER)
+      .send({ note: "Raid at 8" });
+    expect(res.status).toBe(200);
+    expect(res.body.roomNote).toBe("Raid at 8");
+    expect(update).toHaveBeenCalled();
+  });
+
+  it("reports the latest chat time on joined rooms", async () => {
+    const chatAt = new Date("2026-12-19T12:00:00.000Z");
+    const app = createApp({
+      user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", wallet: TEST_WALLET, displayName: "Demo" }) },
+      communityMember: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            communityId: "c1",
+            role: "member",
+            joinedAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastActiveAt: new Date("2026-03-01T00:00:00.000Z"),
+            community: {
+              id: "c1",
+              name: "Pepe Ops",
+              ticker: "PEPE",
+              description: null,
+              imageUrl: null,
+              chainId: "solana",
+              contractAddress: "So111",
+              dexUrl: null,
+              focusPostId: null,
+              focusAt: null,
+              focusPost: null,
+              focusBy: null,
+              _count: { members: 4, feedShills: 0 }
+            }
+          }
+        ])
+      },
+      feedShill: { groupBy: vi.fn().mockResolvedValue([]) },
+      communityChatMessage: {
+        groupBy: vi.fn().mockResolvedValue([{ communityId: "c1", _max: { createdAt: chatAt } }])
+      }
+    } as never);
+
+    const res = await request(app).get("/me/communities").set("authorization", AUTH_HEADER);
+    expect(res.status).toBe(200);
+    expect(res.body.communities[0].lastActivityAt).toBe(chatAt.toISOString());
+    expect(res.body.communities[0].lastActivityKind).toBe("chat");
+  });
+});
+

@@ -6,6 +6,7 @@ import {
   authHeaders,
   clearSession,
   ensureApiCredentials,
+  displayNameForSession,
   getStoredWallet,
   hydrateSessionToken,
   markSessionReady,
@@ -35,7 +36,7 @@ export default function SessionBootstrap() {
           user?: { displayName?: string | null };
         };
         if (data.wallet) {
-          storeSession(data.wallet, data.user?.displayName || "Raider");
+          storeSession(data.wallet, displayNameForSession(data.user?.displayName));
         }
       } catch {
         // Network blip: if we only have wallet chrome and no Bearer, drop it so

@@ -124,9 +124,14 @@ export async function postChatMessage(
       user: { select: { id: true, wallet: true, displayName: true, xHandle: true } }
     }
   });
-  const message = serializeChatMessage(row, input.userId);
-  publishChatMessage({ type: "chat", communityId: input.communityId, message });
-  return message;
+  // Live listeners each decide "you" from their own wallet. The sender's HTTP
+  // response still marks the message as theirs.
+  publishChatMessage({
+    type: "chat",
+    communityId: input.communityId,
+    message: serializeChatMessage(row, null)
+  });
+  return serializeChatMessage(row, input.userId);
 }
 
 /** Room-bot / system lines (raid lifecycle, buys). No member user required. */

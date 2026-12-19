@@ -4,7 +4,7 @@ import Link from "next/link";
 import RaidScoreboard from "./RaidScoreboard";
 import RaidLeaderboard from "./RaidLeaderboard";
 import type { FocusRaid } from "../lib/shillAction";
-import { getStoredCommunityId } from "../lib/community";
+import { getStoredCommunityId, roomEnterHref } from "../lib/community";
 
 export default function FocusRaidCard({
   focus,
@@ -31,7 +31,7 @@ export default function FocusRaidCard({
       />
       <div className="row">
         {showRoomLink ? (
-          <Link className="btn" href="/app/chat?enter=1">
+          <Link className="btn" href={roomEnterHref(communityId)}>
             Open community room
           </Link>
         ) : null}

@@ -13,7 +13,7 @@ import RoomRaidStrip from "../../RoomRaidStrip";
 import type { RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
 import { API_BASE } from "../../../lib/config";
-import { getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
+import { clearStoredCommunity, getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
 import { authHeaders, getStoredDisplayName, getStoredWallet, shortAddress } from "../../../lib/session";
 import { useConnectedWallet } from "../../../lib/useConnectedWallet";
 import { extractXStatusUrl } from "../../../lib/playbook";
@@ -55,6 +55,7 @@ type RoomCommunity = {
   imageUrl?: string | null;
   dexUrl?: string | null;
   description?: string | null;
+  roomNote?: string | null;
 };
 
 type RoomPost = {
@@ -72,6 +73,7 @@ type RoomPost = {
 type RoomResponse = {
   community: RoomCommunity;
   member: boolean;
+  you?: { role?: string; isLead?: boolean } | null;
   memberCount?: number;
   members?: Array<{
     wallet: string;
@@ -96,6 +98,17 @@ type MarketData = {
   fdv: string;
   dexUrl: string;
 };
+
+function sameWallet(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false;
+  if (a.startsWith("0x") && b.startsWith("0x")) return a.toLowerCase() === b.toLowerCase();
+  return a === b;
+}
+
+function markOwnMessages(messages: ChatMessage[]): ChatMessage[] {
+  const wallet = getStoredWallet();
+  return messages.map((msg) => ({ ...msg, you: sameWallet(msg.user?.wallet, wallet) }));
+}
 
 function labelFor(user: ChatUser | null, you: boolean, kind?: ChatMessageKind): string {
   if (kind === "RAID") return "raid";
@@ -131,6 +144,30 @@ function solscanTxUrl(txSig: unknown): string | null {
   return `https://solscan.io/tx/${encodeURIComponent(sig.split(":")[0])}`;
 }
 
+function RoomNoteEditor({
+  initial,
+  onSave
+}: {
+  initial: string;
+  onSave: (note: string) => void;
+}) {
+  const [note, setNote] = useState(initial);
+  useEffect(() => {
+    setNote(initial);
+  }, [initial]);
+  return (
+    <div className="card room-note-form">
+      <label>
+        Room note
+        <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={280} />
+      </label>
+      <button type="button" className="btn secondary btn-compact" onClick={() => onSave(note)}>
+        Save note
+      </button>
+    </div>
+  );
+}
+
 function timeLabel(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -155,9 +192,11 @@ function CommunityRoomInner() {
   const { connected } = useConnectedWallet();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const inRoom = searchParams.get("enter") === "1" || Boolean(searchParams.get("c"));
+  const roomParam = searchParams.get("c") || "";
+  const enterParam = searchParams.get("enter") || "";
+  const inRoom = enterParam === "1" || Boolean(roomParam);
   const [communityId, setCommunityId] = useState(() =>
-    inRoom ? searchParams.get("c") || getStoredCommunityId() : ""
+    inRoom ? roomParam || getStoredCommunityId("") : ""
   );
   const [data, setData] = useState<RoomResponse | null>(null);
   const [focus, setFocus] = useState<FocusRaid | null>(null);
@@ -190,12 +229,13 @@ function CommunityRoomInner() {
   }, []);
 
   const applyRoomBody = useCallback((body: RoomResponse) => {
-    setData(body);
+    const messages = markOwnMessages(body.messages ?? []);
+    setData({ ...body, messages });
     setFocus(body.focus ?? null);
     setCanSteer(Boolean(body.canSteerFocus));
     setRaidTargets(body.raidTargets ?? []);
     setWeekKey(body.weekKey);
-    seenIds.current = new Set(body.messages.map((m) => m.id));
+    seenIds.current = new Set(messages.map((m) => m.id));
     if (body.community) {
       storeCommunity({
         id: body.community.id,
@@ -248,7 +288,7 @@ function CommunityRoomInner() {
     } finally {
       setRoomLoading(false);
     }
-  }, [applyRoomBody, inRoom, scrollToBottom, searchParams]);
+  }, [applyRoomBody, inRoom, roomParam, scrollToBottom]);
 
   useEffect(() => {
     void load();
@@ -337,37 +377,86 @@ function CommunityRoomInner() {
       setLive(false);
       return;
     }
-    let chatSource: EventSource | null = null;
+    let chatAbort: AbortController | null = null;
     let feedSource: EventSource | null = null;
     let pollTimer: number | undefined;
-    try {
-      chatSource = new EventSource(`${API_BASE}/communities/${communityId}/chat/live`);
-      chatSource.addEventListener("hello", () => setLive(true));
-      chatSource.addEventListener("chat", (ev) => {
-        try {
-          const payload = JSON.parse((ev as MessageEvent).data) as { message?: ChatMessage };
-          const msg = payload.message;
-          if (!msg?.id || seenIds.current.has(msg.id)) return;
-          seenIds.current.add(msg.id);
-          setData((current) =>
-            current ? { ...current, messages: [...current.messages, msg].slice(-200) } : current
-          );
-          requestAnimationFrame(scrollToBottom);
-        } catch {
-          /* ignore */
-        }
-      });
-      chatSource.onerror = () => {
-        setLive(false);
-        chatSource?.close();
-        chatSource = null;
-      };
-    } catch {
+    let retryTimer: number | undefined;
+    let retry = 0;
+    let stopped = false;
+
+    const scheduleChatRetry = () => {
+      if (stopped) return;
       setLive(false);
-    }
+      retry += 1;
+      const delay = Math.min(15_000, 1000 * 2 ** Math.min(retry, 4));
+      if (retryTimer) window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        void connectChat();
+      }, delay);
+    };
+
+    const connectChat = async () => {
+      if (stopped) return;
+      chatAbort?.abort();
+      const controller = new AbortController();
+      chatAbort = controller;
+      try {
+        // EventSource cannot send the Bearer token, so read the stream with fetch.
+        const res = await fetch(`${API_BASE}/communities/${communityId}/chat/live`, {
+          headers: authHeaders(),
+          cache: "no-store",
+          signal: controller.signal
+        });
+        if (!res.ok || !res.body) {
+          scheduleChatRetry();
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (!stopped) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() ?? "";
+          for (const chunk of chunks) {
+            const event = /^event:\s*(.*)$/m.exec(chunk)?.[1]?.trim();
+            const data = chunk
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("\n");
+            if (event === "hello") {
+              retry = 0;
+              setLive(true);
+            }
+            if (event !== "chat" || !data) continue;
+            try {
+              const payload = JSON.parse(data) as { message?: ChatMessage };
+              const msg = payload.message ? markOwnMessages([payload.message])[0] : undefined;
+              if (!msg?.id || seenIds.current.has(msg.id)) continue;
+              seenIds.current.add(msg.id);
+              setData((current) =>
+                current ? { ...current, messages: [...current.messages, msg].slice(-200) } : current
+              );
+              requestAnimationFrame(scrollToBottom);
+            } catch {
+              /* ignore a bad live payload */
+            }
+          }
+        }
+        if (!stopped && !controller.signal.aborted) scheduleChatRetry();
+      } catch {
+        if (!stopped && !controller.signal.aborted) scheduleChatRetry();
+      }
+    };
+    void connectChat();
 
     try {
-      feedSource = new EventSource(`${API_BASE}/communities/${communityId}/feed/live`);
+      feedSource = new EventSource(`${API_BASE}/communities/${communityId}/feed/live`, {
+        withCredentials: true
+      });
       feedSource.addEventListener("focus", (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data) as { focus?: FocusRaid | null };
@@ -422,15 +511,22 @@ function CommunityRoomInner() {
           setData((current) => {
             if (!current) return body;
             const next = [...current.messages];
-            for (const msg of body.messages ?? []) {
+            for (const raw of body.messages ?? []) {
+              const msg = markOwnMessages([raw])[0];
               if (seenIds.current.has(msg.id)) continue;
               seenIds.current.add(msg.id);
               next.push(msg);
             }
             return {
               ...current,
+              community: {
+                ...current.community,
+                roomNote: body.community?.roomNote ?? current.community.roomNote
+              },
+              you: body.you ?? current.you,
               messages: next.slice(-200),
               memberCount: body.memberCount ?? current.memberCount,
+              members: body.members ?? current.members,
               posts: body.posts ?? current.posts,
               canSteerFocus: body.canSteerFocus ?? current.canSteerFocus,
               raidTargets: body.raidTargets ?? current.raidTargets,
@@ -445,9 +541,11 @@ function CommunityRoomInner() {
     }, 12_000);
 
     return () => {
-      chatSource?.close();
+      stopped = true;
+      chatAbort?.abort();
       feedSource?.close();
       if (pollTimer) window.clearInterval(pollTimer);
+      if (retryTimer) window.clearTimeout(retryTimer);
     };
   }, [communityId, data?.member, inRoom, scrollToBottom]);
 
@@ -468,6 +566,43 @@ function CommunityRoomInner() {
     router.push("/app/chat");
   }
 
+  async function leaveRoom() {
+    if (!communityId) return;
+    setStatus("Leaving this room…");
+    const res = await fetch(`${API_BASE}/communities/${communityId}/leave`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({})
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatus(body.error || "Could not leave this room.");
+      return;
+    }
+    if (getStoredCommunityId("") === communityId) clearStoredCommunity();
+    backToList();
+  }
+
+  async function saveRoomNote(note: string) {
+    if (!communityId) return;
+    const res = await fetch(`${API_BASE}/communities/${communityId}/room-note`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ note })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatus(body.error || "Could not save the room note.");
+      return;
+    }
+    setData((current) =>
+      current
+        ? { ...current, community: { ...current.community, roomNote: body.roomNote ?? null } }
+        : current
+    );
+    setStatus(body.roomNote ? "Room note saved." : "Room note cleared.");
+  }
+
   async function join() {
     if (!connected) {
       setStatus("Connect a wallet and sign in first.");
@@ -477,7 +612,7 @@ function CommunityRoomInner() {
       setAskName(true);
       return;
     }
-    const id = communityId || getStoredCommunityId();
+    const id = communityId || getStoredCommunityId("");
     setJoining(true);
     const res = await fetch(`${API_BASE}/communities/${id}/join`, {
       method: "POST",
@@ -534,7 +669,7 @@ function CommunityRoomInner() {
       setStatus(body.error || "Could not send.");
       return;
     }
-    const msg = body.message as ChatMessage | undefined;
+    const msg = body.message ? markOwnMessages([body.message as ChatMessage])[0] : undefined;
     if (msg?.id && !seenIds.current.has(msg.id)) {
       seenIds.current.add(msg.id);
       setData((current) =>
@@ -653,7 +788,7 @@ function CommunityRoomInner() {
               <div className="room-identity-top">
                 <h1 className="room-title">${data.community.ticker}</h1>
                 {typeof data.memberCount === "number" && (
-                  <span className="badge">{data.memberCount} members</span>
+                  <span className="badge">{data.memberCount} {data.memberCount === 1 ? "member" : "members"}</span>
                 )}
                 {focusLive && <span className="badge paid">Raid live</span>}
                 {data.member && live && <span className="badge ok">Live</span>}
@@ -746,10 +881,25 @@ function CommunityRoomInner() {
         </div>
       )}
 
-      {data?.member && ((data.memberCount ?? 0) <= 2 || data.messages.length === 0) && (
-        <section className="card room-start-card" aria-label="Room start">
-          <h2>Start this room</h2>
-          <p className="muted">Invite people to ${data.community.ticker}, then paste an X post to start a raid.</p>
+      {data?.community?.roomNote ? (
+        <p className="room-note card">{data.community.roomNote}</p>
+      ) : null}
+
+      {data?.member && data.you?.isLead ? (
+        <RoomNoteEditor
+          initial={data.community.roomNote || ""}
+          onSave={(note) => void saveRoomNote(note)}
+        />
+      ) : null}
+
+      {data?.member && (
+        <section className="card room-start-card" aria-label="Room members">
+          {((data.memberCount ?? 0) <= 2 || data.messages.length === 0) && (
+            <>
+              <h2>Start this room</h2>
+              <p className="muted">Invite people to ${data.community.ticker}, then paste an X post to start a raid.</p>
+            </>
+          )}
           <div className="row room-start-actions">
             <button
               type="button"
@@ -773,6 +923,9 @@ function CommunityRoomInner() {
                 Coin hub
               </Link>
             ) : null}
+            <button type="button" className="btn secondary btn-compact" onClick={() => void leaveRoom()}>
+              Leave room
+            </button>
           </div>
           {(data.members?.length ?? 0) > 0 && (
             <ul className="room-roster">

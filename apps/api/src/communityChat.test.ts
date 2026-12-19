@@ -22,6 +22,21 @@ describe("sanitizeChatBody", () => {
 });
 
 describe("serializeChatMessage", () => {
+  it("leaves broadcast messages unmarked so each listener can decide", () => {
+    const dto = serializeChatMessage(
+      {
+        id: "m0",
+        communityId: "c1",
+        body: "gm",
+        kind: "USER",
+        createdAt: new Date("2026-12-17T12:00:00Z"),
+        user: { id: "u1", wallet: "0xabc", displayName: "Ada", xHandle: "ada" }
+      },
+      null
+    );
+    expect(dto.you).toBe(false);
+  });
+
   it("marks viewer messages as you", () => {
     const dto = serializeChatMessage(
       {

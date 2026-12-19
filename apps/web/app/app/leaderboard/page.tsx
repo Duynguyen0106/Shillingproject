@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { needsRoomName } from "../../JoinNameCard";
 import { API_BASE } from "../../../lib/config";
-import { storeCommunity } from "../../../lib/community";
+import { roomEnterHref, storeCommunity } from "../../../lib/community";
 import {
   authHeaders,
   getStoredDisplayName,
@@ -24,6 +24,8 @@ type CommunityRow = {
   name: string;
   ticker: string;
   description?: string;
+  chainId?: string | null;
+  contractAddress?: string | null;
   dexUrl?: string;
   memberCount: number;
   missionCount: number;
@@ -460,6 +462,13 @@ function CommunityBoardInner() {
       setJoinStatus("Connect a wallet and sign in first, then Join.");
       return;
     }
+    if (needsRoomName()) {
+      setJoinStatus("Choose a room name on the coin hub, then join.");
+      if (input.chainId && input.contractAddress) {
+        router.push(`/c/${input.chainId}/${input.contractAddress}`);
+      }
+      return;
+    }
     setJoiningId(input.communityId);
     setJoinStatus(null);
     try {
@@ -509,6 +518,11 @@ function CommunityBoardInner() {
       openTrendHub(row);
       return;
     }
+    if (needsRoomName()) {
+      setJoinStatus("Choose a room name on the coin hub, then join.");
+      openTrendHub(row);
+      return;
+    }
     const key = mintKey(row);
     setJoiningId(key);
     setJoinStatus(`Starting $${row.ticker} community…`);
@@ -519,7 +533,8 @@ function CommunityBoardInner() {
         body: JSON.stringify({
           chainId: row.chainId,
           contractAddress: row.contractAddress,
-          wallet
+          wallet,
+          displayName: getStoredDisplayName()
         })
       });
       if (!res.ok) {
@@ -1027,19 +1042,21 @@ function CommunityBoardInner() {
                       {isJoined || isCurrent ? (
                         <div className="cl-joined-actions">
                           <Link
-                            href="/app/chat?enter=1"
+                            href={roomEnterHref(row.id)}
                             className="btn cl-join-btn"
                             onClick={() =>
                               storeCommunity({
                                 id: row.id,
                                 ticker: row.ticker,
-                                name: row.name
+                                name: row.name,
+                                chainId: row.chainId,
+                                contractAddress: row.contractAddress
                               })
                             }
                           >
                             Open room
                           </Link>
-                          <Link href="/app/chat?enter=1" className="btn secondary cl-missions-btn">
+                          <Link href={roomEnterHref(row.id)} className="btn secondary cl-missions-btn">
                             Room
                           </Link>
                         </div>
@@ -1052,7 +1069,9 @@ function CommunityBoardInner() {
                             void joinCommunity({
                               communityId: row.id,
                               ticker: row.ticker,
-                              name: row.name
+                              name: row.name,
+                              chainId: row.chainId,
+                              contractAddress: row.contractAddress
                             })
                           }
                         >

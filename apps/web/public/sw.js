@@ -1,4 +1,4 @@
-const CACHE = "shillops-v3";
+const CACHE = "shillops-v4";
 
 self.addEventListener("install", (e) => {
   // Don't pre-cache HTML — it goes stale across deploys.
@@ -62,20 +62,18 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Cache-first only for hashed/static assets
+  // Network-first for static assets so a reused chunk URL cannot pin an old deploy.
   if (isStaticAsset(url)) {
     e.respondWith(
-      caches.match(e.request).then(
-        (cached) =>
-          cached ||
-          fetch(e.request).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              void caches.open(CACHE).then((c) => c.put(e.request, copy));
-            }
-            return res;
-          })
-      )
+      fetch(e.request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            void caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(e.request).then((cached) => cached || Response.error()))
     );
     return;
   }
