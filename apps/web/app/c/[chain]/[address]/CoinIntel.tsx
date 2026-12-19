@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "../../../../lib/config";
+import { answerBuffQuestion, buildBuffBrief, type BuffAskFacts } from "../../../../lib/buffAsk";
 import { shortAddress } from "../../../../lib/session";
 
 type Holder = {
@@ -104,9 +105,17 @@ export type BuffSnapshot = {
   chain: string;
   address: string;
   priceUsd?: string | null;
+  priceChange5m?: number | null;
+  priceChange1h?: number | null;
+  priceChange6h?: number | null;
   priceChange24h?: number | null;
   liquidityUsd?: number | null;
+  volume5mUsd?: number | null;
+  volume1hUsd?: number | null;
+  volume6hUsd?: number | null;
   volume24hUsd?: number | null;
+  buys1h?: number | null;
+  sells1h?: number | null;
   buys24h?: number | null;
   sells24h?: number | null;
   pairCreatedAt?: number | null;
@@ -238,6 +247,8 @@ export default function CoinIntel({
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [showAllMentions, setShowAllMentions] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
 
   const load = useCallback(async (signal?: { cancelled: boolean }) => {
     setStatus("loading");
@@ -316,15 +327,56 @@ export default function CoinIntel({
         : "X mention status unknown";
   const attentionValue = (value: number | null | undefined) =>
     loading ? "…" : error || !buff ? "—" : formatCompact(value ?? 0);
+  const auditRisks = (intel?.audit?.checks ?? []).filter((item) => item.tone === "risk").map((item) => item.label);
+  const facts: BuffAskFacts = {
+    ticker: displayTicker || snapshot?.ticker,
+    priceUsd: snapshot?.priceUsd,
+    priceChange5m: snapshot?.priceChange5m,
+    priceChange1h: snapshot?.priceChange1h,
+    priceChange6h: snapshot?.priceChange6h,
+    priceChange24h: snapshot?.priceChange24h,
+    liquidityUsd: snapshot?.liquidityUsd,
+    volume5mUsd: snapshot?.volume5mUsd,
+    volume1hUsd: snapshot?.volume1hUsd,
+    volume6hUsd: snapshot?.volume6hUsd,
+    volume24hUsd: snapshot?.volume24hUsd,
+    buys1h: snapshot?.buys1h,
+    sells1h: snapshot?.sells1h,
+    buys24h: snapshot?.buys24h,
+    sells24h: snapshot?.sells24h,
+    top10Pct: holders.length > 0 && topShare > 0 ? topShare : null,
+    topHolderPct: holders[0]?.pct ?? null,
+    topHolderLabel: holders[0] ? shortAddress(holders[0].ownerAddress || holders[0].address) : null,
+    auditRisks,
+    auditAvailable: intel?.audit?.source === "goplus",
+    mentionCount: buff?.mentionCount ?? null,
+    kolMentionCount: buff?.kolMentionCount ?? null,
+    mentionSearch: intel?.mentionSearch ?? null
+  };
+  const brief = buildBuffBrief(facts);
+  const ask = (text: string) => {
+    const next = text.trim();
+    if (!next) return;
+    setQuestion(next);
+    setAnswer(answerBuffQuestion(next, facts));
+  };
+  const changeLabel = (value: number | null | undefined) =>
+    typeof value === "number" ? `${value > 0 ? "+" : ""}${value.toFixed(2)}%` : "—";
 
   return (
     <section className="coin-intel" aria-label="Buff AI">
       <div className="card coin-intel-card buff-ai-card">
         <div className="row coin-intel-head">
           <h3>Buff AI</h3>
-          <span className="muted">{searchLabel}</span>
+          <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
+            Refresh
+          </button>
         </div>
-        <p className="muted">Coin facts, contract security, stored X attention, and Top 100 KOL mentions for this mint.</p>
+        <p className="muted">{searchLabel}. Ask about price, holders, the coin audit, or stored X mentions.</p>
+        <div className="buff-insight">
+          <strong>{brief.headline}</strong>
+          <p>{brief.summary}</p>
+        </div>
         <div className="buff-ai-grid">
           <div className="buff-ai-stat">
             <span className="muted">Price</span>
@@ -399,6 +451,39 @@ export default function CoinIntel({
           </p>
         )}
 
+        <div className="buff-flow-block">
+          <h4>Buying and price action</h4>
+          <p className="muted">
+            Last hour {formatCompact(snapshot?.buys1h)} buys / {formatCompact(snapshot?.sells1h)} sells
+            {typeof snapshot?.volume1hUsd === "number" ? ` · volume ${formatUsd(snapshot.volume1hUsd)}` : ""}.
+            These are transaction counts, not dollar net flow.
+          </p>
+          <div className="buff-window-row">
+            <div><span className="muted">5m</span><strong>{changeLabel(snapshot?.priceChange5m)}</strong></div>
+            <div><span className="muted">1h</span><strong>{changeLabel(snapshot?.priceChange1h)}</strong></div>
+            <div><span className="muted">6h</span><strong>{changeLabel(snapshot?.priceChange6h)}</strong></div>
+            <div><span className="muted">24h</span><strong>{changeLabel(snapshot?.priceChange24h)}</strong></div>
+          </div>
+        </div>
+
+        {holders.length > 0 && (
+          <div className="buff-flow-block">
+            <h4>Key wallets</h4>
+            <p className="muted">
+              Top 10 listed holders hold {topShare > 0 ? `${topShare.toFixed(1)}%` : "—"}.
+              Buy history and unrealized PnL are not on file.
+            </p>
+            <div className="buff-wallet-list">
+              {holders.slice(0, 3).map((holder) => (
+                <div key={`${holder.rank}-${holder.address}`} className="buff-wallet">
+                  <span>#{holder.rank} {shortAddress(holder.ownerAddress || holder.address)}</span>
+                  <strong>{formatHolderPct(holder.pct)}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="buff-audit-block">
           <div className="row coin-intel-head">
             <h4>Coin audit</h4>
@@ -431,6 +516,34 @@ export default function CoinIntel({
               <p className="muted buff-audit-note">Risk checks come from GoPlus and are for reference only.</p>
             </>
           )}
+        </div>
+
+        <div className="buff-ask-block">
+          <h4>Ask Buff AI</h4>
+          <div className="buff-question-list">
+            {brief.questions.map((item) => (
+              <button key={item} type="button" className="buff-question" onClick={() => ask(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <form
+            className="buff-ask-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              ask(question);
+            }}
+          >
+            <input
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder="Ask Buff AI"
+              aria-label="Ask Buff AI"
+            />
+            <button type="submit" className="btn">Ask</button>
+          </form>
+          {answer && <p className="buff-answer">{answer}</p>}
+          <p className="muted buff-audit-note">Answers use the facts on this page only. They are for reference, not investment advice.</p>
         </div>
       </div>
 
