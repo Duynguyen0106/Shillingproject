@@ -4,16 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isNavActive } from "../lib/navActive";
-import { MORE_NAV } from "../lib/navConfig";
+import { DRAWER_OPS, MORE_NAV } from "../lib/navConfig";
 
 export default function NavMoreMenu({ showOps = false }: { showOps?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  const path = pathname ?? "";
   const moreActive =
-    MORE_NAV.some((l) => isNavActive(l.href, pathname ?? "")) ||
-    (showOps && (pathname?.startsWith("/app/admin") || pathname?.startsWith("/app/proof-queue")));
+    MORE_NAV.some((l) => isNavActive(l.href, path)) ||
+    (showOps && (path.startsWith("/app/admin") || DRAWER_OPS.some((l) => isNavActive(l.href, path))));
 
   useEffect(() => {
     setOpen(false);
@@ -56,18 +57,27 @@ export default function NavMoreMenu({ showOps = false }: { showOps?: boolean }) 
               className={isNavActive(link.href, pathname ?? "") ? "nav-active" : undefined}
               onClick={() => setOpen(false)}
             >
-              {link.label}
+              <span className="nav-more-label">{link.label}</span>
+              {link.hint ? <span className="nav-more-hint">{link.hint}</span> : null}
             </Link>
           ))}
           {showOps && (
-            <Link
-              href="/app/admin/dashboard"
-              role="menuitem"
-              className={pathname?.startsWith("/app/admin") ? "nav-active" : undefined}
-              onClick={() => setOpen(false)}
-            >
-              Ops
-            </Link>
+            <>
+              <div className="nav-more-group" role="presentation">
+                Lead tools
+              </div>
+              {DRAWER_OPS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  role="menuitem"
+                  className={isNavActive(link.href, pathname ?? "") ? "nav-active" : undefined}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="nav-more-label">{link.label}</span>
+                </Link>
+              ))}
+            </>
           )}
         </div>
       )}

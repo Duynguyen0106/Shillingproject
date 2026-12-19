@@ -1,4 +1,4 @@
-const CACHE = "shillops-v2";
+const CACHE = "shillops-v3";
 
 self.addEventListener("install", (e) => {
   // Don't pre-cache HTML — it goes stale across deploys.

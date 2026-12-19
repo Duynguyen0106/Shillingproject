@@ -521,11 +521,12 @@ label {
 .nav-more-menu {
   position: absolute;
   top: calc(100% + 10px);
-  left: 0;
-  min-width: 168px;
-  padding: 6px;
+  right: 0;
+  left: auto;
+  min-width: 240px;
+  padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--ink) 96%, #1a1a22);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   display: flex;
@@ -534,12 +535,31 @@ label {
   z-index: 50;
 }
 .nav-more-menu a {
-  display: block;
-  padding: 8px 10px;
-  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 14px;
   box-shadow: none !important;
+}
+.nav-more-label {
+  color: var(--text);
+  font-weight: 600;
+}
+.nav-more-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.nav-more-group {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 .nav-more-menu a:hover,
 .nav-more-menu a.nav-active {
@@ -2457,9 +2477,21 @@ button.btn.secondary.wallet-modal-close {
 }
 .drawer-link {
   display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1.25rem;
-  color: #94a3b8; text-decoration: none; font-size: 0.9rem;
+  padding: 0.85rem 1.25rem;
+  color: #94a3b8; text-decoration: none; font-size: 0.95rem;
   transition: background 0.1s, color 0.1s;
+}
+.drawer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.drawer-label { color: inherit; font-weight: 600; }
+.drawer-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
 }
 .drawer-link:hover { background: #13131a; color: #e2e8f0; }
 .drawer-link.active { color: var(--accent); background: var(--accent-muted); }
@@ -2474,6 +2506,25 @@ button.btn.secondary.wallet-modal-close {
   color: var(--accent);
   opacity: 0.85;
 }
+.me-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 1.25rem 0;
+}
+.me-shortcut {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.me-shortcut:hover { border-color: #2f4638; color: var(--accent); }
+.me-shortcut .muted { font-size: 12px; }
 .mobile-topbar-actions {
   display: flex;
   align-items: center;

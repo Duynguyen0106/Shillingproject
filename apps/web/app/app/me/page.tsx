@@ -13,6 +13,20 @@ import Link from "next/link";
 import { useContributorProfile } from "../../../lib/useContributorProfile";
 import { shortAddress } from "../../../lib/session";
 import { getStoredCommunityId } from "../../../lib/community";
+import { ME_SHORTCUTS } from "../../../lib/navConfig";
+
+function MeShortcuts() {
+  return (
+    <nav className="me-shortcuts" aria-label="Account shortcuts">
+      {ME_SHORTCUTS.map((link) => (
+        <Link key={link.href} href={link.href} className="me-shortcut">
+          <strong>{link.label}</strong>
+          {link.hint ? <span className="muted">{link.hint}</span> : null}
+        </Link>
+      ))}
+    </nav>
+  );
+}
 
 export default function MyOpsPage() {
   const { profile, loading, connected, wallet, label, reload } = useContributorProfile();
@@ -29,6 +43,7 @@ export default function MyOpsPage() {
           <p className="muted connect-gate-desc">Connect a wallet to see claims, submissions, and points.</p>
           <ConnectWalletButton />
         </div>
+        <MeShortcuts />
       </main>
     );
   }
@@ -142,12 +157,7 @@ export default function MyOpsPage() {
       ))}
       <RedeemPoints />
       <BotIntegrationCard communityId={getStoredCommunityId()} />
-      <nav className="ops-links" aria-label="Shortcuts">
-        <Link href="/app/chat">room</Link>
-        <Link href="/app/redeem">redeem</Link>
-        <Link href="/app/referral">referrals</Link>
-        <Link href="/app/proof-gallery">gallery</Link>
-      </nav>
+      <MeShortcuts />
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (
         <div className="card">
