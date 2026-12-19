@@ -3966,6 +3966,37 @@ button.btn.secondary.wallet-modal-close {
   padding: 6px 0;
   border-bottom: 1px solid var(--border);
 }
+.holder-tag-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.holder-tag-filter,
+.holder-tag {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: transparent;
+  color: inherit;
+}
+.holder-tag-filter { cursor: pointer; }
+.holder-tag-filter.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.holder-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.holder-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .coin-kol-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
