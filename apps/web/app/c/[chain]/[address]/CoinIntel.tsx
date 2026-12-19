@@ -294,7 +294,11 @@ export default function CoinIntel({
     ? "Live X search unavailable"
     : searchOff
       ? "Live X search not configured"
-      : "Live X search on";
+      : intel?.mentionSearch === "ok"
+        ? "Live X search on"
+        : "X mention status unknown";
+  const attentionValue = (value: number | null | undefined) =>
+    loading ? "…" : error || !buff ? "—" : formatCompact(value ?? 0);
 
   return (
     <section className="coin-intel" aria-label="Buff AI">
@@ -337,30 +341,30 @@ export default function CoinIntel({
           </div>
           <div className="buff-ai-stat">
             <span className="muted">X mentions</span>
-            <strong>{loading ? "…" : formatCompact(buff?.mentionCount ?? 0)}</strong>
+            <strong>{attentionValue(buff?.mentionCount)}</strong>
           </div>
           <div className="buff-ai-stat">
             <span className="muted">Authors</span>
-            <strong>{loading ? "…" : formatCompact(buff?.uniqueAuthors ?? 0)}</strong>
+            <strong>{attentionValue(buff?.uniqueAuthors)}</strong>
           </div>
           <div className="buff-ai-stat">
             <span className="muted">KOL mentions</span>
-            <strong>{loading ? "…" : formatCompact(buff?.kolMentionCount ?? 0)}</strong>
+            <strong>{attentionValue(buff?.kolMentionCount)}</strong>
           </div>
           <div className="buff-ai-stat">
             <span className="muted">KOLs posting</span>
-            <strong>{loading ? "…" : formatCompact(buff?.kolAuthorCount ?? 0)}</strong>
+            <strong>{attentionValue(buff?.kolAuthorCount)}</strong>
           </div>
           <div className="buff-ai-stat">
             <span className="muted">Engagement</span>
-            <strong>{loading ? "…" : formatCompact(buff?.engagement ?? 0)}</strong>
+            <strong>{attentionValue(buff?.engagement)}</strong>
           </div>
           <div className="buff-ai-stat">
             <span className="muted">Latest mention</span>
             <strong>{buff?.latestPostedAt ? timeAgo(buff.latestPostedAt) : "—"}</strong>
           </div>
           <div className="buff-ai-stat">
-            <span className="muted">Top 10 holders</span>
+            <span className="muted">{holders.length > 0 ? `Top ${Math.min(10, holders.length)} holders` : "Top holders"}</span>
             <strong>{holders.length > 0 && topShare > 0 ? `${topShare.toFixed(0)}%` : "—"}</strong>
           </div>
           <div className="buff-ai-stat">
@@ -369,7 +373,7 @@ export default function CoinIntel({
           </div>
         </div>
         <p className="muted buff-ai-meta">
-          ${displayTicker || snapshot?.ticker || "mint"} · {snapshot?.chain || chain} · {snapshot?.address || address}
+          ${displayTicker || snapshot?.ticker || "mint"} · {snapshot?.chain || chain}
           {snapshot?.trustReason ? ` · ${snapshot.trustReason}` : ""}
           {buff?.latestPostedAt ? ` · last stored mention ${timeAgo(buff.latestPostedAt)} ago` : ""}
         </p>
@@ -436,7 +440,7 @@ export default function CoinIntel({
         )}
       </div>
 
-      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0 || kolMentions.length > 0 || (buff?.kolMentionCount ?? 0) > 0) && (
+      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0) && (
         <div className="card coin-intel-card">
           <div className="row coin-intel-head">
             <h3>KOL watchlist</h3>
@@ -506,16 +510,22 @@ export default function CoinIntel({
             </>
           )}
 
-          {kolMentions.length > 0 && (
-            <>
-              <h4 className="coin-intel-sub">KOL posts about this coin</h4>
-              <div className="coin-mention-list">
-                {kolMentions.slice(0, 6).map((post) => (
-                  <MentionCard key={post.id} post={post} />
-                ))}
-              </div>
-            </>
-          )}
+        </div>
+      )}
+
+      {kolMentions.length > 0 && (
+        <div className="card coin-intel-card">
+          <div className="row coin-intel-head">
+            <h3>KOL posts about this coin</h3>
+            <span className="muted">
+              showing {Math.min(6, kolMentions.length)} of {buff?.kolMentionCount ?? kolMentions.length}
+            </span>
+          </div>
+          <div className="coin-mention-list">
+            {kolMentions.slice(0, 6).map((post) => (
+              <MentionCard key={post.id} post={post} />
+            ))}
+          </div>
         </div>
       )}
 
@@ -524,7 +534,12 @@ export default function CoinIntel({
         <div className="card coin-intel-card coin-mentions-card">
           <div className="row coin-intel-head">
             <h3>Recent X mentions</h3>
-            {displayTicker ? <span className="muted coin-mentions-scope">${displayTicker}</span> : null}
+            <span className="muted coin-mentions-scope">
+              {displayTicker ? `$${displayTicker}` : "this mint"}
+              {typeof buff?.mentionCount === "number"
+                ? ` · ${buff.mentionCount} stored`
+                : ""}
+            </span>
           </div>
 
           {loading && (
@@ -548,15 +563,19 @@ export default function CoinIntel({
             </div>
           )}
 
-          {!loading && !error && mentions.length === 0 && searchFailed && (
+          {!loading && !error && mentions.length === 0 && searchFailed && kolMentions.length === 0 && (
             <div className="coin-mentions-empty">
               <p className="muted">
-                Live X search is unavailable, so mentions can’t load for this coin. This is not proof that nobody posted about it.
+                Live X search is unavailable, and no stored mentions are on file for this coin. This is not proof that nobody posted about it.
               </p>
               <button type="button" className="btn secondary btn-compact" onClick={() => void load()}>
                 Retry
               </button>
             </div>
+          )}
+
+          {!loading && !error && mentions.length === 0 && kolMentions.length > 0 && (
+            <p className="muted coin-mentions-blurb">Other mentions will show here when stored. KOL posts are listed above.</p>
           )}
 
           {!loading && !error && mentions.length > 0 && (

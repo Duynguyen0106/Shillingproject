@@ -31,6 +31,20 @@ describe("Buff AI attention", () => {
     ]);
   });
 
+  it("treats twitter.com and x.com links as the same mention", () => {
+    const matched = matchingBuffPosts(
+      [
+        post({ url: "https://twitter.com/a/status/1", authorHandle: "a", text: "$BONK", likeCount: 1 }),
+        post({ url: "https://x.com/a/status/1/", authorHandle: "a", text: "$BONK", likeCount: 9 })
+      ],
+      ["BONK", "Bonk"],
+      mint
+    );
+    expect(matched).toHaveLength(1);
+    expect(matched[0]?.likeCount).toBe(9);
+    expect(matched[0]?.url).toBe("https://x.com/a/status/1");
+  });
+
   it("dedupes the same URL and counts Top 100 KOL mentions", () => {
     const matched = matchingBuffPosts(
       [

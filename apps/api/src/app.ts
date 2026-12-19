@@ -2044,6 +2044,7 @@ export function createApp(prisma: PrismaClient) {
       where: { chainId: chain, contractAddress: normalized }
     });
     const ticker = (community?.ticker || queryTicker || "").trim() || null;
+    const matchTickers = [...new Set([community?.ticker, queryTicker].map((value) => value?.trim()).filter((value): value is string => Boolean(value)))];
 
     const provider = configuredFeedProvider();
     let mentionSearch: "ok" | "failed" | "none" = provider === "none" ? "none" : "ok";
@@ -2083,8 +2084,14 @@ export function createApp(prisma: PrismaClient) {
         take: 200
       }),
       prisma.globalKolPost.findMany({
+        where: {
+          OR: [
+            ...matchTickers.filter((name) => name.length >= 2).map((name) => ({ text: { contains: name, mode: "insensitive" as const } })),
+            ...(normalized.length >= 8 ? [{ text: { contains: normalized, mode: "insensitive" as const } }] : [])
+          ]
+        },
         orderBy: { postedAt: "desc" },
-        take: 400,
+        take: 200,
         select: {
           id: true,
           url: true,
@@ -2111,9 +2118,16 @@ export function createApp(prisma: PrismaClient) {
       const [rawKols, rawPosts, members] = await Promise.all([
         prisma.kolWatch.findMany({ where: { communityId: community.id }, orderBy: { followers: "desc" } }),
         prisma.feedPost.findMany({
-          where: { communityId: community.id },
+          where: {
+            communityId: community.id,
+            OR: [
+              ...matchTickers.filter((name) => name.length >= 2).map((name) => ({ text: { contains: name, mode: "insensitive" as const } })),
+              ...(normalized.length >= 8 ? [{ text: { contains: normalized, mode: "insensitive" as const } }] : []),
+              { kind: FeedPostKind.MENTION }
+            ]
+          },
           orderBy: { postedAt: "desc" },
-          take: 80
+          take: 120
         }),
         prisma.communityMember.findMany({
           where: { communityId: community.id, user: { holderMultiplier: { gt: 1 } } },
@@ -2134,7 +2148,7 @@ export function createApp(prisma: PrismaClient) {
         engagement: kol.stats.heat
       }));
       feedMentions = rawPosts
-        .filter((post) => post.kind === FeedPostKind.MENTION || mentionMatches(post.text, ticker, normalized))
+        .filter((post) => matchTickers.some((name) => mentionMatches(post.text, name, normalized)) || mentionMatches(post.text, null, normalized))
         .map((post) => ({
           id: post.id,
           url: post.url,
@@ -2205,7 +2219,7 @@ export function createApp(prisma: PrismaClient) {
       heat: post.heat,
       live: true
     }));
-    const matchedPosts = matchingBuffPosts([...storedPosts, ...liveBuff], ticker, normalized);
+    const matchedPosts = matchingBuffPosts([...storedPosts, ...liveBuff], matchTickers, normalized);
     const kolHandles = new Set([
       ...globalKols.map((kol) => kol.handle.toLowerCase()),
       ...kols.map((kol) => String(kol.handle).toLowerCase())

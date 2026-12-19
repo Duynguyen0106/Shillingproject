@@ -159,6 +159,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const [loadKind, setLoadKind] = useState<"ok" | "missing" | "unavailable">("ok");
   const [reloadKey, setReloadKey] = useState(0);
   const pendingJoin = useRef(false);
+  const loadedToken = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -170,20 +171,31 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         `${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`
       );
       if (res.status === 404) {
+        setLoading(false);
+        if (loadedToken.current) {
+          setLoadKind("ok");
+          setStatus("");
+          return;
+        }
         setData(null);
         setLoadKind("missing");
-        setLoading(false);
         setStatus("This contract isn’t on DexScreener. Check the chain and address, then retry.");
         return;
       }
       if (!res.ok) {
+        setLoading(false);
+        if (loadedToken.current) {
+          setLoadKind("ok");
+          setStatus("");
+          return;
+        }
         setData(null);
         setLoadKind("unavailable");
-        setLoading(false);
         setStatus("Couldn’t load this mint right now. DexScreener may be busy — retry in a moment.");
         return;
       }
       const body = (await res.json()) as LookupResponse;
+      loadedToken.current = Boolean(body.token);
       setData(body);
       setLoadKind("ok");
       if (body.community?.xCommunityUrl) setXUrl(body.community.xCommunityUrl);
@@ -202,9 +214,14 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       setLoading(false);
       setStatus("");
     } catch {
+      setLoading(false);
+      if (loadedToken.current) {
+        setLoadKind("ok");
+        setStatus("");
+        return;
+      }
       setData(null);
       setLoadKind("unavailable");
-      setLoading(false);
       setStatus("Network error loading this mint. Check your connection and retry.");
     }
   }, [chain, address, wallet]);
