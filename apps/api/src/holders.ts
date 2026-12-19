@@ -1,4 +1,6 @@
-export type HolderTag = "Pool" | "Whale" | "Creator" | "Insider" | "Locker" | "Burned" | "Contract";
+import { applyWalletLabels, clearHolderLabelCache } from "./holderLabels";
+
+export type HolderTag = "Pool" | "Whale" | "Creator" | "Insider" | "Locker" | "Burned" | "Contract" | "KOL" | "Smart money" | "Bundle";
 
 export type TokenHolder = {
   address: string;
@@ -112,6 +114,7 @@ function cacheSet(key: string, value: HoldersResult) {
 /** Test helper — clears the in-memory holders cache. */
 export function clearHoldersCache() {
   holdersCache.clear();
+  clearHolderLabelCache();
 }
 
 function solanaRpcCandidates(): Array<{ url: string; source: "helius" | "solana-rpc" }> {
@@ -793,8 +796,8 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
 
   try {
     let result: HoldersResult;
-    if (chain === "solana") result = await tagSolanaHolders(addr, await fetchSolanaHolders(addr));
-    else if (EVM_CHAINS.has(chain)) result = await tagEvmHolders(chain, addr, await fetchEvmHolders(chain, addr));
+    if (chain === "solana") result = await applyWalletLabels(chain, addr, await tagSolanaHolders(addr, await fetchSolanaHolders(addr)));
+    else if (EVM_CHAINS.has(chain)) result = await applyWalletLabels(chain, addr, await tagEvmHolders(chain, addr, await fetchEvmHolders(chain, addr)));
     else {
       result = {
         chainId,

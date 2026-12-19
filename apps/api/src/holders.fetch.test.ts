@@ -41,6 +41,76 @@ describe("fetchTopHolders solana", () => {
     expect(result.holders[0].tags).toContain("Whale");
   });
 
+  it("tags KOL, smart money, and bundle wallets from tracked labels", async () => {
+    const mint = "LabelMint11111111111111111111111111111111";
+    const previousKey = process.env.CABALSPY_API_KEY;
+    process.env.CABALSPY_API_KEY = "test-key";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("gopluslabs.io") && url.includes("solana")) {
+        return {
+          ok: true,
+          json: async () => ({
+            code: 1,
+            result: {
+              [mint]: {
+                holders: [
+                  { account: "WhaleOwner", balance: "80", percent: "0.80", token_account: "WhaleAta" },
+                  { account: "KolOwner", balance: "5", percent: "0.05", token_account: "KolAta" }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (url.includes("/v1/tokens/holders") && url.includes("type=kol")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              holders: [
+                { profile: { wallet_address: "KolOwner" }, holdings: { still_holding: true, supply_pct: 5, token_amount: 5 } },
+                { profile: { wallet_address: "OutsideKol" }, holdings: { still_holding: true, supply_pct: 0.2, token_amount: 2 } }
+              ]
+            }
+          })
+        };
+      }
+      if (url.includes("/v1/tokens/holders") && url.includes("type=smart")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              holders: [
+                { profile: { wallet_address: "WhaleOwner" }, holdings: { still_holding: true, supply_pct: 80, token_amount: 80 } }
+              ]
+            }
+          })
+        };
+      }
+      if (url.includes("/v1/bundle")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: { bundles: [{ bundle_wallets: [{ address: "KolOwner" }, { address: "SideWallet" }] }] }
+          })
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const result = await fetchTopHolders("solana", mint);
+      expect(result.holders.find((holder) => holder.address === "KolOwner")?.tags).toEqual(expect.arrayContaining(["KOL", "Bundle"]));
+      expect(result.holders.find((holder) => holder.address === "WhaleOwner")?.tags).toEqual(expect.arrayContaining(["Smart money", "Whale"]));
+      expect(result.holders.find((holder) => holder.address === "OutsideKol")?.tags).toContain("KOL");
+    } finally {
+      if (previousKey === undefined) delete process.env.CABALSPY_API_KEY;
+      else process.env.CABALSPY_API_KEY = previousKey;
+    }
+  });
+
   it("tags a Solana pool from Rugcheck known accounts", async () => {
     const mint = "PoolMint111111111111111111111111111111111";
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

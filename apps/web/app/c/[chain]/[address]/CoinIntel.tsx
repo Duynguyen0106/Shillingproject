@@ -289,7 +289,12 @@ export default function CoinIntel({
   }, [load]);
 
   const rawHolders = intel?.holders.holders ?? [];
-  const holderTags = ["All", ...new Set(rawHolders.flatMap((holder) => holder.tags ?? []))];
+  const tagOrder = ["Pool", "Whale", "KOL", "Smart money", "Bundle", "Creator", "Insider", "Locker", "Burned", "Contract"];
+  const holderTags = [
+    "All",
+    ...tagOrder.filter((tag) => rawHolders.some((holder) => holder.tags?.includes(tag))),
+    ...new Set(rawHolders.flatMap((holder) => holder.tags ?? []).filter((tag) => !tagOrder.includes(tag)))
+  ];
   const holdersNeedPct =
     rawHolders.length > 0 && rawHolders.every((h) => h.pct == null || h.pct === 0);
   const holderTotal = holdersNeedPct
@@ -573,6 +578,7 @@ export default function CoinIntel({
         <p className="muted">
           Ranked wallets for this mint
           {intel?.holders.source && intel.holders.source !== "none" ? ` · via ${intel.holders.source}` : ""}.
+          Tags mark pool, whale, KOL, smart money, and bundle wallets when those labels are available.
           {holders.length > 0 ? ` ${pctLabel}.` : ""}
           {holders.length > 0 && topShare > 0 ? ` Top ${Math.min(10, holders.length)} ≈ ${topShare.toFixed(0)}%.` : ""}
         </p>
@@ -594,7 +600,7 @@ export default function CoinIntel({
               </div>
             )}
             <div className="holder-table">
-              {visibleHolders.slice(0, 10).map((h) => (
+              {(holderTag === "All" ? visibleHolders.slice(0, 10) : visibleHolders.slice(0, 20)).map((h) => (
                 <div key={`${h.rank}-${h.address}`} className="holder-row">
                   <span className="muted">#{h.rank}</span>
                   <div className="holder-identity">
