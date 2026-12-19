@@ -96,15 +96,18 @@ const EVM_META: Record<string, EvmChainMeta> = {
 };
 
 const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_STALE_MS = 30 * 60_000;
 const holdersCache = new Map<string, { at: number; value: HoldersResult }>();
 
-function cacheGet(key: string): HoldersResult | null {
+function cacheGet(key: string, allowStale = false): HoldersResult | null {
   const hit = holdersCache.get(key);
   if (!hit) return null;
-  if (Date.now() - hit.at > CACHE_TTL_MS) {
+  const age = Date.now() - hit.at;
+  if (age > CACHE_STALE_MS) {
     holdersCache.delete(key);
     return null;
   }
+  if (!allowStale && age > CACHE_TTL_MS) return null;
   return hit.value;
 }
 
@@ -396,6 +399,10 @@ function friendlyHolderError(raw: string | undefined): string {
 async function fetchSolanaHolders(mint: string): Promise<HoldersResult> {
   const goplus = await fetchGoPlusSolanaHolders(mint).catch(() => null);
   if (goplus?.holders.length) return goplus;
+
+  // A single miss should not swap the hub onto a fallback with a different holder count.
+  const retry = await fetchGoPlusSolanaHolders(mint).catch(() => null);
+  if (retry?.holders.length) return retry;
 
   const rugcheck = await fetchRugcheckSolanaHolders(mint).catch(() => null);
   if (rugcheck?.holders.length) return rugcheck;
@@ -814,6 +821,7 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
   const cacheKey = `${chain}:${addr.toLowerCase()}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
+  const stale = cacheGet(cacheKey, true);
 
   try {
     let result: HoldersResult;
@@ -829,9 +837,11 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
         message: `Holder list not supported for ${chain} yet — open the chain explorer.`
       };
     }
+    if (stale?.source === "goplus" && result.source !== "goplus") return stale;
     cacheSet(cacheKey, result);
     return result;
   } catch (err) {
+    if (stale) return stale;
     return {
       chainId,
       address: addr,

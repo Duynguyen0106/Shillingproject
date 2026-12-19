@@ -184,6 +184,11 @@ function formatCompactCount(n: number | null | undefined): string {
   return n.toLocaleString();
 }
 
+function countWord(n: number | null | undefined, singular: string, plural: string): string {
+  const label = formatCompactCount(n);
+  return `${label} ${n === 1 ? singular : plural}`;
+}
+
 function trustLabel(level: TrustReport["level"]): string {
   if (level === "high-risk") return "High risk";
   if (level === "caution") return "Caution";
@@ -716,7 +721,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </div>
           </div>
           <p className="muted coin-hub-hour-flow">
-            Last hour {formatCompactCount(token.buys1h)} buys / {formatCompactCount(token.sells1h)} sells
+            Last hour {countWord(token.buys1h, "buy", "buys")} / {countWord(token.sells1h, "sell", "sells")}
             {typeof token.volume1hUsd === "number" ? ` · volume ${formatUsd(token.volume1hUsd)}` : ""}.
             These are transaction counts, not dollar net flow.
           </p>
@@ -839,12 +844,19 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
 
           {(data?.members?.length ?? 0) > 0 && (
             <ul className="coin-hub-roster">
-              {data?.members?.map((member) => (
-                <li key={member.wallet}>
-                  {member.displayName || (member.xHandle ? `@${member.xHandle}` : shortAddress(member.wallet))}
-                  {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
-                </li>
-              ))}
+              {data?.members?.map((member) => {
+                const name = member.displayName || (member.xHandle ? `@${member.xHandle}` : "");
+                const duplicateName = Boolean(
+                  name && (data.members ?? []).filter((row) => (row.displayName || (row.xHandle ? `@${row.xHandle}` : "")) === name).length > 1
+                );
+                return (
+                  <li key={member.wallet}>
+                    {name || shortAddress(member.wallet)}
+                    {duplicateName ? <span className="muted"> · {shortAddress(member.wallet)}</span> : null}
+                    {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
 
@@ -875,12 +887,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
               </button>
             </div>
           )}
-
-          {status ? (
-            <p className="coin-hub-status coin-hub-status-inline" role="status">
-              {status}
-            </p>
-          ) : null}
 
           <div className="row coin-hub-cta-row">
             {connected && lead?.vacant && (

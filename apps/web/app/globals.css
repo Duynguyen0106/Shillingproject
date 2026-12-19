@@ -2688,7 +2688,7 @@ button.btn.secondary.wallet-modal-close {
 /* Mobile polish — prevent overflow, stack CTAs, tighten chrome */
 @media (max-width: 768px) {
   .container {
-    padding: 16px max(14px, env(safe-area-inset-right, 0px)) 20px max(14px, env(safe-area-inset-left, 0px));
+    padding: 16px max(14px, env(safe-area-inset-right, 0px)) calc(20px + var(--nav-mobile-bottom) + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
   }
   .mobile-topbar,
   .mobile-bottom-nav {
@@ -3932,9 +3932,15 @@ button.btn.secondary.wallet-modal-close {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
+}
+.buff-window-row strong {
+  font-size: 0.92rem;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
 }
 .buff-wallet-list { display: flex; flex-direction: column; gap: 8px; }
 .buff-wallet { flex-direction: row; justify-content: space-between; align-items: center; }
@@ -4048,6 +4054,10 @@ button.btn.secondary.wallet-modal-close {
   font-size: 12px;
   background: transparent;
   color: inherit;
+}
+.holder-tag-filter {
+  min-height: 36px;
+  padding: 6px 12px;
 }
 .holder-tag-filter { cursor: pointer; }
 .holder-tag-filter.active {
@@ -4199,6 +4209,12 @@ button.btn.secondary.wallet-modal-close {
   50% { opacity: 0.9; }
 }
 @media (max-width: 640px) {
+  .coin-hub-windows > div {
+    padding: 8px 6px;
+  }
+  .coin-hub-windows strong {
+    font-size: 0.82rem;
+  }
   .holder-row {
     grid-template-columns: 2.4rem minmax(0, 1fr) auto auto;
     gap: 8px;

@@ -306,13 +306,6 @@ export default function CoinIntel({
   const searchFailed = intel?.mentionSearch === "failed";
   const searchOff = intel?.mentionSearch === "none" || intel?.provider === "none";
   const buff = intel?.buff;
-  const searchLabel = searchFailed
-    ? "Live X search unavailable"
-    : searchOff
-      ? "Live X search not configured"
-      : intel?.mentionSearch === "ok"
-        ? "Live X search on"
-        : "X mention status unknown";
   const auditRisks = (intel?.audit?.checks ?? []).filter((item) => item.tone === "risk").map((item) => item.label);
   const facts: BuffAskFacts = {
     ticker: displayTicker || snapshot?.ticker,
@@ -386,7 +379,7 @@ export default function CoinIntel({
         <div className="row coin-intel-head">
           <h3>
             Holders
-            {typeof intel?.holders.totalHolders === "number" ? ` (${intel.holders.totalHolders.toLocaleString()})` : ""}
+            {typeof intel?.holders.totalHolders === "number" ? ` (${intel.holders.totalHolders.toLocaleString("en-US")})` : ""}
           </h3>
           <div className="row coin-intel-links">
             {explorerUrl && (
@@ -469,7 +462,7 @@ export default function CoinIntel({
         )}
       </div>
 
-      {(hasCommunity || intel?.communityId || kols.length > 0 || holdingMembers.length > 0) && (
+      {(kols.length > 0 || holdingMembers.length > 0) && (
         <div className="card coin-intel-card">
           <div className="row coin-intel-head">
             <h3>KOL watchlist</h3>
@@ -645,7 +638,7 @@ export default function CoinIntel({
             Refresh
           </button>
         </div>
-        <p className="muted">{searchLabel}. Ask about price, holders, the coin audit, or stored X mentions.</p>
+        <p className="muted">Ask about price, holders, the coin audit, or stored X mentions.</p>
         <div className="buff-insight">
           <strong>{brief.headline}</strong>
           <p>{brief.summary}</p>
