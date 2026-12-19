@@ -2044,9 +2044,14 @@ export function createApp(prisma: PrismaClient) {
     });
     const ticker = (community?.ticker || queryTicker || "").trim() || null;
 
+    const provider = configuredFeedProvider();
+    let mentionSearch: "ok" | "failed" | "none" = provider === "none" ? "none" : "ok";
     const [holders, liveMentions] = await Promise.all([
       fetchTopHolders(chain, normalized),
-      fetchMentionTweets(ticker, normalized).catch(() => [])
+      fetchMentionTweets(ticker, normalized).catch(() => {
+        mentionSearch = provider === "none" ? "none" : "failed";
+        return [];
+      })
     ]);
 
     type IntelMention = {
@@ -2157,7 +2162,8 @@ export function createApp(prisma: PrismaClient) {
       holdingMembers,
       mentions,
       kolMentions: kolMentionPosts,
-      provider: configuredFeedProvider()
+      provider,
+      mentionSearch
     });
   }));
 
