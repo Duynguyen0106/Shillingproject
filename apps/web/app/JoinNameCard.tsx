@@ -11,6 +11,26 @@ export function needsRoomName(): boolean {
   return !name || name.toLowerCase() === "raider";
 }
 
+export async function saveDisplayName(displayName: string): Promise<{ ok: true; displayName: string } | { ok: false; error: string }> {
+  const next = displayName.trim();
+  if (next.length < 2) return { ok: false, error: "Use at least 2 characters." };
+  if (next.toLowerCase() === "raider") return { ok: false, error: "Choose a name other than Raider." };
+  try {
+    const res = await fetch(`${API_BASE}/me`, {
+      method: "PATCH",
+      headers: authHeaders(),
+      body: JSON.stringify({ displayName: next })
+    });
+    const body = (await res.json().catch(() => null)) as { displayName?: string | null; error?: string } | null;
+    if (!res.ok) return { ok: false, error: body?.error || "Could not save that name." };
+    const saved = (body?.displayName || next).trim();
+    storeSession(getStoredWallet(), saved);
+    return { ok: true, displayName: saved };
+  } catch {
+    return { ok: false, error: "Could not save that name. Check your connection." };
+  }
+}
+
 export default function JoinNameCard({
   ticker,
   onReady
@@ -20,6 +40,7 @@ export default function JoinNameCard({
 }) {
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
   const [xHandle, setXHandle] = useState<string | null>(null);
   const [xVerified, setXVerified] = useState(false);
   const [xVerifyToken, setXVerifyToken] = useState<string | null>(null);
@@ -38,14 +59,16 @@ export default function JoinNameCard({
       .catch(() => undefined);
   }, []);
 
-  function save() {
-    const next = name.trim();
-    if (next.length < 2) {
-      setStatus("Use at least 2 characters.");
+  async function save() {
+    setBusy(true);
+    setStatus("");
+    const result = await saveDisplayName(name);
+    setBusy(false);
+    if (!result.ok) {
+      setStatus(result.error);
       return;
     }
-    storeSession(getStoredWallet(), next);
-    onReady(next);
+    onReady(result.displayName);
   }
 
   return (
@@ -61,8 +84,8 @@ export default function JoinNameCard({
           maxLength={32}
         />
       </label>
-      <button type="button" className="btn" onClick={save}>
-        Continue
+      <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+        {busy ? "Saving…" : "Continue"}
       </button>
       {status ? <p className="muted">{status}</p> : null}
       <LinkXHandle

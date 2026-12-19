@@ -24,7 +24,19 @@ export type JoinedCommunity = {
   postsShilled: number;
   youShillCount: number;
   focusRaidLive: boolean;
+  lastActivityAt?: string | null;
+  lastActivityKind?: "chat" | "raid" | null;
   focus: FocusRaid | null;
+}
+
+function activityLabel(row: JoinedCommunity): string {
+  if (!row.lastActivityAt) return "No room activity yet";
+  const at = new Date(row.lastActivityAt).getTime();
+  if (!Number.isFinite(at)) return "No room activity yet";
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000));
+  const when =
+    minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.round(minutes / 60)}h ago` : `${Math.round(minutes / 1440)}d ago`;
+  return row.lastActivityKind === "raid" ? `Last raid ${when}` : `Last chat ${when}`;
 };
 
 function formatCount(n: number): string {
@@ -223,6 +235,7 @@ export default function RoomJoinedList({
                       </span>
                     ) : null}
                   </div>
+                  <div className="room-lobby-focus muted">{activityLabel(row)}</div>
                   {row.focusRaidLive && row.focus ? (
                     <div className="room-lobby-focus muted">
                       Focus @{row.focus.authorHandle}

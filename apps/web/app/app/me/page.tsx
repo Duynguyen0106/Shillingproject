@@ -11,8 +11,10 @@ import RedeemPoints from "../../RedeemPoints";
 import BotIntegrationCard from "../../BotIntegrationCard";
 import Link from "next/link";
 import { useContributorProfile } from "../../../lib/useContributorProfile";
-import { shortAddress } from "../../../lib/session";
-import { getStoredCommunityId } from "../../../lib/community";
+import { getStoredDisplayName, shortAddress } from "../../../lib/session";
+import { getStoredCommunityId, roomEnterHref } from "../../../lib/community";
+import { saveDisplayName } from "../../JoinNameCard";
+import { useEffect, useState } from "react";
 import { ME_SHORTCUTS } from "../../../lib/navConfig";
 
 function MeShortcuts() {
@@ -28,9 +30,52 @@ function MeShortcuts() {
   );
 }
 
+function DisplayNameEditor({
+  current,
+  onSaved
+}: {
+  current?: string | null;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(current && current.toLowerCase() !== "raider" ? current : getStoredDisplayName(""));
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (current && current.toLowerCase() !== "raider") setName(current);
+  }, [current]);
+
+  async function save() {
+    setBusy(true);
+    const result = await saveDisplayName(name);
+    setBusy(false);
+    if (!result.ok) {
+      setStatus(result.error);
+      return;
+    }
+    setStatus("Name saved.");
+    onSaved();
+  }
+
+  return (
+    <div className="card join-name-card">
+      <h2>Room name</h2>
+      <label>
+        Display name
+        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={32} />
+      </label>
+      <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+        {busy ? "Saving…" : "Save name"}
+      </button>
+      {status ? <p className="muted">{status}</p> : null}
+    </div>
+  );
+}
+
 export default function MyOpsPage() {
   const { profile, loading, connected, wallet, label, reload } = useContributorProfile();
   const achievements = useAchievements();
+  const roomHref = roomEnterHref(getStoredCommunityId(""));
 
   if (!connected) {
     return (
@@ -64,6 +109,7 @@ export default function MyOpsPage() {
       <StreakCounter />
       <AchievementBadges earned={achievements} />
       <ProofJobStatus communityId={getStoredCommunityId()} />
+      <DisplayNameEditor current={profile?.displayName} onSaved={reload} />
       <LinkXHandle
         xHandle={profile?.xHandle}
         xVerified={profile?.xVerified}
@@ -108,7 +154,7 @@ export default function MyOpsPage() {
       {(profile?.claims.length ?? 0) === 0 && (
         <div className="card">
           <p className="muted">No claims yet.</p>
-          <Link href="/app/chat?enter=1">Open room → Shill track</Link>
+          <Link href={roomHref}>Open room → Shill track</Link>
         </div>
       )}
       {profile?.claims.map((claim) => {
@@ -162,7 +208,7 @@ export default function MyOpsPage() {
       {(profile?.shills?.length ?? 0) === 0 && (
         <div className="card">
           <p className="muted">No shills yet. Raid from the room and track them there.</p>
-          <Link href="/app/chat" className="btn">
+          <Link href={roomHref} className="btn">
             Open room
           </Link>
         </div>

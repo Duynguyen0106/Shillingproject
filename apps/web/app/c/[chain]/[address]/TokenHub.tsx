@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { API_BASE } from "../../../../lib/config";
 import JoinNameCard, { needsRoomName } from "../../../JoinNameCard";
-import { ROOM_ENTER_HREF, storeCommunity } from "../../../../lib/community";
+import { ROOM_ENTER_HREF, clearStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../../lib/community";
 import { formatRemaining } from "../../../../lib/missionTime";
-import { authHeaders, getStoredDisplayName, getStoredWallet, handleAuthFailure, shortAddress } from "../../../../lib/session";
+import { SESSION_READY_EVENT, authHeaders, getStoredDisplayName, getStoredWallet, handleAuthFailure, shortAddress } from "../../../../lib/session";
 import { useConnectedWallet } from "../../../../lib/useConnectedWallet";
 import { openConnectWallet } from "../../../ConnectWalletButton";
 import FocusRaidCard from "../../../FocusRaidCard";
@@ -97,6 +97,7 @@ type LookupResponse = {
     contractAddress?: string | null;
     dexUrl?: string | null;
     description?: string | null;
+    roomNote?: string | null;
     xCommunityUrl?: string | null;
     xCommunityId?: string | null;
     memberCount?: number;
@@ -113,6 +114,37 @@ type LookupResponse = {
   ambiguous?: boolean;
   warning?: string;
 };
+
+function RoomNoteForm({
+  initial,
+  busy,
+  onSave
+}: {
+  initial: string;
+  busy: boolean;
+  onSave: (note: string) => void;
+}) {
+  const [note, setNote] = useState(initial);
+  useEffect(() => {
+    setNote(initial);
+  }, [initial]);
+  return (
+    <div className="coin-hub-room-note-form">
+      <label>
+        Room note
+        <input
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={280}
+          placeholder="One note for this room"
+        />
+      </label>
+      <button type="button" className="btn secondary btn-compact" disabled={busy} onClick={() => onSave(note)}>
+        Save note
+      </button>
+    </div>
+  );
+}
 
 function pairAge(createdAt?: number | null): string | null {
   if (!createdAt) return null;
@@ -185,7 +217,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     const walletQs = getStoredWallet() ? `&wallet=${encodeURIComponent(getStoredWallet())}` : "";
     try {
       const res = await fetch(
-        `${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`
+        `${API_BASE}/tokens/lookup?chain=${encodeURIComponent(chain)}&address=${encodeURIComponent(address)}${walletQs}`,
+        { headers: authHeaders(), cache: "no-store" }
       );
       if (res.status === 404) {
         setLoading(false);
@@ -246,6 +279,12 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   useEffect(() => {
     void load();
   }, [load, reloadKey]);
+
+  useEffect(() => {
+    const onReady = () => void load();
+    window.addEventListener(SESSION_READY_EVENT, onReady);
+    return () => window.removeEventListener(SESSION_READY_EVENT, onReady);
+  }, [load]);
 
   useEffect(() => {
     const communityId = data?.community?.id;
@@ -394,6 +433,52 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
     }
     setData((current) => (current ? { ...current, lead: body.lead, you: body.you } : current));
     setStatus("You resigned. Another joined wallet can claim CTO on this mint.");
+    setBusy(false);
+  }
+
+  async function leaveCommunity() {
+    const communityId = data?.community?.id;
+    if (!wallet || !communityId) return;
+    setBusy(true);
+    setStatus("Leaving this room…");
+    const res = await fetch(`${API_BASE}/communities/${communityId}/leave`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({})
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatus(body.error || "Could not leave this room.");
+      setBusy(false);
+      return;
+    }
+    if (getStoredCommunityId("") === communityId) clearStoredCommunity();
+    setBusy(false);
+    setStatus("You left this room.");
+    setReloadKey((key) => key + 1);
+  }
+
+  async function saveRoomNote(note: string) {
+    const communityId = data?.community?.id;
+    if (!wallet || !communityId) return;
+    setBusy(true);
+    const res = await fetch(`${API_BASE}/communities/${communityId}/room-note`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ note })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatus(body.error || "Could not save the room note.");
+      setBusy(false);
+      return;
+    }
+    setData((current) =>
+      current?.community
+        ? { ...current, community: { ...current.community, roomNote: body.roomNote ?? null } }
+        : current
+    );
+    setStatus(body.roomNote ? "Room note saved." : "Room note cleared.");
     setBusy(false);
   }
 
@@ -669,7 +754,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                 ? "You’re in — open the room for chat and raids."
                 : connected
                   ? community
-                    ? `${(community.memberCount ?? 0).toLocaleString()} members · join to raid this mint`
+                    ? `${(community.memberCount ?? 0).toLocaleString()} ${(community.memberCount ?? 0) === 1 ? "member" : "members"} · join to raid this mint`
                     : "First joiner binds this CA to the ShillBuff room."
                   : "Connect a wallet to join — we’ll ask you next."}
             </p>
@@ -781,6 +866,18 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
 
           {leadCopy() && <p className="muted">{leadCopy()}</p>}
 
+          {community.roomNote ? (
+            <p className="coin-hub-room-note">{community.roomNote}</p>
+          ) : null}
+
+          {connected && isYouLead && !lead?.vacant ? (
+            <RoomNoteForm
+              initial={community.roomNote || ""}
+              busy={busy}
+              onSave={(note) => void saveRoomNote(note)}
+            />
+          ) : null}
+
           {(data?.members?.length ?? 0) > 0 && (
             <ul className="coin-hub-roster">
               {data?.members?.map((member) => (
@@ -851,6 +948,11 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             {connected && isYouLead && lead && lead.reason !== "resigned" && !lead.vacant && (
               <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>
                 Resign CTO
+              </button>
+            )}
+            {isMember && (
+              <button className="btn secondary" disabled={busy} onClick={() => void leaveCommunity()}>
+                Leave room
               </button>
             )}
           </div>

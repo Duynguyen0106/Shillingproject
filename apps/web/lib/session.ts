@@ -85,6 +85,16 @@ export function getStoredDisplayName(fallback = "Raider"): string {
   return localStorage.getItem(NAME_KEY) || fallback;
 }
 
+/** Keep a real saved name when the server still has no display name. */
+export function displayNameForSession(serverName?: string | null): string | undefined {
+  const server = (serverName || "").trim();
+  if (server && server.toLowerCase() !== "raider") return server;
+  if (typeof window === "undefined") return undefined;
+  const local = (localStorage.getItem(NAME_KEY) || "").trim();
+  if (local && local.toLowerCase() !== "raider") return local;
+  return undefined;
+}
+
 /**
  * Truthy when this tab has a real auth credential (Bearer) or a cookie-flagged
  * session. Wallet chrome alone is not enough — that caused false "signed in".

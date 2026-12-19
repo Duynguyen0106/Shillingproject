@@ -30,6 +30,14 @@ export function getStoredCommunity(): StoredCommunity | null {
   }
 }
 
+export function clearStoredCommunity() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(ID_KEY);
+  localStorage.removeItem(META_KEY);
+  document.cookie = "shillops.community=; path=/; max-age=0; samesite=lax";
+  window.dispatchEvent(new Event("shillops-community"));
+}
+
 export function storeCommunity(community: StoredCommunity) {
   if (typeof window === "undefined") return;
   localStorage.setItem(ID_KEY, community.id);
@@ -40,3 +48,9 @@ export function storeCommunity(community: StoredCommunity) {
 
 /** Deep-link into a stored community room (vs Room lobby list). */
 export const ROOM_ENTER_HREF = "/app/chat?enter=1";
+
+/** Open a specific coin room. Falls back to the lobby when the id is missing. */
+export function roomEnterHref(communityId?: string | null): string {
+  if (!communityId) return "/app/chat";
+  return `${ROOM_ENTER_HREF}&c=${encodeURIComponent(communityId)}`;
+}

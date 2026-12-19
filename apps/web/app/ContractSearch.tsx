@@ -4,7 +4,8 @@ import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { API_BASE } from "../lib/config";
-import { storeCommunity } from "../lib/community";
+import { needsRoomName } from "./JoinNameCard";
+import { roomEnterHref, storeCommunity } from "../lib/community";
 import {
   authHeaders,
   getStoredDisplayName,
@@ -96,6 +97,15 @@ export default function ContractSearch({
       setStatus("Connect a wallet and sign in, then Join.");
       return;
     }
+    if (needsRoomName()) {
+      const chain = community.chainId;
+      const address = community.contractAddress;
+      if (chain && address) {
+        setStatus("Choose a room name on the coin hub, then join.");
+        router.push(`/c/${chain}/${address}`);
+        return;
+      }
+    }
     setJoining(true);
     try {
       const res = await fetch(`${API_BASE}/communities/${community.id}/join`, {
@@ -116,7 +126,7 @@ export default function ContractSearch({
         contractAddress: community.contractAddress
       });
       setStatus(`Joined $${community.ticker}. Opening community room…`);
-      window.location.href = "/app/chat?enter=1";
+      window.location.href = roomEnterHref(community.id);
     } catch {
       setStatus("Join failed. Check your connection.");
     } finally {
@@ -365,7 +375,7 @@ export default function ContractSearch({
                       chainId: hit.community!.chainId ?? hit.token.chainId,
                       contractAddress: hit.community!.contractAddress ?? hit.token.address
                     });
-                    window.location.href = "/app/chat?enter=1";
+                    window.location.href = roomEnterHref(hit.community!.id);
                   }}
                 >
                   Open room
