@@ -1,11 +1,16 @@
+export type HolderTag = "Pool" | "Whale" | "Creator" | "Insider" | "Locker" | "Burned" | "Contract";
+
 export type TokenHolder = {
   address: string;
   /** Wallet owner when resolved; otherwise the token-account / holder address. */
   ownerAddress?: string | null;
+  /** Token account when the provider returns one. Used to match pool vaults. */
+  tokenAccount?: string | null;
   amount: number;
   uiAmount: number | null;
   pct: number | null;
   rank: number;
+  tags?: HolderTag[];
 };
 
 export type HoldersResult = {
@@ -185,6 +190,7 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
           account?: string;
           balance?: string;
           percent?: string;
+          tag?: string;
           token_account?: string;
         }>;
       }
@@ -200,6 +206,7 @@ async function fetchGoPlusSolanaHolders(mint: string): Promise<HoldersResult | n
     return {
       address: String(item.account || item.token_account || "").trim(),
       ownerAddress: item.account || null,
+      tokenAccount: item.token_account || null,
       amount: uiAmount,
       uiAmount: Number.isFinite(uiAmount) ? uiAmount : null,
       pct: Number.isFinite(pctFrac) && pctFrac > 0 ? pctFrac * 100 : null,
@@ -250,6 +257,7 @@ async function fetchRugcheckSolanaHolders(mint: string): Promise<HoldersResult |
       amount?: number;
       uiAmount?: number;
       pct?: number;
+      insider?: boolean;
     }>;
   };
   const rows = body.topHolders ?? [];
@@ -262,6 +270,7 @@ async function fetchRugcheckSolanaHolders(mint: string): Promise<HoldersResult |
     return {
       address: String(owner || item.address || ""),
       ownerAddress: owner,
+      tokenAccount: item.address || null,
       amount,
       uiAmount: Number.isFinite(uiAmount as number) ? uiAmount : null,
       pct: typeof item.pct === "number" ? item.pct : null,
@@ -397,6 +406,8 @@ async function fetchGoPlusEvmHolders(chainKey: string, tokenAddress: string): Pr
           address?: string;
           balance?: string;
           percent?: string;
+          tag?: string;
+          is_contract?: number | string;
         }>;
         total_supply?: string;
       }
@@ -414,6 +425,7 @@ async function fetchGoPlusEvmHolders(chainKey: string, tokenAddress: string): Pr
     return {
       address: String(item.address || "").toLowerCase(),
       amount: uiAmount,
+      tags: evmHolderTags(item),
       uiAmount: Number.isFinite(uiAmount) ? uiAmount : null,
       pct: Number.isFinite(pctFrac) ? pctFrac * 100 : null,
       rank: index + 1
@@ -635,6 +647,139 @@ async function fetchEvmHolders(chainId: string, tokenAddress: string): Promise<H
   };
 }
 
+const BURN_ADDRESSES = new Set([
+  "11111111111111111111111111111111",
+  "1nc1nerator11111111111111111111111111111111",
+  "0x0000000000000000000000000000000000000000",
+  "0x000000000000000000000000000000000000dead"
+]);
+
+function holderIds(holder: TokenHolder): string[] {
+  return [holder.address, holder.ownerAddress, holder.tokenAccount]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.toLowerCase());
+}
+
+function isBurnAddress(holder: TokenHolder): boolean {
+  return holderIds(holder).some((id) => BURN_ADDRESSES.has(id));
+}
+
+function withTags(holder: TokenHolder, tags: HolderTag[], pctBasis?: HoldersResult["pctBasis"]): TokenHolder {
+  const next = [...new Set([...(holder.tags ?? []), ...tags])];
+  if (isBurnAddress(holder) && !next.includes("Burned")) next.push("Burned");
+  const blocked = next.includes("Pool") || next.includes("Locker") || next.includes("Burned");
+  if (!blocked && pctBasis === "supply" && typeof holder.pct === "number" && holder.pct >= 1 && !next.includes("Whale")) {
+    next.push("Whale");
+  }
+  return { ...holder, tags: next };
+}
+
+function evmHolderTags(item: { tag?: string; is_contract?: number | string }): HolderTag[] {
+  const tags: HolderTag[] = [];
+  const label = String(item.tag || "").toLowerCase();
+  if (/(pool|amm|lp|pair)/.test(label)) tags.push("Pool");
+  if (/(burn|dead|black hole)/.test(label)) tags.push("Burned");
+  if (item.is_contract === 1 || item.is_contract === "1") tags.push("Contract");
+  return tags;
+}
+
+async function tagSolanaHolders(mint: string, result: HoldersResult): Promise<HoldersResult> {
+  if (!result.holders.length) return result;
+  let known: Record<string, { name?: string; type?: string }> = {};
+  let creator = "";
+  const insiders = new Set<string>();
+  const pools = new Set<string>();
+  const lockers = new Set<string>();
+  try {
+    const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(mint)}/report`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (res.ok) {
+      const body = (await res.json()) as {
+        creator?: string;
+        knownAccounts?: Record<string, { name?: string; type?: string }>;
+        topHolders?: Array<{ owner?: string; address?: string; insider?: boolean }>;
+        markets?: Array<{ pubkey?: string; liquidityA?: string; liquidityB?: string }>;
+      };
+      known = body.knownAccounts ?? {};
+      creator = String(body.creator || "");
+      for (const [address, info] of Object.entries(known)) {
+        const type = String(info?.type || "").toUpperCase();
+        if (type === "AMM") pools.add(address.toLowerCase());
+        if (type === "LOCKER") lockers.add(address.toLowerCase());
+      }
+      for (const market of body.markets ?? []) {
+        for (const address of [market.pubkey, market.liquidityA, market.liquidityB]) {
+          if (address) pools.add(address.toLowerCase());
+        }
+      }
+      for (const holder of body.topHolders ?? []) {
+        if (!holder.insider) continue;
+        if (holder.owner) insiders.add(holder.owner.toLowerCase());
+        if (holder.address) insiders.add(holder.address.toLowerCase());
+      }
+    }
+  } catch {
+    /* tags stay limited to burn and whale when the label source is down */
+  }
+
+  return {
+    ...result,
+    holders: result.holders.map((holder) => {
+      const ids = holderIds(holder);
+      const tags: HolderTag[] = [];
+      if (ids.some((id) => pools.has(id))) tags.push("Pool");
+      if (ids.some((id) => lockers.has(id))) tags.push("Locker");
+      if (creator && ids.includes(creator.toLowerCase())) tags.push("Creator");
+      if (ids.some((id) => insiders.has(id))) tags.push("Insider");
+      return withTags(holder, tags, result.pctBasis);
+    })
+  };
+}
+
+async function tagEvmHolders(chain: string, tokenAddress: string, result: HoldersResult): Promise<HoldersResult> {
+  if (!result.holders.length) return result;
+  const pools = new Set<string>();
+  const tagged = new Map<string, HolderTag[]>();
+  const meta = EVM_META[chain];
+  if (meta) {
+    try {
+      const res = await fetch(
+        `https://api.gopluslabs.io/api/v1/token_security/${meta.chainId}?contract_addresses=${encodeURIComponent(tokenAddress)}`,
+        { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) }
+      );
+      if (res.ok) {
+        const body = (await res.json()) as {
+          result?: Record<string, {
+            holders?: Array<{ address?: string; tag?: string; is_contract?: number | string }>;
+            lp_holders?: Array<{ address?: string; tag?: string }>;
+          }>;
+        };
+        const key = Object.keys(body.result || {}).find((item) => item.toLowerCase() === tokenAddress.toLowerCase())
+          || Object.keys(body.result || {})[0];
+        const row = key ? body.result?.[key] : undefined;
+        for (const holder of row?.holders ?? []) {
+          if (holder.address) tagged.set(holder.address.toLowerCase(), evmHolderTags(holder));
+        }
+        for (const holder of row?.lp_holders ?? []) {
+          if (holder.address) pools.add(holder.address.toLowerCase());
+        }
+      }
+    } catch {
+      /* whale and burn tags still apply */
+    }
+  }
+  return {
+    ...result,
+    holders: result.holders.map((holder) => {
+      const tags = [...(tagged.get(holder.address.toLowerCase()) ?? holder.tags ?? [])];
+      if (pools.has(holder.address.toLowerCase())) tags.push("Pool");
+      return withTags(holder, tags, result.pctBasis ?? "supply");
+    })
+  };
+}
+
 export async function fetchTopHolders(chainId: string, address: string): Promise<HoldersResult> {
   const chain = chainId.toLowerCase();
   const addr = address.trim();
@@ -648,8 +793,8 @@ export async function fetchTopHolders(chainId: string, address: string): Promise
 
   try {
     let result: HoldersResult;
-    if (chain === "solana") result = await fetchSolanaHolders(addr);
-    else if (EVM_CHAINS.has(chain)) result = await fetchEvmHolders(chain, addr);
+    if (chain === "solana") result = await tagSolanaHolders(addr, await fetchSolanaHolders(addr));
+    else if (EVM_CHAINS.has(chain)) result = await tagEvmHolders(chain, addr, await fetchEvmHolders(chain, addr));
     else {
       result = {
         chainId,

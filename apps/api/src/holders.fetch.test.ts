@@ -38,6 +38,46 @@ describe("fetchTopHolders solana", () => {
     expect(result.holders).toHaveLength(2);
     expect(result.holders[0].address).toBe("OwnerA");
     expect(result.holders[0].pct).toBeCloseTo(70);
+    expect(result.holders[0].tags).toContain("Whale");
+  });
+
+  it("tags a Solana pool from Rugcheck known accounts", async () => {
+    const mint = "PoolMint111111111111111111111111111111111";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("gopluslabs.io") && url.includes("solana")) {
+        return {
+          ok: true,
+          json: async () => ({
+            code: 1,
+            result: {
+              [mint]: {
+                holders: [
+                  { account: "PoolOwner", balance: "40", percent: "0.40", token_account: "PoolVault" },
+                  { account: "WhaleOwner", balance: "20", percent: "0.20", token_account: "WhaleAta" }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (url.includes("rugcheck.xyz")) {
+        return {
+          ok: true,
+          json: async () => ({
+            knownAccounts: { PoolOwner: { name: "Pump Fun", type: "AMM" } },
+            topHolders: [],
+            markets: []
+          })
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchTopHolders("solana", mint);
+    expect(result.holders[0].tags).toEqual(["Pool"]);
+    expect(result.holders[1].tags).toContain("Whale");
   });
 
   it("falls back to rugcheck when GoPlus is empty", async () => {

@@ -12,6 +12,7 @@ type Holder = {
   uiAmount: number | null;
   pct: number | null;
   rank: number;
+  tags?: string[];
 };
 
 type Kol = {
@@ -249,11 +250,13 @@ export default function CoinIntel({
   const [showAllMentions, setShowAllMentions] = useState(false);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
+  const [holderTag, setHolderTag] = useState("All");
 
   const load = useCallback(async (signal?: { cancelled: boolean }) => {
     setStatus("loading");
     setError("");
     setShowAllMentions(false);
+    setHolderTag("All");
     try {
       const params = new URLSearchParams({ chain, address });
       if (ticker) params.set("ticker", ticker);
@@ -286,6 +289,7 @@ export default function CoinIntel({
   }, [load]);
 
   const rawHolders = intel?.holders.holders ?? [];
+  const holderTags = ["All", ...new Set(rawHolders.flatMap((holder) => holder.tags ?? []))];
   const holdersNeedPct =
     rawHolders.length > 0 && rawHolders.every((h) => h.pct == null || h.pct === 0);
   const holderTotal = holdersNeedPct
@@ -298,6 +302,9 @@ export default function CoinIntel({
           pct: ((h.uiAmount ?? h.amount ?? 0) / holderTotal) * 100
         }))
       : rawHolders;
+  const visibleHolders = holderTag === "All"
+    ? holders
+    : holders.filter((holder) => holder.tags?.includes(holderTag));
   const kols = intel?.kols ?? [];
   const kolMentions = intel?.kolMentions ?? [];
   const kolMentionUrls = new Set(kolMentions.map((p) => p.url));
@@ -571,16 +578,43 @@ export default function CoinIntel({
         </p>
         {holders.length > 0 ? (
           <>
+            {holderTags.length > 1 && (
+              <div className="holder-tag-filters" role="group" aria-label="Filter holders by tag">
+                {holderTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`holder-tag-filter ${holderTag === tag ? "active" : ""}`}
+                    aria-pressed={holderTag === tag}
+                    onClick={() => setHolderTag(tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="holder-table">
-              {holders.slice(0, 10).map((h) => (
+              {visibleHolders.slice(0, 10).map((h) => (
                 <div key={`${h.rank}-${h.address}`} className="holder-row">
                   <span className="muted">#{h.rank}</span>
-                  <code title={h.address}>{shortAddress(h.address)}</code>
+                  <div className="holder-identity">
+                    <code title={h.address}>{shortAddress(h.address)}</code>
+                    {h.tags && h.tags.length > 0 && (
+                      <span className="holder-tags">
+                        {h.tags.map((tag) => (
+                          <span key={tag} className="holder-tag">{tag}</span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
                   <strong>{h.uiAmount != null ? formatCompact(h.uiAmount) : formatCompact(h.amount)}</strong>
                   <span className="muted">{formatHolderPct(h.pct)}</span>
                 </div>
               ))}
             </div>
+            {visibleHolders.length === 0 && (
+              <p className="muted">No listed holders have the {holderTag} tag.</p>
+            )}
             {intel?.holders.message && <p className="muted coin-holders-note">{intel.holders.message}</p>}
           </>
         ) : (
