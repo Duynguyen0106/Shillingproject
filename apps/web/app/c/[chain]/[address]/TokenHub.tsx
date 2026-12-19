@@ -735,7 +735,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
                 disabled={busy}
                 onClick={() => void bindCommunity()}
               >
-                {busy ? "Joining…" : "Join community"}
+                {busy ? "Joining…" : community ? "Join community" : "Start room"}
               </button>
             )}
             {askName ? (
@@ -833,14 +833,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         <section className="card coin-hub-community" aria-label="Community">
           <h3>${token.symbol} room</h3>
           <p className="muted">No room yet. The first wallet to join starts the community for this mint.</p>
-          <button
-            type="button"
-            className="btn coin-hub-join-btn"
-            disabled={busy}
-            onClick={() => void bindCommunity()}
-          >
-            {busy ? "Joining…" : "Start room"}
-          </button>
         </section>
       ) : null}
 
@@ -889,17 +881,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </ul>
           )}
 
-          {!isMember && (
-            <button
-              type="button"
-              className="btn coin-hub-join-btn"
-              disabled={busy}
-              onClick={() => void bindCommunity()}
-            >
-              {busy ? "Joining…" : "Join community"}
-            </button>
-          )}
-
           {community.xCommunityUrl && (
             <p>
               <a href={community.xCommunityUrl} target="_blank" rel="noreferrer">
@@ -935,11 +916,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           ) : null}
 
           <div className="row coin-hub-cta-row">
-            {isMember && (
-              <Link className="btn secondary" href={roomHref}>
-                Open room
-              </Link>
-            )}
             {connected && lead?.vacant && (
               <button className="btn secondary" disabled={busy} onClick={() => void claimLead()}>
                 Claim CTO lead
