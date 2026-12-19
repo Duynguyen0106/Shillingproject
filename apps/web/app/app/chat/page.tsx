@@ -192,9 +192,11 @@ function CommunityRoomInner() {
   const { connected } = useConnectedWallet();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const inRoom = searchParams.get("enter") === "1" || Boolean(searchParams.get("c"));
+  const roomParam = searchParams.get("c") || "";
+  const enterParam = searchParams.get("enter") || "";
+  const inRoom = enterParam === "1" || Boolean(roomParam);
   const [communityId, setCommunityId] = useState(() =>
-    inRoom ? searchParams.get("c") || getStoredCommunityId() : ""
+    inRoom ? roomParam || getStoredCommunityId("") : ""
   );
   const [data, setData] = useState<RoomResponse | null>(null);
   const [focus, setFocus] = useState<FocusRaid | null>(null);
@@ -286,7 +288,7 @@ function CommunityRoomInner() {
     } finally {
       setRoomLoading(false);
     }
-  }, [applyRoomBody, inRoom, scrollToBottom, searchParams]);
+  }, [applyRoomBody, inRoom, roomParam, scrollToBottom]);
 
   useEffect(() => {
     void load();
@@ -375,51 +377,81 @@ function CommunityRoomInner() {
       setLive(false);
       return;
     }
-    let chatSource: EventSource | null = null;
+    let chatAbort: AbortController | null = null;
     let feedSource: EventSource | null = null;
     let pollTimer: number | undefined;
     let retryTimer: number | undefined;
     let retry = 0;
     let stopped = false;
 
-    const connectChat = () => {
+    const scheduleChatRetry = () => {
       if (stopped) return;
+      setLive(false);
+      retry += 1;
+      const delay = Math.min(15_000, 1000 * 2 ** Math.min(retry, 4));
+      if (retryTimer) window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        void connectChat();
+      }, delay);
+    };
+
+    const connectChat = async () => {
+      if (stopped) return;
+      chatAbort?.abort();
+      const controller = new AbortController();
+      chatAbort = controller;
       try {
-        chatSource = new EventSource(`${API_BASE}/communities/${communityId}/chat/live`, {
-          withCredentials: true
+        // EventSource cannot send the Bearer token, so read the stream with fetch.
+        const res = await fetch(`${API_BASE}/communities/${communityId}/chat/live`, {
+          headers: authHeaders(),
+          cache: "no-store",
+          signal: controller.signal
         });
-        chatSource.addEventListener("hello", () => {
-          retry = 0;
-          setLive(true);
-        });
-        chatSource.addEventListener("chat", (ev) => {
-          try {
-            const payload = JSON.parse((ev as MessageEvent).data) as { message?: ChatMessage };
-            const msg = payload.message ? markOwnMessages([payload.message])[0] : undefined;
-            if (!msg?.id || seenIds.current.has(msg.id)) return;
-            seenIds.current.add(msg.id);
-            setData((current) =>
-              current ? { ...current, messages: [...current.messages, msg].slice(-200) } : current
-            );
-            requestAnimationFrame(scrollToBottom);
-          } catch {
-            /* ignore */
+        if (!res.ok || !res.body) {
+          scheduleChatRetry();
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (!stopped) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() ?? "";
+          for (const chunk of chunks) {
+            const event = /^event:\s*(.*)$/m.exec(chunk)?.[1]?.trim();
+            const data = chunk
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("\n");
+            if (event === "hello") {
+              retry = 0;
+              setLive(true);
+            }
+            if (event !== "chat" || !data) continue;
+            try {
+              const payload = JSON.parse(data) as { message?: ChatMessage };
+              const msg = payload.message ? markOwnMessages([payload.message])[0] : undefined;
+              if (!msg?.id || seenIds.current.has(msg.id)) continue;
+              seenIds.current.add(msg.id);
+              setData((current) =>
+                current ? { ...current, messages: [...current.messages, msg].slice(-200) } : current
+              );
+              requestAnimationFrame(scrollToBottom);
+            } catch {
+              /* ignore a bad live payload */
+            }
           }
-        });
-        chatSource.onerror = () => {
-          setLive(false);
-          chatSource?.close();
-          chatSource = null;
-          if (stopped) return;
-          retry += 1;
-          const delay = Math.min(15_000, 1000 * 2 ** Math.min(retry, 4));
-          retryTimer = window.setTimeout(connectChat, delay);
-        };
+        }
+        if (!stopped && !controller.signal.aborted) scheduleChatRetry();
       } catch {
-        setLive(false);
+        if (!stopped && !controller.signal.aborted) scheduleChatRetry();
       }
     };
-    connectChat();
+    void connectChat();
 
     try {
       feedSource = new EventSource(`${API_BASE}/communities/${communityId}/feed/live`, {
@@ -510,7 +542,7 @@ function CommunityRoomInner() {
 
     return () => {
       stopped = true;
-      chatSource?.close();
+      chatAbort?.abort();
       feedSource?.close();
       if (pollTimer) window.clearInterval(pollTimer);
       if (retryTimer) window.clearTimeout(retryTimer);
@@ -580,7 +612,7 @@ function CommunityRoomInner() {
       setAskName(true);
       return;
     }
-    const id = communityId || getStoredCommunityId();
+    const id = communityId || getStoredCommunityId("");
     setJoining(true);
     const res = await fetch(`${API_BASE}/communities/${id}/join`, {
       method: "POST",
