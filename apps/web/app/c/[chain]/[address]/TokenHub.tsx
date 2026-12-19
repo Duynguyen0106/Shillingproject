@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { API_BASE } from "../../../../lib/config";
+import JoinNameCard, { needsRoomName } from "../../../JoinNameCard";
 import { ROOM_ENTER_HREF, storeCommunity } from "../../../../lib/community";
 import { formatRemaining } from "../../../../lib/missionTime";
-import { authHeaders, getStoredWallet, handleAuthFailure, shortAddress } from "../../../../lib/session";
+import { authHeaders, getStoredDisplayName, getStoredWallet, handleAuthFailure, shortAddress } from "../../../../lib/session";
 import { useConnectedWallet } from "../../../../lib/useConnectedWallet";
 import { openConnectWallet } from "../../../ConnectWalletButton";
 import FocusRaidCard from "../../../FocusRaidCard";
@@ -102,6 +103,12 @@ type LookupResponse = {
   } | null;
   lead?: LeadSeat | null;
   you?: Membership | null;
+  members?: Array<{
+    wallet: string;
+    displayName?: string | null;
+    xHandle?: string | null;
+    role?: string;
+  }>;
   focus?: FocusRaid | null;
   ambiguous?: boolean;
   warning?: string;
@@ -167,6 +174,7 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
   const [loadKind, setLoadKind] = useState<"ok" | "missing" | "unavailable">("ok");
   const [reloadKey, setReloadKey] = useState(0);
   const pendingJoin = useRef(false);
+  const [askName, setAskName] = useState(false);
   const loadedToken = useRef(false);
 
   const load = useCallback(async () => {
@@ -261,6 +269,11 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       openConnectWallet();
       return;
     }
+    if (needsRoomName()) {
+      setAskName(true);
+      setStatus("Choose the name this room will see.");
+      return;
+    }
     setBusy(true);
     setStatus("Joining community…");
     const res = await fetch(`${API_BASE}/communities/from-token`, {
@@ -269,7 +282,8 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
       body: JSON.stringify({
         chainId: chain,
         contractAddress: address,
-        wallet: activeWallet
+        wallet: activeWallet,
+        displayName: getStoredDisplayName()
       })
     });
     if (res.status === 401) {
@@ -713,7 +727,32 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </div>
       ) : null}
 
-      {community && (isMember || connected) ? (
+      {askName ? (
+        <JoinNameCard
+          ticker={ticker || "this coin"}
+          onReady={() => {
+            setAskName(false);
+            void bindCommunity();
+          }}
+        />
+      ) : null}
+
+      {token && !community ? (
+        <section className="card coin-hub-community" aria-label="Community">
+          <h3>${token.symbol} room</h3>
+          <p className="muted">No room yet. The first wallet to join starts the community for this mint.</p>
+          <button
+            type="button"
+            className="btn coin-hub-join-btn"
+            disabled={busy}
+            onClick={() => void bindCommunity()}
+          >
+            {busy ? "Joining…" : "Start room"}
+          </button>
+        </section>
+      ) : null}
+
+      {community ? (
         <section className="card coin-hub-community" aria-label="Community">
           <div className="row coin-intel-head">
             <div>
@@ -734,6 +773,28 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           </div>
 
           {leadCopy() && <p className="muted">{leadCopy()}</p>}
+
+          {(data?.members?.length ?? 0) > 0 && (
+            <ul className="coin-hub-roster">
+              {data?.members?.map((member) => (
+                <li key={member.wallet}>
+                  {member.displayName || (member.xHandle ? `@${member.xHandle}` : shortAddress(member.wallet))}
+                  {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!isMember && (
+            <button
+              type="button"
+              className="btn coin-hub-join-btn"
+              disabled={busy}
+              onClick={() => void bindCommunity()}
+            >
+              {busy ? "Joining…" : "Join community"}
+            </button>
+          )}
 
           {community.xCommunityUrl && (
             <p>

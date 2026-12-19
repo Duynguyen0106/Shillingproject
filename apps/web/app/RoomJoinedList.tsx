@@ -192,7 +192,7 @@ export default function RoomJoinedList({
                   <div className="room-lobby-title-row">
                     <span className="room-lobby-ticker">${row.ticker}</span>
                     {row.chainId ? <span className="trend-chain-badge">{row.chainId}</span> : null}
-                    {row.focusRaidLive ? <span className="badge paid">Raid live</span> : null}
+                    {row.focusRaidLive ? <span className="badge paid">Raid live</span> : <span className="badge">No live raid</span>}
                     {row.role === "lead" ? <span className="badge">Lead</span> : null}
                   </div>
                   <div className="room-lobby-name" title={row.name}>
@@ -255,7 +255,7 @@ export default function RoomJoinedList({
                     openRoom(row);
                   }}
                 >
-                  Open
+                  Open room
                 </button>
               </div>
             </article>
