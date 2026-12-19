@@ -172,11 +172,21 @@ function formatPrice(raw: string | null | undefined): string {
   return `$${n.toExponential(2)}`;
 }
 
+function changeLabel(value: number | null | undefined): string {
+  if (typeof value !== "number" || Number.isNaN(value)) return "—";
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
 function formatCompactCount(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}K`;
   return n.toLocaleString();
+}
+
+function countWord(n: number | null | undefined, singular: string, plural: string): string {
+  const label = formatCompactCount(n);
+  return `${label} ${n === 1 ? singular : plural}`;
 }
 
 function trustLabel(level: TrustReport["level"]): string {
@@ -692,6 +702,30 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
             </div>
           </div>
 
+          <div className="buff-window-row coin-hub-windows" aria-label="Price change windows">
+            <div>
+              <span className="muted">5m</span>
+              <strong>{changeLabel(token.priceChange5m)}</strong>
+            </div>
+            <div>
+              <span className="muted">1h</span>
+              <strong>{changeLabel(token.priceChange1h)}</strong>
+            </div>
+            <div>
+              <span className="muted">6h</span>
+              <strong>{changeLabel(token.priceChange6h)}</strong>
+            </div>
+            <div>
+              <span className="muted">24h</span>
+              <strong>{changeLabel(token.priceChange24h)}</strong>
+            </div>
+          </div>
+          <p className="muted coin-hub-hour-flow">
+            Last hour {countWord(token.buys1h, "buy", "buys")} / {countWord(token.sells1h, "sell", "sells")}
+            {typeof token.volume1hUsd === "number" ? ` · volume ${formatUsd(token.volume1hUsd)}` : ""}.
+            These are transaction counts, not dollar net flow.
+          </p>
+
           {trust && trust.level !== "ok" && trust.reasons[0] ? (
             <p className="coin-hub-trust-inline" role="status">
               {trust.reasons[0]}
@@ -767,13 +801,144 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
         </section>
       )}
 
+      {token && !community ? (
+        <section className="card coin-hub-community" aria-label="Community">
+          <h3>${token.symbol} room</h3>
+          <p className="muted">No room yet. The first wallet to join starts the community for this mint.</p>
+        </section>
+      ) : null}
+
+      {community ? (
+        <section className="card coin-hub-community" aria-label="Community">
+          <div className="row coin-intel-head">
+            <div>
+              <h3>
+                ${community.ticker} room
+                {typeof community.memberCount === "number" ? (
+                  <span className="muted coin-hub-member-count">
+                    {" "}
+                    · {community.memberCount.toLocaleString()}{" "}
+                    {community.memberCount === 1 ? "member" : "members"}
+                  </span>
+                ) : null}
+              </h3>
+              <p className="muted coin-hub-community-name">{community.name}</p>
+            </div>
+            {you?.isLead && <span className="badge ok">You are CTO</span>}
+            {isMember && !you?.isLead && <span className="badge">Joined</span>}
+          </div>
+
+          {leadCopy() && <p className="muted">{leadCopy()}</p>}
+
+          {community.roomNote ? (
+            <p className="coin-hub-room-note">{community.roomNote}</p>
+          ) : null}
+
+          {connected && isYouLead && !lead?.vacant ? (
+            <RoomNoteForm
+              initial={community.roomNote || ""}
+              busy={busy}
+              onSave={(note) => void saveRoomNote(note)}
+            />
+          ) : null}
+
+          {(data?.members?.length ?? 0) > 0 && (
+            <ul className="coin-hub-roster">
+              {data?.members?.map((member) => {
+                const name = member.displayName || (member.xHandle ? `@${member.xHandle}` : "");
+                const duplicateName = Boolean(
+                  name && (data.members ?? []).filter((row) => (row.displayName || (row.xHandle ? `@${row.xHandle}` : "")) === name).length > 1
+                );
+                return (
+                  <li key={member.wallet}>
+                    {name || shortAddress(member.wallet)}
+                    {duplicateName ? <span className="muted"> · {shortAddress(member.wallet)}</span> : null}
+                    {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {community.xCommunityUrl && (
+            <p>
+              <a href={community.xCommunityUrl} target="_blank" rel="noreferrer">
+                Open X Community ↗
+              </a>
+            </p>
+          )}
+
+          {connected && isYouLead && !lead?.vacant && (
+            <div className="coin-hub-xbind">
+              <label>
+                X Community URL
+                <input
+                  value={xUrl}
+                  onChange={(e) => setXUrl(e.target.value)}
+                  placeholder="https://x.com/i/communities/…"
+                />
+              </label>
+              <button
+                className="btn secondary btn-compact"
+                disabled={busy}
+                onClick={() => void bindXCommunity()}
+              >
+                {community.xCommunityUrl ? "Update" : "Link X"}
+              </button>
+            </div>
+          )}
+
+          <div className="row coin-hub-cta-row">
+            {connected && lead?.vacant && (
+              <button className="btn secondary" disabled={busy} onClick={() => void claimLead()}>
+                Claim CTO lead
+              </button>
+            )}
+            {connected && isYouLead && lead && lead.reason !== "resigned" && !lead.vacant && (
+              <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>
+                Resign CTO
+              </button>
+            )}
+            {isMember && (
+              <button className="btn secondary" disabled={busy} onClick={() => void leaveCommunity()}>
+                Leave room
+              </button>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {community && missions.length > 0 && (
+        <section className="card coin-hub-missions" aria-label="Live missions">
+          <h3>Live missions</h3>
+          <ul className="coin-hub-mission-list">
+            {missions.map((mission) => (
+              <li key={mission.id}>
+                <Link href={`/app/missions/${mission.id}`}>{mission.title}</Link>
+                <span className="muted">
+                  {" "}
+                  · {mission.priority}
+                  {typeof mission.remainingMs === "number"
+                    ? ` · ${formatRemaining(mission.remainingMs)}`
+                    : ""}
+                  {typeof mission.claimsCount === "number" ? ` · ${mission.claimsCount} claims` : ""}
+                </span>
+                {mission.description ? (
+                  <p className="muted coin-hub-mission-desc">{mission.description.slice(0, 140)}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {data?.focus && (
         <FocusRaidCard focus={data.focus} showRoomLink={false} communityId={community?.id} />
       )}
 
-      {/* Market stack: Chart + holders sit directly under the coin card */}
+      {/* Chart sits under the room. Audit, holders, X, and Buff AI follow as separate cards. */}
       {token ? (
-        <div className="coin-hub-market" aria-label="Market chart and holders">
+        <div className="coin-hub-market" aria-label="Market chart">
           {token.chartUrl ? (
             <details className="card coin-hub-chart" open>
               <summary className="coin-hub-chart-summary">
@@ -828,136 +993,6 @@ export default function TokenHub({ chain, address }: { chain: string; address: s
           />
         </div>
       ) : null}
-
-      {token && !community ? (
-        <section className="card coin-hub-community" aria-label="Community">
-          <h3>${token.symbol} room</h3>
-          <p className="muted">No room yet. The first wallet to join starts the community for this mint.</p>
-        </section>
-      ) : null}
-
-      {community ? (
-        <section className="card coin-hub-community" aria-label="Community">
-          <div className="row coin-intel-head">
-            <div>
-              <h3>
-                ${community.ticker} room
-                {typeof community.memberCount === "number" ? (
-                  <span className="muted coin-hub-member-count">
-                    {" "}
-                    · {community.memberCount.toLocaleString()}{" "}
-                    {community.memberCount === 1 ? "member" : "members"}
-                  </span>
-                ) : null}
-              </h3>
-              <p className="muted coin-hub-community-name">{community.name}</p>
-            </div>
-            {you?.isLead && <span className="badge ok">You are CTO</span>}
-            {isMember && !you?.isLead && <span className="badge">Joined</span>}
-          </div>
-
-          {leadCopy() && <p className="muted">{leadCopy()}</p>}
-
-          {community.roomNote ? (
-            <p className="coin-hub-room-note">{community.roomNote}</p>
-          ) : null}
-
-          {connected && isYouLead && !lead?.vacant ? (
-            <RoomNoteForm
-              initial={community.roomNote || ""}
-              busy={busy}
-              onSave={(note) => void saveRoomNote(note)}
-            />
-          ) : null}
-
-          {(data?.members?.length ?? 0) > 0 && (
-            <ul className="coin-hub-roster">
-              {data?.members?.map((member) => (
-                <li key={member.wallet}>
-                  {member.displayName || (member.xHandle ? `@${member.xHandle}` : shortAddress(member.wallet))}
-                  {member.role === "lead" ? <span className="muted"> · CTO</span> : null}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {community.xCommunityUrl && (
-            <p>
-              <a href={community.xCommunityUrl} target="_blank" rel="noreferrer">
-                Open X Community ↗
-              </a>
-            </p>
-          )}
-
-          {connected && isYouLead && !lead?.vacant && (
-            <div className="coin-hub-xbind">
-              <label>
-                X Community URL
-                <input
-                  value={xUrl}
-                  onChange={(e) => setXUrl(e.target.value)}
-                  placeholder="https://x.com/i/communities/…"
-                />
-              </label>
-              <button
-                className="btn secondary btn-compact"
-                disabled={busy}
-                onClick={() => void bindXCommunity()}
-              >
-                {community.xCommunityUrl ? "Update" : "Link X"}
-              </button>
-            </div>
-          )}
-
-          {status ? (
-            <p className="coin-hub-status coin-hub-status-inline" role="status">
-              {status}
-            </p>
-          ) : null}
-
-          <div className="row coin-hub-cta-row">
-            {connected && lead?.vacant && (
-              <button className="btn secondary" disabled={busy} onClick={() => void claimLead()}>
-                Claim CTO lead
-              </button>
-            )}
-            {connected && isYouLead && lead && lead.reason !== "resigned" && !lead.vacant && (
-              <button className="btn secondary" disabled={busy} onClick={() => void resignLead()}>
-                Resign CTO
-              </button>
-            )}
-            {isMember && (
-              <button className="btn secondary" disabled={busy} onClick={() => void leaveCommunity()}>
-                Leave room
-              </button>
-            )}
-          </div>
-        </section>
-      ) : null}
-
-      {community && missions.length > 0 && (
-        <section className="card coin-hub-missions" aria-label="Live missions">
-          <h3>Live missions</h3>
-          <ul className="coin-hub-mission-list">
-            {missions.map((mission) => (
-              <li key={mission.id}>
-                <Link href={`/app/missions/${mission.id}`}>{mission.title}</Link>
-                <span className="muted">
-                  {" "}
-                  · {mission.priority}
-                  {typeof mission.remainingMs === "number"
-                    ? ` · ${formatRemaining(mission.remainingMs)}`
-                    : ""}
-                  {typeof mission.claimsCount === "number" ? ` · ${mission.claimsCount} claims` : ""}
-                </span>
-                {mission.description ? (
-                  <p className="muted coin-hub-mission-desc">{mission.description.slice(0, 140)}</p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {otherChains.length > 0 && (
         <details className="card coin-hub-other">

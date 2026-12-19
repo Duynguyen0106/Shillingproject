@@ -81,7 +81,7 @@ export function buildBuffBrief(facts: BuffAskFacts): BuffBrief {
   if (pct(h24)) bits.push(`The 24h change is ${pct(h24)}.`);
   if (usd(facts.volume1hUsd)) bits.push(`1h volume is ${usd(facts.volume1hUsd)}.`);
   if (typeof facts.top10Pct === "number" && facts.top10Pct > 0) {
-    bits.push(`The top 10 listed holders hold ${facts.top10Pct.toFixed(1)}%.`);
+    bits.push(`The 10 largest listed holders hold ${facts.top10Pct.toFixed(1)}%.`);
   }
   if (facts.auditRisks?.length) {
     bits.push(`The coin audit flagged ${facts.auditRisks.length} risk${facts.auditRisks.length === 1 ? "" : "s"}: ${facts.auditRisks.slice(0, 3).join(", ")}.`);
@@ -94,7 +94,7 @@ export function buildBuffBrief(facts: BuffAskFacts): BuffBrief {
       ? `Is the 1h move of ${pct(h1)} a turn, or still inside the 24h change of ${pct(h24)}?`
       : `What is the latest price move for ${name}?`,
     typeof facts.top10Pct === "number"
-      ? `How concentrated are the top holders of ${name}?`
+      ? `How concentrated are the holders of ${name}?`
       : `What do we know about ${name} holders?`,
     facts.auditAvailable
       ? `What did the coin audit find for ${name}?`
@@ -128,7 +128,7 @@ export function answerBuffQuestion(question: string, facts: BuffAskFacts): strin
     const top = facts.topHolderPct != null
       ? ` The largest listed holder${facts.topHolderLabel ? ` (${facts.topHolderLabel})` : ""} holds ${facts.topHolderPct.toFixed(2)}%.`
       : "";
-    return `The top 10 listed holders of ${name} hold ${facts.top10Pct.toFixed(1)}%.${top} Wallet buy history and unrealized PnL are not on file.`;
+    return `The 10 largest listed holders of ${name} hold ${facts.top10Pct.toFixed(1)}%.${top} Wallet buy history and unrealized PnL are not on file.`;
   }
 
   if (includesAny(q, ["kol", "mention", "tweet", "posted", " on x", "twitter"])) {
