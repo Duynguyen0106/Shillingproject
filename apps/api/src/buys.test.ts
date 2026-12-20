@@ -44,13 +44,19 @@ describe("passesBuyThreshold", () => {
     ).toBe(false);
   });
 
-  it("uses sol proxy when usd missing", () => {
+  it("prices SOL with the live SOL/USD rate", () => {
     expect(
-      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 0.2 }, 50)
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 0.2 }, 50, { solUsd: 200 })
     ).toBe(false);
     expect(
-      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 1 }, 50)
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 0.3 }, 50, { solUsd: 200 })
     ).toBe(true);
+  });
+
+  it("rejects a SOL size when the SOL price is unknown", () => {
+    expect(
+      passesBuyThreshold({ txSig: "t", buyer: "b", side: "buy", amountSol: 1 }, 50)
+    ).toBe(false);
   });
 
   it("requireSize rejects missing size", () => {

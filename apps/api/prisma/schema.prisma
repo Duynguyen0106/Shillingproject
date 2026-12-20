@@ -84,6 +84,9 @@ model User {
   dailyQuestCompletions DailyQuestCompletion[]
   redemptionClaims RedemptionClaim[]
   chatMessages CommunityChatMessage[]
+  chatReports CommunityChatReport[]
+  chatMutes CommunityChatMute[]
+  bans CommunityBan[]
   campaignsShared CommunityCampaign[]
 }
 
@@ -126,6 +129,9 @@ model Community {
   dailyQuests        DailyQuest[]
   redemptionClaims   RedemptionClaim[]
   chatMessages       CommunityChatMessage[]
+  chatReports        CommunityChatReport[]
+  chatMutes          CommunityChatMute[]
+  bans               CommunityBan[]
   campaigns          CommunityCampaign[]
   buyEvents          BuyEvent[]
 
@@ -142,12 +148,53 @@ model CommunityChatMessage {
   body        String
   meta        Json?
   createdAt   DateTime        @default(now())
+  deletedAt   DateTime?
   community   Community       @relation(fields: [communityId], references: [id], onDelete: Cascade)
   user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reports     CommunityChatReport[]
 
   @@index([communityId, createdAt])
   @@index([userId, createdAt])
   @@index([communityId, kind, createdAt])
+}
+
+model CommunityChatReport {
+  id          String   @id @default(cuid())
+  communityId String
+  messageId   String
+  reporterId  String
+  reason      String
+  createdAt   DateTime @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  message     CommunityChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reporter    User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, reporterId])
+  @@index([communityId, createdAt])
+}
+
+model CommunityChatMute {
+  id          String   @id @default(cuid())
+  communityId String
+  userId      String
+  mutedUntil  DateTime
+  createdAt   DateTime @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([communityId, mutedUntil])
+}
+
+model CommunityBan {
+  id          String   @id @default(cuid())
+  communityId String
+  userId      String
+  createdAt   DateTime @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
 }
 
 /// On-chain buy/sell tape for a mint community (Telegram buy-bot style).
@@ -301,6 +348,7 @@ model CommunityMember {
   role         String   @default("member")
   joinedAt     DateTime @default(now())
   lastActiveAt DateTime @default(now())
+  lastReadAt   DateTime?
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   community    Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 

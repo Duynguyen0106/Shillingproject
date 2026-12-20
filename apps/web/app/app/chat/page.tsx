@@ -12,6 +12,7 @@ import RoomRaidPanel from "../../RoomRaidPanel";
 import RoomRaidStrip from "../../RoomRaidStrip";
 import type { RaidTarget } from "../../RoomRaidTargets";
 import RoomShillTrack from "../../RoomShillTrack";
+import RoomLeadTools from "../../RoomLeadTools";
 import { API_BASE } from "../../../lib/config";
 import { clearStoredCommunity, getStoredCommunity, getStoredCommunityId, storeCommunity } from "../../../lib/community";
 import { authHeaders, getStoredDisplayName, getStoredWallet, shortAddress } from "../../../lib/session";
@@ -56,6 +57,7 @@ type RoomCommunity = {
   dexUrl?: string | null;
   description?: string | null;
   roomNote?: string | null;
+  xCommunityUrl?: string | null;
 };
 
 type RoomPost = {
@@ -88,6 +90,12 @@ type RoomResponse = {
   raidTargets?: RaidTarget[];
   weekKey?: string;
   note?: string;
+  lead?: { vacant?: boolean; reason?: string | null; wallet?: string | null } | null;
+  buyAlerts?: { configured?: boolean; chainSupported?: boolean; minUsd?: number } | null;
+  talkTrack?: string | null;
+  pinnedMissionId?: string | null;
+  openReports?: number;
+  hasMore?: boolean;
 };
 
 type MarketData = {
@@ -431,6 +439,21 @@ function CommunityRoomInner() {
               retry = 0;
               setLive(true);
             }
+            if (event === "chat_deleted" && data) {
+              try {
+                const payload = JSON.parse(data) as { messageId?: string };
+                if (!payload.messageId) continue;
+                seenIds.current.delete(payload.messageId);
+                setData((current) =>
+                  current
+                    ? { ...current, messages: current.messages.filter((msg) => msg.id !== payload.messageId) }
+                    : current
+                );
+              } catch {
+                /* ignore a bad live payload */
+              }
+              continue;
+            }
             if (event !== "chat" || !data) continue;
             try {
               const payload = JSON.parse(data) as { message?: ChatMessage };
@@ -706,6 +729,55 @@ function CommunityRoomInner() {
     setStatus(`Shilled @${post.authorHandle} — paste YOUR reply URL in the raid strip.`);
   }
 
+  async function loadEarlier() {
+    const oldest = data?.messages[0]?.createdAt;
+    if (!communityId || !oldest) return;
+    const res = await fetch(
+      `${API_BASE}/communities/${communityId}/chat?limit=50&before=${encodeURIComponent(oldest)}`,
+      { cache: "no-store", headers: authHeaders() }
+    );
+    const body = (await res.json().catch(() => null)) as RoomResponse | null;
+    if (!res.ok || !body?.messages) {
+      setStatus(body?.note || "Could not load earlier messages.");
+      return;
+    }
+    const older = markOwnMessages(body.messages).filter((msg) => !seenIds.current.has(msg.id));
+    for (const msg of older) seenIds.current.add(msg.id);
+    setData((current) =>
+      current ? { ...current, messages: [...older, ...current.messages], hasMore: Boolean(body.hasMore) } : current
+    );
+  }
+
+  async function moderate(path: string, method: "POST" | "DELETE", body?: Record<string, unknown>) {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: authHeaders(),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatus(payload.error || "Could not update the room.");
+      return false;
+    }
+    return true;
+  }
+
+  async function claimLead() {
+    if (!communityId) return;
+    const ok = await moderate(`/communities/${communityId}/lead/claim`, "POST", {});
+    if (!ok) return;
+    setStatus("You are the CTO lead for this mint.");
+    await load();
+  }
+
+  async function resignLead() {
+    if (!communityId) return;
+    const ok = await moderate(`/communities/${communityId}/lead/resign`, "POST", {});
+    if (!ok) return;
+    setStatus("You resigned the CTO seat.");
+    await load();
+  }
+
   async function joinRaidFromBubble(msg: ChatMessage) {
     const postId = typeof msg.meta?.postId === "string" ? msg.meta.postId : "";
     if (!communityId || !postId) return;
@@ -885,11 +957,40 @@ function CommunityRoomInner() {
         <p className="room-note card">{data.community.roomNote}</p>
       ) : null}
 
+      {data?.member && data.lead?.vacant ? (
+        <div className="card room-join-card">
+          <p className="muted" style={{ margin: 0 }}>
+            The CTO seat is open{data.lead.reason === "inactive" ? " because the last lead went inactive" : ""}.
+          </p>
+          <button className="btn" type="button" onClick={() => void claimLead()}>
+            Claim CTO
+          </button>
+        </div>
+      ) : null}
+
       {data?.member && data.you?.isLead ? (
         <RoomNoteEditor
           initial={data.community.roomNote || ""}
           onSave={(note) => void saveRoomNote(note)}
         />
+      ) : null}
+
+      {data?.member && data.you?.isLead ? (
+        <RoomLeadTools
+          communityId={communityId}
+          pinMissionId={data.pinnedMissionId}
+          talkTrack={data.talkTrack}
+          xCommunityUrl={data.community.xCommunityUrl}
+          openReports={data.openReports}
+          onStatus={setStatus}
+          onSaved={() => void load()}
+        />
+      ) : null}
+
+      {data?.member && data.you?.isLead ? (
+        <button className="btn secondary btn-compact" type="button" onClick={() => void resignLead()}>
+          Resign CTO
+        </button>
       ) : null}
 
       {data?.member && (
@@ -946,6 +1047,7 @@ function CommunityRoomInner() {
           communityId={communityId}
           ticker={data.community.ticker}
           liveBuys={liveBuys}
+          buyAlerts={data.buyAlerts}
         />
       )}
 
@@ -979,6 +1081,11 @@ function CommunityRoomInner() {
       {data?.member && (
         <section className="chat-shell room-chat" aria-label="Community chat">
           <div className="chat-stream">
+            {data.hasMore ? (
+              <button className="btn secondary btn-compact" type="button" onClick={() => void loadEarlier()}>
+                Load earlier messages
+              </button>
+            ) : null}
             {data.messages.length === 0 && (
               <p className="muted chat-empty">
                 No messages yet — say gm. Or paste an X post to start a ${data.community.ticker} raid.
@@ -991,7 +1098,10 @@ function CommunityRoomInner() {
               const raidEvent = typeof msg.meta?.event === "string" ? msg.meta.event : "";
               const raidPostId = typeof msg.meta?.postId === "string" ? msg.meta.postId : "";
               const showJoinRaid =
-                msg.kind === "RAID" && raidEvent === "raid_started" && Boolean(raidPostId);
+                msg.kind === "RAID" &&
+                raidEvent === "raid_started" &&
+                Boolean(raidPostId) &&
+                focus?.postId === raidPostId;
               const joinLabel =
                 showJoinRaid && focus?.postId === raidPostId && focus.youShilled
                   ? "Shill again"
@@ -1004,6 +1114,76 @@ function CommunityRoomInner() {
                     <span className="muted">{timeLabel(msg.createdAt)}</span>
                   </div>
                   <p className="chat-bubble-body">{msg.body}</p>
+                  {msg.kind === "USER" && !msg.you && msg.user?.wallet ? (
+                    <div className="chat-bubble-actions">
+                      <button
+                        type="button"
+                        className="chat-bubble-action chat-bubble-action-btn"
+                        onClick={() =>
+                          void moderate(`/communities/${communityId}/chat/${msg.id}/report`, "POST", {
+                            reason: "Reported from the room"
+                          }).then((ok) => {
+                            if (ok) setStatus("Reported to the CTO lead.");
+                          })
+                        }
+                      >
+                        Report
+                      </button>
+                      {data.you?.isLead ? (
+                        <>
+                          <button
+                            type="button"
+                            className="chat-bubble-action chat-bubble-action-btn"
+                            onClick={() =>
+                              void moderate(`/communities/${communityId}/chat/${msg.id}`, "DELETE").then((ok) => {
+                                if (!ok) return;
+                                setData((current) =>
+                                  current
+                                    ? { ...current, messages: current.messages.filter((row) => row.id !== msg.id) }
+                                    : current
+                                );
+                              })
+                            }
+                          >
+                            Delete
+                          </button>
+                          <button
+                            type="button"
+                            className="chat-bubble-action chat-bubble-action-btn"
+                            onClick={() =>
+                              void moderate(
+                                `/communities/${communityId}/members/${encodeURIComponent(msg.user!.wallet)}/mute`,
+                                "POST",
+                                { hours: 8 }
+                              ).then((ok) => {
+                                if (ok) setStatus("Muted for 8 hours.");
+                              })
+                            }
+                          >
+                            Mute 8h
+                          </button>
+                          <button
+                            type="button"
+                            className="chat-bubble-action chat-bubble-action-btn"
+                            onClick={() =>
+                              void moderate(
+                                `/communities/${communityId}/members/${encodeURIComponent(msg.user!.wallet)}/remove`,
+                                "POST",
+                                {}
+                              ).then((ok) => {
+                                if (ok) {
+                                  setStatus("Removed from the room.");
+                                  void load();
+                                }
+                              })
+                            }
+                          >
+                            Remove
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {showActions && (
                     <div className="chat-bubble-actions">
                       {showJoinRaid && (
@@ -1062,6 +1242,7 @@ function CommunityRoomInner() {
           communityId={communityId}
           ticker={data.community.ticker}
           liveBuys={liveBuys}
+          buyAlerts={data.buyAlerts}
           collapsed
         />
       )}

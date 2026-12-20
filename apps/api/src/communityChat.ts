@@ -23,9 +23,10 @@ export type ChatMessageDto = {
 };
 
 export type LiveChatEvent = {
-  type: "chat";
+  type: "chat" | "chat_deleted";
   communityId: string;
-  message: ChatMessageDto;
+  message?: ChatMessageDto;
+  messageId?: string;
 };
 
 type ChatListener = (event: LiveChatEvent) => void;
@@ -90,9 +91,10 @@ export async function listChatMessages(
 ) {
   const take = Math.min(Math.max(opts.limit ?? CHAT_PAGE_DEFAULT, 1), CHAT_PAGE_MAX);
   const beforeDate = opts.before ? new Date(opts.before) : null;
-  const rows = await prisma.communityChatMessage.findMany({
+  const rows = (await prisma.communityChatMessage?.findMany?.({
     where: {
       communityId,
+      deletedAt: null,
       ...(beforeDate && !Number.isNaN(beforeDate.getTime())
         ? { createdAt: { lt: beforeDate } }
         : {})
@@ -101,10 +103,15 @@ export async function listChatMessages(
       user: { select: { id: true, wallet: true, displayName: true, xHandle: true } }
     },
     orderBy: { createdAt: "desc" },
-    take
-  });
+    take: take + 1
+  })) ?? [];
+  const hasMore = rows.length > take;
+  const page = hasMore ? rows.slice(0, take) : rows;
   // Return chronological (oldest → newest) for the UI
-  return rows.reverse().map((row) => serializeChatMessage(row, opts.viewerUserId));
+  return {
+    messages: page.reverse().map((row) => serializeChatMessage(row, opts.viewerUserId)),
+    hasMore
+  };
 }
 
 export async function postChatMessage(

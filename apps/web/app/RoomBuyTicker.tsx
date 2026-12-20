@@ -48,15 +48,18 @@ export default function RoomBuyTicker({
   communityId,
   ticker,
   liveBuys,
-  collapsed = false
+  collapsed = false,
+  buyAlerts
 }: {
   communityId: string;
   ticker: string;
   liveBuys?: BuyTapeItem[];
   /** When true (e.g. live raid), tuck the tape under a disclosure so chat stays primary. */
   collapsed?: boolean;
+  buyAlerts?: { configured?: boolean; chainSupported?: boolean; minUsd?: number } | null;
 }) {
   const [buys, setBuys] = useState<BuyTapeItem[]>([]);
+  const [alerts, setAlerts] = useState(buyAlerts ?? null);
 
   const merge = useCallback((incoming: BuyTapeItem[]) => {
     setBuys((prev) => {
@@ -73,8 +76,10 @@ export default function RoomBuyTicker({
     const load = () => {
       fetch(`${API_BASE}/communities/${communityId}/buys?limit=16`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((body: { buys?: BuyTapeItem[] } | null) => {
-          if (!cancelled && body?.buys) merge(body.buys);
+        .then((body: { buys?: BuyTapeItem[]; buyAlerts?: { configured?: boolean; chainSupported?: boolean; minUsd?: number } } | null) => {
+          if (cancelled || !body) return;
+          if (body.buys) merge(body.buys);
+          if (body.buyAlerts) setAlerts(body.buyAlerts);
         })
         .catch(() => undefined);
     };
@@ -90,7 +95,21 @@ export default function RoomBuyTicker({
     if (liveBuys?.length) merge(liveBuys);
   }, [liveBuys, merge]);
 
-  if (buys.length === 0) return null;
+  if (buys.length === 0) {
+    const minUsd = alerts?.minUsd ?? buyAlerts?.minUsd ?? 50;
+    const supported = alerts?.chainSupported ?? buyAlerts?.chainSupported;
+    const configured = alerts?.configured ?? buyAlerts?.configured;
+    const copy = supported === false
+      ? "Buy alerts cover Solana rooms."
+      : configured === false
+        ? "Buy alerts are off until the Solana webhook is connected."
+        : `No buys over $${minUsd} yet.`;
+    return (
+      <p className="room-buy-empty muted" role="status">
+        {copy}
+      </p>
+    );
+  }
 
   const rail = (
     <div className="room-buy-ticker-rail">
