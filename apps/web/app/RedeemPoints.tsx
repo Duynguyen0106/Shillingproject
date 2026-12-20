@@ -14,17 +14,21 @@ type RedeemData = {
 
 const MIN_REDEEM = 100;
 
-export default function RedeemPoints() {
+export default function RedeemPoints({ communityId: communityIdProp }: { communityId?: string }) {
   const [data, setData] = useState<RedeemData | null>(null);
   const [amount, setAmount] = useState(MIN_REDEEM);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
-  const communityId = getStoredCommunityId();
+  const communityId = communityIdProp || getStoredCommunityId("");
 
   useEffect(() => {
+    if (!communityId) {
+      setData(null);
+      return;
+    }
     loadData();
-  }, []);
+  }, [communityId]);
 
   async function loadData() {
     try {

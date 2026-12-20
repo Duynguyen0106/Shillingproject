@@ -12,7 +12,8 @@ import BotIntegrationCard from "../../BotIntegrationCard";
 import Link from "next/link";
 import { useContributorProfile } from "../../../lib/useContributorProfile";
 import { getStoredDisplayName, shortAddress } from "../../../lib/session";
-import { getStoredCommunityId, roomEnterHref } from "../../../lib/community";
+import { roomEnterHref } from "../../../lib/community";
+import { useOpsAccess } from "../../../lib/useOpsAccess";
 import { saveDisplayName } from "../../JoinNameCard";
 import { useEffect, useState } from "react";
 import { ME_SHORTCUTS } from "../../../lib/navConfig";
@@ -73,9 +74,12 @@ function DisplayNameEditor({
 }
 
 export default function MyOpsPage() {
-  const { profile, loading, connected, wallet, label, reload } = useContributorProfile();
+  const { profile, rooms, communityId, loading, error, connected, wallet, label, reload, selectRoom } = useContributorProfile();
   const achievements = useAchievements();
-  const roomHref = roomEnterHref(getStoredCommunityId(""));
+  const { showOps } = useOpsAccess();
+  const roomHref = roomEnterHref(communityId);
+  const activeRoom = rooms.find((room) => room.id === communityId) ?? null;
+  const canSetUpBots = showOps || activeRoom?.role === "lead";
 
   if (!connected) {
     return (
@@ -105,10 +109,50 @@ export default function MyOpsPage() {
         </p>
       </header>
       {loading && !profile && <p className="muted">Loading your ops...</p>}
+      {error && (
+        <div className="card" role="alert">
+          <p className="muted">{error}</p>
+          <button type="button" className="btn secondary" onClick={() => void reload()}>
+            Retry
+          </button>
+        </div>
+      )}
+      {rooms.length > 0 && (
+        <div className="card me-room-switch">
+          <div className="kicker">Room</div>
+          <p className="muted">
+            Points, rank, claims, and proofs below are for {activeRoom ? `$${activeRoom.ticker}` : "this room"}.
+          </p>
+          {rooms.length > 1 ? (
+            <label>
+              Showing
+              <select
+                value={communityId}
+                onChange={(event) => {
+                  const next = rooms.find((room) => room.id === event.target.value);
+                  if (next) selectRoom(next);
+                }}
+              >
+                {rooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    ${room.ticker} · {room.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+      )}
+      {!loading && !error && rooms.length === 0 && (
+        <div className="card">
+          <p className="muted">Join a coin room to see points, claims, and proofs for that mint.</p>
+          <Link href="/app/leaderboard">Find a coin</Link>
+        </div>
+      )}
       {profile?.focus && <FocusRaidCard focus={profile.focus} compact />}
       <StreakCounter />
       <AchievementBadges earned={achievements} />
-      <ProofJobStatus communityId={getStoredCommunityId()} />
+      {communityId ? <ProofJobStatus communityId={communityId} /> : null}
       <DisplayNameEditor current={profile?.displayName} onSaved={reload} />
       <LinkXHandle
         xHandle={profile?.xHandle}
@@ -124,14 +168,17 @@ export default function MyOpsPage() {
           <Link href={`/app/missions/${profile.nextPlay.missionId}`}>Open this play</Link>
         </div>
       )}
-      <div className="stats">
+      {communityId ? <div className="stats">
         <div className="stat">
           <span className="muted">Points</span>
           <strong>{profile?.points ?? 0}</strong>
+          {typeof profile?.pointsAvailable === "number" && profile.pointsAvailable !== profile.points ? (
+            <span className="muted">{profile.pointsAvailable} redeemable</span>
+          ) : null}
         </div>
         <div className="stat">
           <span className="muted">Rank</span>
-          <strong>{profile?.rank ? `#${profile.rank}` : "—"}</strong>
+          <strong>{profile?.rank ? `#${profile.rank}` : "Unranked"}</strong>
         </div>
         <div className="stat">
           <span className="muted">Claims</span>
@@ -145,11 +192,14 @@ export default function MyOpsPage() {
           <span className="muted">Clicks</span>
           <strong>{profile?.clicks ?? 0}</strong>
         </div>
-      </div>
-      <p className="muted">Unique clicks on your personal CTA award 1 pt, or 2 pts on HIGH missions (25/day cap).</p>
+      </div> : null}
+      {communityId ? (
+        <p className="muted">Unique clicks on your personal CTA award 1 pt, or 2 pts on HIGH missions. Each link can earn up to 25 points a day.</p>
+      ) : null}
       <p>
         <Link href="/app/leaderboard">Open board</Link>
       </p>
+      {communityId ? <>
       <h2>Claimed missions</h2>
       {(profile?.claims.length ?? 0) === 0 && (
         <div className="card">
@@ -201,8 +251,8 @@ export default function MyOpsPage() {
           </div>
         </div>
       ))}
-      <RedeemPoints />
-      <BotIntegrationCard communityId={getStoredCommunityId()} />
+      {communityId ? <RedeemPoints communityId={communityId} /> : null}
+      {communityId ? <BotIntegrationCard communityId={communityId} showSetup={canSetUpBots} /> : null}
       <MeShortcuts />
       <h2>Shill history</h2>
       {(profile?.shills?.length ?? 0) === 0 && (
@@ -223,6 +273,7 @@ export default function MyOpsPage() {
           {shill.post?.url && <a href={shill.post.url} target="_blank" rel="noreferrer">Open post</a>}
         </div>
       ))}
+      </> : null}
     </main>
   );
 }

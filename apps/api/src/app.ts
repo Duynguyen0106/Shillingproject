@@ -1783,7 +1783,18 @@ export function createApp(prisma: PrismaClient) {
       }) ?? []
     ]);
 
-    const rankIndex = leaderboard.findIndex((row) => row.userId === user.id);
+    const ranked = [...leaderboard];
+    if (!ranked.some((row) => row.userId === user.id)) {
+      ranked.push({ userId: user.id, _sum: { points: scoreAgg._sum.points ?? 0 } });
+      ranked.sort((a, b) => (b._sum.points ?? 0) - (a._sum.points ?? 0));
+    }
+    const rankIndex = ranked.findIndex((row) => row.userId === user.id);
+    const redeemed = await (prisma.redemption?.aggregate?.({
+      where: { userId: user.id, communityId },
+      _sum: { pointsBurned: true }
+    }) ?? Promise.resolve({ _sum: { pointsBurned: 0 } }));
+    const points = scoreAgg._sum.points ?? 0;
+    const pointsBurned = redeemed._sum.pointsBurned ?? 0;
     const nextPlay = nextPlayFromClaims(
       wallet,
       claims,
@@ -1804,7 +1815,9 @@ export function createApp(prisma: PrismaClient) {
       xVerified: user.xVerified,
       xVerifyToken: user.xVerifyToken, // needed for verify flow UI
       communityId,
-      points: scoreAgg._sum.points ?? 0,
+      points,
+      pointsBurned,
+      pointsAvailable: points - pointsBurned,
       rank: rankIndex >= 0 ? rankIndex + 1 : null,
       clicks: trackedLinks.reduce((sum, link) => sum + link.clicks, 0),
       claimedMissionIds: claims.map((claim) => claim.missionId),
@@ -1987,7 +2000,7 @@ export function createApp(prisma: PrismaClient) {
     if (taken) return res.status(409).json({ error: "Handle already linked to another account" });
     const token = nanoid(12);
     await prisma.user.update({ where: { id: user.id }, data: { xHandle: handle, xVerified: false, xVerifyToken: token } });
-    const verifyTweetText = `Verifying my @ShillOps wallet: ${token}`;
+    const verifyTweetText = `Verifying my @ShillBuff wallet: ${token}`;
     res.json({ handle, verified: false, verifyToken: token, verifyTweetText });
   }));
 
@@ -4673,8 +4686,8 @@ export function createApp(prisma: PrismaClient) {
       include: { referee: { select: { wallet: true, displayName: true } } },
       orderBy: { createdAt: "desc" }
     });
-    const totalReferredPoints = await prisma.score.aggregate({
-      where: { userId: { in: referrals.map((r: any) => r.refereeId) } },
+    const bonus = await prisma.score.aggregate({
+      where: { userId: user.id, reason: "Referral bonus" },
       _sum: { points: true }
     });
     res.json({
@@ -4686,7 +4699,7 @@ export function createApp(prisma: PrismaClient) {
         displayName: r.referee.displayName,
         usedAt: r.usedAt
       })),
-      bonusPoints: Math.floor((totalReferredPoints._sum.points ?? 0) * 0.05)
+      bonusPoints: bonus._sum.points ?? 0
     });
   }));
 
@@ -4707,11 +4720,25 @@ export function createApp(prisma: PrismaClient) {
     const referral = await (prisma as any).referral.create({
       data: { referrerId: referrer.id, refereeId: referee.id, code, usedAt: new Date() }
     });
-    // Grant 50 bonus points to referrer
-    await prisma.score.create({
-      data: { userId: referrer.id, communityId: process.env.DEMO_COMMUNITY_ID || "demo", points: 50, reason: "Referral bonus", sourceId: referral.id }
+    const referrerRoom = await prisma.communityMember.findFirst({
+      where: { userId: referrer.id },
+      orderBy: { lastActiveAt: "desc" },
+      select: { communityId: true }
     });
-    res.json({ ok: true, referralId: referral.id, bonusToReferrer: 50 });
+    let bonusToReferrer = 0;
+    if (referrerRoom) {
+      await prisma.score.create({
+        data: {
+          userId: referrer.id,
+          communityId: referrerRoom.communityId,
+          points: 50,
+          reason: "Referral bonus",
+          sourceId: referral.id
+        }
+      });
+      bonusToReferrer = 50;
+    }
+    res.json({ ok: true, referralId: referral.id, bonusToReferrer });
   }));
 
   // ── Holder tiers: list / create / delete ─────────────────────────

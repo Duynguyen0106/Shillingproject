@@ -62,7 +62,7 @@ export default function ReferralPage() {
     <ConnectToContinue
       title="Referrals"
       kicker="Earn together"
-      description="Invite friends to ShillBuff. You earn 5% of all their points as bonus — forever."
+      description="Invite friends to ShillBuff. When someone uses your code, you get 50 points in your current room."
       gateDescription="Connect wallet to view your referral code and track bonus points."
       backHref="/app/me"
     >
@@ -78,7 +78,7 @@ export default function ReferralPage() {
 
           <div className="stats" style={{ marginTop: "1rem" }}>
             <div className="stat"><span className="muted">Referrals</span><strong>{data.referralCount}</strong></div>
-            <div className="stat"><span className="muted">Bonus points</span><strong>{data.bonusPoints}</strong></div>
+            <div className="stat"><span className="muted">Referral points</span><strong>{data.bonusPoints}</strong></div>
           </div>
 
           {data.referrals.length > 0 && (

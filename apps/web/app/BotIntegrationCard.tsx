@@ -5,9 +5,11 @@ interface BotLinksProps {
   tgLink?: string;
   discordLink?: string;
   communityId?: string;
+  showSetup?: boolean;
 }
 
-export default function BotIntegrationCard({ ticker, tgLink, discordLink, communityId }: BotLinksProps) {
+export default function BotIntegrationCard({ ticker, tgLink, discordLink, communityId, showSetup = false }: BotLinksProps) {
+  if (!showSetup && !tgLink && !discordLink) return null;
   const appUrl = typeof window !== "undefined" ? window.location.origin : "https://shillops.xyz";
   const deepLink = `${appUrl}/app/chat`;
 
