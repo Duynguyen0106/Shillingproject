@@ -2506,6 +2506,15 @@ button.btn.secondary.wallet-modal-close {
   color: var(--accent);
   opacity: 0.85;
 }
+.me-room-switch label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.me-room-switch select {
+  max-width: 100%;
+}
 .me-shortcuts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
