@@ -51,7 +51,8 @@ import {
   canSteerFocus,
   focusUntil
 } from "./focus";
-import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import { applyFeedFilters, applyKolFilters, attachKolStats, configuredFeedProvider, dedupeMentionPosts, fetchMentionTweets, fetchReplyByHandle, fetchTweetById, fetchUserProfile, mentionMatches, parseXHandle, parseXStatusUrl, postHeat } from "./xfeed";
+import { roomTextBlocked, roomTextBlockReason } from "./chatFilter";
 import { matchingBuffPosts, summarizeBuffAttention, type BuffPost } from "./buffAttention";
 import { fetchTokenAudit } from "./tokenAudit";
 import {
@@ -857,7 +858,25 @@ async function loadMembership(prisma: PrismaClient, communityId: string, wallet?
     where: { userId_communityId: { userId: user.id, communityId } }
   });
   if (!member) return null;
+  const ban = await prisma.communityBan?.findUnique?.({
+    where: { communityId_userId: { communityId, userId: user.id } }
+  });
+  if (ban) return null;
   return { role: member.role, isLead: member.role === "lead" };
+}
+
+async function requireActiveLead(prisma: PrismaClient, communityId: string, wallet: string) {
+  const seat = await loadLeadSeat(prisma, communityId);
+  if (seat.vacant || !sameWallet(seat.wallet, wallet)) return null;
+  return seat;
+}
+
+async function communityBanForWallet(prisma: PrismaClient, communityId: string, wallet: string) {
+  const user = await prisma.user.findUnique({ where: { wallet }, select: { id: true } });
+  if (!user) return null;
+  return prisma.communityBan?.findUnique?.({
+    where: { communityId_userId: { communityId, userId: user.id } }
+  }) ?? null;
 }
 
 async function touchMemberActivity(prisma: PrismaClient, userId: string, communityId: string) {
@@ -1720,6 +1739,9 @@ export function createApp(prisma: PrismaClient) {
     if (!displayName || displayName.length < 2) {
       return res.status(400).json({ error: "Use a display name with at least 2 characters" });
     }
+    if (roomTextBlocked(displayName)) {
+      return res.status(400).json({ error: roomTextBlockReason() });
+    }
     const user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) return res.status(404).json({ error: "User not found" });
     const updated = await prisma.user.update({
@@ -1917,6 +1939,20 @@ export function createApp(prisma: PrismaClient) {
       if (row._max?.createdAt) lastChatMap.set(row.communityId, row._max.createdAt);
     }
 
+    const unreadEntries = await Promise.all(memberships.map(async (m) => {
+      const since = m.lastReadAt ?? m.joinedAt;
+      const unread = (await prisma.communityChatMessage?.count?.({
+        where: {
+          communityId: m.communityId,
+          deletedAt: null,
+          createdAt: { gt: since },
+          OR: [{ userId: null }, { userId: { not: user.id } }]
+        }
+      })) ?? 0;
+      return [m.communityId, unread] as const;
+    }));
+    const unreadMap = new Map(unreadEntries);
+
     const rows = memberships.map((m) => {
       const c = m.community;
       const live = isFocusLive({ focusPostId: c.focusPostId, focusAt: c.focusAt });
@@ -1960,6 +1996,7 @@ export function createApp(prisma: PrismaClient) {
         shills24h: shills24hMap.get(c.id) ?? 0,
         postsShilled: postsShilledMap.get(c.id) ?? 0,
         youShillCount: youShillMap.get(c.id) ?? 0,
+        unreadCount: unreadMap.get(c.id) ?? 0,
         focusRaidLive: Boolean(focus),
         lastActivityAt: lastActivityAt ? lastActivityAt.toISOString() : null,
         lastActivityKind: lastActivityAt
@@ -2362,11 +2399,18 @@ export function createApp(prisma: PrismaClient) {
     const existing = await prisma.community.findFirst({ where: { chainId, contractAddress } });
     let user = await prisma.user.findUnique({ where: { wallet } });
     const displayName = cleanDisplayName(body.displayName);
+    if (displayName && roomTextBlocked(displayName)) {
+      return res.status(400).json({ error: roomTextBlockReason() });
+    }
     if (!user) user = await prisma.user.create({ data: { wallet, displayName } });
     else if (displayName) {
       user = await prisma.user.update({ where: { id: user.id }, data: { displayName } });
     }
     if (existing) {
+      const banned = await prisma.communityBan?.findUnique?.({
+        where: { communityId_userId: { communityId: existing.id, userId: user.id } }
+      });
+      if (banned) return res.status(403).json({ error: "You were removed from this room" });
       await prisma.communityMember.upsert({
         where: { userId_communityId: { userId: user.id, communityId: existing.id } },
         update: { lastActiveAt: new Date() },
@@ -2533,6 +2577,11 @@ export function createApp(prisma: PrismaClient) {
     const wallet = walletFromAuth(req);
     if (!wallet) return res.status(401).json({ error: "Sign in first" });
     const displayName = cleanDisplayName(joinCommunitySchema.parse(req.body).displayName);
+    if (displayName && roomTextBlocked(displayName)) {
+      return res.status(400).json({ error: roomTextBlockReason() });
+    }
+    const banned = await communityBanForWallet(prisma, req.params.id, wallet);
+    if (banned) return res.status(403).json({ error: "You were removed from this room" });
     let user = await prisma.user.findUnique({ where: { wallet } });
     if (!user) user = await prisma.user.create({ data: { wallet, displayName } });
     else if (displayName) {
@@ -2567,7 +2616,8 @@ export function createApp(prisma: PrismaClient) {
         focusPostId: true,
         focusAt: true,
         focusById: true,
-        roomNote: true
+        roomNote: true,
+        xCommunityUrl: true
       }
     });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -2583,20 +2633,41 @@ export function createApp(prisma: PrismaClient) {
           where: { userId_communityId: { userId: user.id, communityId: community.id } },
           select: { id: true }
         });
-        isMember = Boolean(membership);
+        const ban = membership
+          ? await prisma.communityBan?.findUnique?.({
+              where: { communityId_userId: { communityId: community.id, userId: user.id } }
+            })
+          : null;
+        isMember = Boolean(membership) && !ban;
       }
     }
 
+    const { buyAlertChainSupported, buyAlertMinUsd, buyAlertsConfigured } = await import("./buys");
+    const lead = await loadLeadSeat(prisma, community.id);
+    const buyAlerts = {
+      configured: buyAlertsConfigured(),
+      chainSupported: buyAlertChainSupported(community.chainId),
+      minUsd: buyAlertMinUsd()
+    };
     const [memberCount, focus, pinned] = await Promise.all([
       prisma.communityMember?.count?.({ where: { communityId: community.id } }) ?? 0,
       loadCommunityFocus(prisma, community, viewerUserId),
       prisma.mission?.findFirst?.({
         where: { communityId: community.id, pinText: { not: null } },
         orderBy: { pinnedAt: "desc" },
-        select: { pinText: true }
+        select: { id: true, pinText: true }
       }) ?? null
     ]);
     const talkTrack = pinned?.pinText ?? null;
+    const pinnedMissionId = pinned?.id ?? null;
+    const activeMission = pinnedMissionId
+      ? null
+      : await prisma.mission.findFirst({
+          where: { communityId: community.id, status: "ACTIVE" },
+          orderBy: { createdAt: "desc" },
+          select: { id: true }
+        });
+    const pinMissionId = pinnedMissionId ?? activeMission?.id ?? null;
     const shillCopy = buildShillCopy({
       ticker: community.ticker,
       contractAddress: community.contractAddress,
@@ -2615,12 +2686,15 @@ export function createApp(prisma: PrismaClient) {
           imageUrl: community.imageUrl,
           dexUrl: community.dexUrl,
           description: community.description,
-          roomNote: community.roomNote ?? null
+          roomNote: community.roomNote ?? null,
+          xCommunityUrl: community.xCommunityUrl ?? null
         },
         member: false,
         memberCount,
         messages: [],
         focus,
+        lead,
+        buyAlerts,
         canSteerFocus: false,
         talkTrack,
         shillCopy,
@@ -2637,7 +2711,7 @@ export function createApp(prisma: PrismaClient) {
     const steer = wallet
       ? await loadFocusSteer(prisma, community.id, wallet)
       : { isLead: false, seatVacant: false };
-    const [messages, rawPosts, shills, raidPack, memberRows] = await Promise.all([
+    const [chatPage, rawPosts, shills, raidPack, memberRows] = await Promise.all([
       listChatMessages(prisma, community.id, { limit, before, viewerUserId }),
       prisma.feedPost?.findMany?.({
         where: { communityId: community.id },
@@ -2678,6 +2752,18 @@ export function createApp(prisma: PrismaClient) {
       shills,
       viewerUserId
     ).slice(0, 24);
+    const messages = chatPage.messages;
+    if (viewerUserId && !before) {
+      await prisma.communityMember.updateMany({
+        where: { userId: viewerUserId, communityId: community.id },
+        data: { lastReadAt: new Date() }
+      }).catch(() => undefined);
+    }
+    const openReports = steer.isLead
+      ? (await prisma.communityChatReport?.count?.({
+          where: { communityId: community.id, message: { deletedAt: null } }
+        })) ?? 0
+      : 0;
 
     res.json({
       community: {
@@ -2689,10 +2775,17 @@ export function createApp(prisma: PrismaClient) {
         imageUrl: community.imageUrl,
         dexUrl: community.dexUrl,
         description: community.description,
-        roomNote: community.roomNote ?? null
+        roomNote: community.roomNote ?? null,
+        xCommunityUrl: community.xCommunityUrl ?? null
       },
       member: true,
       you: { role: steer.isLead ? "lead" : "member", isLead: steer.isLead },
+      lead,
+      buyAlerts,
+      talkTrack,
+      pinnedMissionId: pinMissionId,
+      openReports,
+      hasMore: chatPage.hasMore,
       memberCount,
       members: memberRows
         .filter((row) => row.user?.wallet)
@@ -2706,7 +2799,6 @@ export function createApp(prisma: PrismaClient) {
       messages,
       focus,
       canSteerFocus: canSteerFocus(steer),
-      talkTrack,
       shillCopy,
       posts,
       raidTargets: raidPack.targets,
@@ -2769,11 +2861,28 @@ export function createApp(prisma: PrismaClient) {
       return res.status(404).json({ error: "Post not found" });
     }
 
+    const live = isFocusLive(community);
+    const { isLead, seatVacant } = await loadFocusSteer(prisma, community.id, wallet);
     if (!post && body.url) {
       const parsed = parseXStatusUrl(body.url);
       if (!parsed) return res.status(400).json({ error: "Use an X status URL like https://x.com/user/status/123" });
-      const handle = parseXHandle(body.authorHandle || parsed.handle || "") ?? parsed.handle ?? "unknown";
-      let text = body.text?.trim() || "";
+      const current = live && community.focusPostId
+        ? await prisma.feedPost.findUnique({ where: { id: community.focusPostId }, select: { id: true, url: true } })
+        : null;
+      const sameAsLive = Boolean(current && parseXStatusUrl(current.url)?.id === parsed.id);
+      if (live && !sameAsLive && !canSteerFocus({ isLead, seatVacant })) {
+        return res.status(403).json({
+          error: "Focus raid is live. Keep shilling that tweet — only the CTO lead can retarget.",
+          focus: await loadCommunityFocus(prisma, community, user.id)
+        });
+      }
+      const lookup = await fetchTweetById(parsed.id);
+      if (lookup.status === "missing") {
+        return res.status(400).json({ error: "That X post was not found" });
+      }
+      const found = lookup.status === "found" ? lookup.post : null;
+      const handle = found?.authorHandle || parseXHandle(body.authorHandle || parsed.handle || "") || parsed.handle || "unknown";
+      let text = found?.text?.trim() || body.text?.trim() || "";
       if (!text) text = `Raid target from @${handle}`;
       const mention = mentionMatches(text, community.ticker, community.contractAddress);
       const result = await ingestNormalizedPost(
@@ -2781,10 +2890,10 @@ export function createApp(prisma: PrismaClient) {
         community,
         {
           id: parsed.id,
-          url: parsed.url,
+          url: found?.url || parsed.url,
           authorHandle: handle,
           text,
-          postedAt: new Date()
+          postedAt: found?.postedAt || new Date()
         },
         mention ? FeedPostKind.MENTION : FeedPostKind.KOL_POST,
         null,
@@ -2801,9 +2910,6 @@ export function createApp(prisma: PrismaClient) {
     }
 
     if (!post) return res.status(404).json({ error: "Post not found" });
-
-    const live = isFocusLive(community);
-    const { isLead, seatVacant } = await loadFocusSteer(prisma, community.id, wallet);
     const allowed = focusChangeAllowed({
       action: "set",
       isLead,
@@ -2850,10 +2956,21 @@ export function createApp(prisma: PrismaClient) {
       where: { userId_communityId: { userId: user.id, communityId: community.id } }
     });
     if (!membership) return res.status(403).json({ error: "Join this community before chatting" });
+    const ban = await prisma.communityBan?.findUnique?.({
+      where: { communityId_userId: { communityId: community.id, userId: user.id } }
+    });
+    if (ban) return res.status(403).json({ error: "You were removed from this room" });
+    const mute = await prisma.communityChatMute?.findUnique?.({
+      where: { communityId_userId: { communityId: community.id, userId: user.id } }
+    });
+    if (mute && mute.mutedUntil.getTime() > Date.now()) {
+      return res.status(403).json({ error: "You are muted in this room" });
+    }
 
     const { postChatMessage, sanitizeChatBody } = await import("./communityChat");
     const cleaned = sanitizeChatBody(body);
     if (!cleaned) return res.status(400).json({ error: "Message cannot be empty" });
+    if (roomTextBlocked(cleaned)) return res.status(400).json({ error: roomTextBlockReason() });
 
     try {
       const message = await postChatMessage(prisma, {
@@ -2869,6 +2986,130 @@ export function createApp(prisma: PrismaClient) {
       }
       throw err;
     }
+  }));
+
+  app.delete("/communities/:id/chat/:messageId", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in first" });
+    if (!(await requireActiveLead(prisma, req.params.id, wallet))) {
+      return res.status(403).json({ error: "Only the active CTO lead can delete a message" });
+    }
+    const message = await prisma.communityChatMessage.findUnique({ where: { id: req.params.messageId } });
+    if (!message || message.communityId !== req.params.id || message.deletedAt) {
+      return res.status(404).json({ error: "Message not found" });
+    }
+    await prisma.communityChatMessage.update({
+      where: { id: message.id },
+      data: { deletedAt: new Date() }
+    });
+    const { publishChatMessage } = await import("./communityChat");
+    publishChatMessage({ type: "chat_deleted", communityId: req.params.id, messageId: message.id });
+    res.json({ deleted: true, messageId: message.id });
+  }));
+
+  app.post("/communities/:id/chat/:messageId/report", writeLimiter, asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in first" });
+    const user = await prisma.user.findUnique({ where: { wallet } });
+    if (!user) return res.status(401).json({ error: "Sign in first" });
+    const membership = await loadMembership(prisma, req.params.id, wallet);
+    if (!membership) return res.status(403).json({ error: "Join this community before reporting" });
+    const message = await prisma.communityChatMessage.findUnique({ where: { id: req.params.messageId } });
+    if (!message || message.communityId !== req.params.id || message.deletedAt || message.kind !== "USER") {
+      return res.status(404).json({ error: "Message not found" });
+    }
+    if (message.userId === user.id) return res.status(400).json({ error: "You cannot report your own message" });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+    await prisma.communityChatReport.upsert({
+      where: { messageId_reporterId: { messageId: message.id, reporterId: user.id } },
+      update: { reason: reason || "Reported" },
+      create: {
+        communityId: req.params.id,
+        messageId: message.id,
+        reporterId: user.id,
+        reason: reason || "Reported"
+      }
+    });
+    res.status(201).json({ reported: true });
+  }));
+
+  app.get("/communities/:id/chat/reports", asyncRoute(async (req, res) => {
+    const wallet = walletFromAuth(req);
+    if (!wallet) return res.status(401).json({ error: "Sign in first" });
+    if (!(await requireActiveLead(prisma, req.params.id, wallet))) {
+      return res.status(403).json({ error: "Only the active CTO lead can view reports" });
+    }
+    const reports = await prisma.communityChatReport.findMany({
+      where: { communityId: req.params.id, message: { deletedAt: null } },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      include: {
+        message: { select: { id: true, body: true, user: { select: { wallet: true, displayName: true } } } },
+        reporter: { select: { wallet: true, displayName: true } }
+      }
+    });
+    res.json({
+      reports: reports.map((row) => ({
+        id: row.id,
+        reason: row.reason,
+        createdAt: row.createdAt.toISOString(),
+        messageId: row.message.id,
+        body: row.message.body,
+        author: row.message.user,
+        reporter: row.reporter
+      }))
+    });
+  }));
+
+  app.post("/communities/:id/members/:wallet/mute", writeLimiter, asyncRoute(async (req, res) => {
+    const actor = walletFromAuth(req);
+    if (!actor) return res.status(401).json({ error: "Sign in first" });
+    if (!(await requireActiveLead(prisma, req.params.id, actor))) {
+      return res.status(403).json({ error: "Only the active CTO lead can mute a member" });
+    }
+    const targetWallet = req.params.wallet;
+    if (sameWallet(targetWallet, actor)) return res.status(400).json({ error: "You cannot mute yourself" });
+    const target = await prisma.user.findUnique({ where: { wallet: targetWallet } });
+    if (!target) return res.status(404).json({ error: "Member not found" });
+    const membership = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: target.id, communityId: req.params.id } }
+    });
+    if (!membership) return res.status(404).json({ error: "Member not found" });
+    const hoursRaw = Number(req.body?.hours);
+    const hours = hoursRaw === 1 || hoursRaw === 24 ? hoursRaw : 8;
+    const mutedUntil = new Date(Date.now() + hours * 60 * 60_000);
+    await prisma.communityChatMute.upsert({
+      where: { communityId_userId: { communityId: req.params.id, userId: target.id } },
+      update: { mutedUntil },
+      create: { communityId: req.params.id, userId: target.id, mutedUntil }
+    });
+    res.json({ muted: true, wallet: target.wallet, mutedUntil: mutedUntil.toISOString(), hours });
+  }));
+
+  app.post("/communities/:id/members/:wallet/remove", writeLimiter, asyncRoute(async (req, res) => {
+    const actor = walletFromAuth(req);
+    if (!actor) return res.status(401).json({ error: "Sign in first" });
+    if (!(await requireActiveLead(prisma, req.params.id, actor))) {
+      return res.status(403).json({ error: "Only the active CTO lead can remove a member" });
+    }
+    const targetWallet = req.params.wallet;
+    if (sameWallet(targetWallet, actor)) return res.status(400).json({ error: "Use leave to exit the room" });
+    const target = await prisma.user.findUnique({ where: { wallet: targetWallet } });
+    if (!target) return res.status(404).json({ error: "Member not found" });
+    const membership = await prisma.communityMember.findUnique({
+      where: { userId_communityId: { userId: target.id, communityId: req.params.id } }
+    });
+    if (!membership) return res.status(404).json({ error: "Member not found" });
+    if (membership.role === "lead") return res.status(400).json({ error: "The CTO lead cannot be removed" });
+    await prisma.communityBan.upsert({
+      where: { communityId_userId: { communityId: req.params.id, userId: target.id } },
+      update: {},
+      create: { communityId: req.params.id, userId: target.id }
+    });
+    await prisma.communityMember.delete({
+      where: { userId_communityId: { userId: target.id, communityId: req.params.id } }
+    });
+    res.json({ removed: true, wallet: target.wallet });
   }));
 
   app.post("/communities/:id/leave", writeLimiter, asyncRoute(async (req, res) => {
@@ -2899,6 +3140,7 @@ export function createApp(prisma: PrismaClient) {
     }
     const raw = typeof req.body?.note === "string" ? req.body.note.replace(/\s+/g, " ").trim() : "";
     if (raw.length > 280) return res.status(400).json({ error: "Room note must be 280 characters or less" });
+    if (raw && roomTextBlocked(raw)) return res.status(400).json({ error: roomTextBlockReason() });
     const updated = await prisma.community.update({
       where: { id: community.id },
       data: { roomNote: raw || null }
@@ -3879,11 +4121,23 @@ export function createApp(prisma: PrismaClient) {
       select: { id: true }
     });
     if (!community) return res.status(404).json({ error: "Community not found" });
-    const { listBuyEvents } = await import("./buys");
+    const { listBuyEvents, buyAlertChainSupported, buyAlertMinUsd, buyAlertsConfigured } = await import("./buys");
+    const full = await prisma.community.findUnique({
+      where: { id: community.id },
+      select: { chainId: true }
+    });
     const buys = await listBuyEvents(prisma, community.id, {
       limit: Math.min(Number(req.query.limit) || 30, 100)
     });
-    res.json({ communityId: community.id, buys });
+    res.json({
+      communityId: community.id,
+      buys,
+      buyAlerts: {
+        configured: buyAlertsConfigured(),
+        chainSupported: buyAlertChainSupported(full?.chainId),
+        minUsd: buyAlertMinUsd()
+      }
+    });
   }));
 
   app.get("/communities/:id/signals", asyncRoute(async (req, res) => {

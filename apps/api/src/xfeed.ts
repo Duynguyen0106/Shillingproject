@@ -430,6 +430,59 @@ export function dedupeMentionPosts<T extends { authorHandle: string; text: strin
   });
 }
 
+export type TweetLookup =
+  | { status: "found"; post: NormalizedPost }
+  | { status: "missing" }
+  | { status: "unchecked" };
+
+/** Look up one status when a feed provider is configured. Provider errors stay unchecked so a raid is not blocked by an outage. */
+export async function fetchTweetById(id: string): Promise<TweetLookup> {
+  const provider = configuredFeedProvider();
+  if (provider === "none" || !/^\d+$/.test(id)) return { status: "unchecked" };
+  try {
+    if (provider === "twitterapi.io") {
+      const body = await getJson(
+        `https://api.twitterapi.io/twitter/tweets?tweet_ids=${encodeURIComponent(id)}`,
+        { "X-API-Key": process.env.TWITTERAPI_IO_KEY as string }
+      );
+      const tweet = tweetsFromBody(body)[0];
+      const post = tweet ? normalizeProviderTweet(tweet) : null;
+      return post ? { status: "found", post } : { status: "missing" };
+    }
+    const body = (await getJson(
+      `https://api.twitter.com/2/tweets/${encodeURIComponent(id)}?tweet.fields=created_at,author_id,public_metrics&expansions=author_id&user.fields=username,name,public_metrics`,
+      { Authorization: `Bearer ${process.env.X_BEARER_TOKEN}` }
+    )) as {
+      data?: { id: string; text: string; created_at?: string; author_id?: string; public_metrics?: Record<string, number> };
+      includes?: { users?: { id: string; username: string; name?: string; public_metrics?: { followers_count?: number } }[] };
+      errors?: unknown[];
+    };
+    if (!body.data?.id) return { status: "missing" };
+    const author = body.includes?.users?.find((user) => user.id === body.data?.author_id);
+    const handle = author?.username?.toLowerCase() || "i";
+    return {
+      status: "found",
+      post: {
+        id: body.data.id,
+        url: xStatus(handle, body.data.id),
+        authorHandle: handle,
+        authorName: author?.name,
+        authorId: body.data.author_id,
+        authorFollowers: intVal(author?.public_metrics?.followers_count),
+        text: body.data.text,
+        postedAt: body.data.created_at ? new Date(body.data.created_at) : new Date(),
+        likeCount: intVal(body.data.public_metrics?.like_count),
+        replyCount: intVal(body.data.public_metrics?.reply_count),
+        retweetCount: intVal(body.data.public_metrics?.retweet_count),
+        quoteCount: intVal(body.data.public_metrics?.quote_count),
+        viewCount: intVal(body.data.public_metrics?.impression_count)
+      }
+    };
+  } catch {
+    return { status: "unchecked" };
+  }
+}
+
 export async function fetchMentionTweets(ticker?: string | null, contractAddress?: string | null): Promise<NormalizedPost[]> {
   const query = mentionSearchQuery(ticker, contractAddress);
   if (!query) return [];

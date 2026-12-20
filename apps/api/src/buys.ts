@@ -184,17 +184,54 @@ export function parseHeliusBuyCandidates(body: unknown, mint: string): Normalize
   return out;
 }
 
+const SOL_MINT = "So11111111111111111111111111111111111111112";
+let solUsdCache: { price: number; at: number } | null = null;
+
+export function buyAlertsConfigured(): boolean {
+  return Boolean(process.env.HELIUS_WEBHOOK_SECRET?.trim());
+}
+
+export function buyAlertChainSupported(chainId?: string | null): boolean {
+  const chain = (chainId || "").toLowerCase();
+  return chain === "solana" || chain === "sol";
+}
+
+/** Live SOL/USD. Returns null when the price feed is unavailable. */
+export async function fetchSolUsd(): Promise<number | null> {
+  if (solUsdCache && Date.now() - solUsdCache.at < 5 * 60_000) return solUsdCache.price;
+  try {
+    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${SOL_MINT}`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) return solUsdCache?.price ?? null;
+    const body = (await res.json()) as { pairs?: Array<{ chainId?: string; priceUsd?: string; liquidity?: { usd?: number } }> };
+    const pairs = (body.pairs ?? []).filter((pair) => pair.chainId === "solana" && Number(pair.priceUsd) > 0);
+    pairs.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+    const price = Number(pairs[0]?.priceUsd);
+    if (!Number.isFinite(price) || price <= 0) return solUsdCache?.price ?? null;
+    solUsdCache = { price, at: Date.now() };
+    return price;
+  } catch {
+    return solUsdCache?.price ?? null;
+  }
+}
+
 export function passesBuyThreshold(
   buy: NormalizedBuy,
   minUsd = buyAlertMinUsd(),
-  opts?: { requireSize?: boolean }
+  opts?: { requireSize?: boolean; solUsd?: number | null }
 ): boolean {
   const hasUsd = buy.amountUsd != null && Number.isFinite(buy.amountUsd);
   const hasSol = buy.amountSol != null && Number.isFinite(buy.amountSol);
   if (opts?.requireSize && !hasUsd && !hasSol) return false;
   if (minUsd <= 0) return true;
   if (hasUsd) return (buy.amountUsd as number) >= minUsd;
-  if (hasSol) return (buy.amountSol as number) * 100 >= minUsd;
+  if (hasSol) {
+    const solUsd = opts?.solUsd;
+    if (solUsd == null || !Number.isFinite(solUsd) || solUsd <= 0) return false;
+    return (buy.amountSol as number) * solUsd >= minUsd;
+  }
   // Admin ingest may omit size unless requireSize is set
   return !opts?.requireSize;
 }
@@ -219,9 +256,15 @@ export async function recordBuyEvent(
   buy: NormalizedBuy,
   opts?: { announce?: boolean; minUsd?: number; requireSize?: boolean }
 ): Promise<{ event: BuyEventDto; created: boolean } | null> {
+  const needsSolPrice = (buy.amountUsd == null || !Number.isFinite(buy.amountUsd)) && buy.amountSol != null;
+  const solUsd = needsSolPrice ? await fetchSolUsd() : null;
+  const priced = needsSolPrice && solUsd != null && buy.amountSol != null
+    ? { ...buy, amountUsd: buy.amountSol * solUsd }
+    : buy;
   if (
-    !passesBuyThreshold(buy, opts?.minUsd ?? buyAlertMinUsd(), {
-      requireSize: opts?.requireSize
+    !passesBuyThreshold(priced, opts?.minUsd ?? buyAlertMinUsd(), {
+      requireSize: opts?.requireSize,
+      solUsd
     })
   ) {
     return null;
@@ -236,7 +279,7 @@ export async function recordBuyEvent(
         side: buy.side,
         amountToken: buy.amountToken ?? null,
         amountSol: buy.amountSol ?? null,
-        amountUsd: buy.amountUsd ?? null,
+        amountUsd: priced.amountUsd ?? buy.amountUsd ?? null,
         raw: (buy.raw ?? undefined) as Prisma.InputJsonValue | undefined
       }
     });
@@ -255,7 +298,7 @@ export async function recordBuyEvent(
         side: buy.side,
         amountToken: buy.amountToken,
         amountSol: buy.amountSol,
-        amountUsd: buy.amountUsd,
+        amountUsd: priced.amountUsd ?? buy.amountUsd,
         txSig: buy.txSig.includes(":") ? buy.txSig.split(":")[0] : buy.txSig
       });
     }

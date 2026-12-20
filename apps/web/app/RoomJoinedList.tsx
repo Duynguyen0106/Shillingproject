@@ -23,6 +23,7 @@ export type JoinedCommunity = {
   shills24h: number;
   postsShilled: number;
   youShillCount: number;
+  unreadCount?: number;
   focusRaidLive: boolean;
   lastActivityAt?: string | null;
   lastActivityKind?: "chat" | "raid" | null;
@@ -205,6 +206,7 @@ export default function RoomJoinedList({
                     <span className="room-lobby-ticker">${row.ticker}</span>
                     {row.chainId ? <span className="trend-chain-badge">{row.chainId}</span> : null}
                     {row.focusRaidLive ? <span className="badge paid">Raid live</span> : <span className="badge">No live raid</span>}
+                    {(row.unreadCount ?? 0) > 0 ? <span className="badge">{row.unreadCount} unread</span> : null}
                     {row.role === "lead" ? <span className="badge">Lead</span> : null}
                   </div>
                   <div className="room-lobby-name" title={row.name}>

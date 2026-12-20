@@ -5159,3 +5159,31 @@ button.chat-bubble-action-btn:disabled {
     flex-direction: row;
   }
 }
+.room-buy-empty {
+  margin: 8px 0 0;
+}
+.room-lead-tools {
+  margin-top: 8px;
+}
+.room-lead-tools > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.room-lead-tools-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+.room-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.room-report-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.room-report-row p {
+  margin: 0 0 6px;
+}
